@@ -169,6 +169,23 @@
   --accent-text: #f7b2d0;
 }
 
+/* Accent swatches show each accent's light and dark shade side by side, so the
+ * choice does not depend on the mode shown right now. */
+@layer components {
+  .accent-swatch[data-swatch="cobalt"] {
+    background: linear-gradient(135deg, #2f5bd3 50%, #7aa2ff 50%);
+  }
+  .accent-swatch[data-swatch="moss"] {
+    background: linear-gradient(135deg, #4d7a1f 50%, #a3c86b 50%);
+  }
+  .accent-swatch[data-swatch="signal"] {
+    background: linear-gradient(135deg, #8a6d00 50%, #f4d35e 50%);
+  }
+  .accent-swatch[data-swatch="rose"] {
+    background: linear-gradient(135deg, #b0306a 50%, #f49ac1 50%);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -11,15 +11,6 @@ import {
 import { useAppearance } from "@/state/appearance";
 import { SettingsGroup, SettingsRow } from "./settings-layout";
 
-// Swatches show each accent as it looks in both modes, so the choice does not
-// depend on the mode shown right now.
-const SWATCH: Record<(typeof ACCENTS)[number], string> = {
-  cobalt: "linear-gradient(135deg, #2f5bd3 50%, #7aa2ff 50%)",
-  moss: "linear-gradient(135deg, #4d7a1f 50%, #a3c86b 50%)",
-  signal: "linear-gradient(135deg, #8a6d00 50%, #f4d35e 50%)",
-  rose: "linear-gradient(135deg, #b0306a 50%, #f49ac1 50%)",
-};
-
 export function SettingsAppearance() {
   const mode = useAppearance((s) => s.mode);
   const accent = useAppearance((s) => s.accent);
@@ -68,8 +59,8 @@ export function SettingsAppearance() {
               <RadioGroupItem value={value} />
               <span
                 aria-hidden="true"
-                className="size-6 rounded-md"
-                style={{ background: SWATCH[value] }}
+                data-swatch={value}
+                className="accent-swatch size-6 rounded-md"
               />
               <span className="font-medium text-sm">
                 {ACCENT_LABELS[value]}

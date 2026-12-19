@@ -54,7 +54,7 @@ Package manager is **Bun**. Do not use npm, pnpm or yarn, and do not commit thei
 
 ```sh
 bun run tauri dev     # desktop app
-bun run dev           # frontend only, http://localhost:1420
+bun run dev           # frontend only, http://localhost:1421
 bun run check         # typecheck + lint + tests; must pass before work is done
 bun run format        # apply Biome fixes
 bun run build         # frontend production build

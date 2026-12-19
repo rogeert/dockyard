@@ -68,12 +68,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       const action = matchShortcut(event, isMac);
       if (!action) return;
       event.preventDefault();
-      if (action.kind === "go") showSection(action.section);
-      else setMode(toggledMode(shownMode));
+      if (action.kind === "go") {
+        useLayout.getState().showSection(action.section);
+        return;
+      }
+      // Read the latest mode here so the listener is bound once.
+      const { mode: current, setMode: set } = useAppearance.getState();
+      const prefersDark = window.matchMedia(
+        "(prefers-color-scheme: dark)",
+      ).matches;
+      set(toggledMode(resolveMode(current, prefersDark)));
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showSection, setMode, shownMode]);
+  }, []);
 
   return (
     <AppShellContext value={{ section, showSection, shownMode, toggleMode }}>

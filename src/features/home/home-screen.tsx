@@ -1,13 +1,7 @@
-import {
-  ActivityIcon,
-  CheckIcon,
-  CopyIcon,
-  DownloadIcon,
-  PlayIcon,
-} from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ActivityIcon, DownloadIcon, PlayIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { CopyButton } from "@/components/copy-button";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Empty,
   EmptyDescription,
@@ -15,11 +9,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { UnavailableAction } from "@/components/unavailable-action";
 import { endpointUrl } from "@/domain/settings";
 import { useSettings } from "@/queries/settings";
 
@@ -77,7 +67,6 @@ export function HomeScreen() {
 
 function HomeServer() {
   const settings = useSettings();
-  const [copied, setCopied] = useState(false);
   const endpoint = settings.data ? endpointUrl(settings.data.server) : null;
 
   return (
@@ -95,18 +84,7 @@ function HomeServer() {
               <span className="font-mono text-muted-foreground text-xs">
                 {endpoint}
               </span>
-              <Button
-                variant="outline"
-                size="xs"
-                aria-label="Copy endpoint"
-                onClick={async () => {
-                  await navigator.clipboard.writeText(endpoint);
-                  setCopied(true);
-                }}
-              >
-                {copied ? <CheckIcon /> : <CopyIcon />}
-                {copied ? "Copied" : "Copy"}
-              </Button>
+              <CopyButton text={endpoint} label="Copy endpoint" />
             </>
           ) : null}
         </div>
@@ -115,19 +93,14 @@ function HomeServer() {
           Memory and GPU are free while the server is stopped.
         </p>
       </div>
-      <Tooltip>
-        <TooltipTrigger render={<span />}>
-          <Button
-            size="lg"
-            className="h-[52px] rounded-[10px] px-[22px] text-[15px]"
-            disabled
-          >
-            <PlayIcon />
-            Start server
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Add a model first</TooltipContent>
-      </Tooltip>
+      <UnavailableAction
+        reason="Add a model first"
+        size="lg"
+        className="h-[52px] rounded-[10px] px-[22px] text-[15px]"
+      >
+        <PlayIcon />
+        Start server
+      </UnavailableAction>
     </section>
   );
 }

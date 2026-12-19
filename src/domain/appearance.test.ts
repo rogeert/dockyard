@@ -61,6 +61,21 @@ describe("shortcuts", () => {
     ).toBeNull();
   });
 
+  it("ignores AltGr, which Windows reports as Ctrl and Alt", () => {
+    expect(
+      matchShortcut(press(",", { ctrlKey: true, altKey: true }), false),
+    ).toBeNull();
+  });
+
+  it("toggles the mode with Cmd Shift L on macOS", () => {
+    expect(
+      matchShortcut(press("l", { metaKey: true, shiftKey: true }), true),
+    ).toEqual({ kind: "toggleMode" });
+    expect(
+      matchShortcut(press("!", { metaKey: true, shiftKey: true }), true),
+    ).toBeNull();
+  });
+
   it("formats per platform", () => {
     expect(formatShortcut(SHORTCUTS.toggleMode, true)).toBe("⌘⇧L");
     expect(formatShortcut(SHORTCUTS.toggleMode, false)).toBe("Ctrl Shift L");

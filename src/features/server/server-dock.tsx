@@ -1,12 +1,8 @@
-import { CheckIcon, CopyIcon, PlayIcon } from "lucide-react";
-import { useState } from "react";
+import { PlayIcon } from "lucide-react";
+import { CopyButton } from "@/components/copy-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { UnavailableAction } from "@/components/unavailable-action";
 import { endpointUrl } from "@/domain/settings";
 import { useSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
@@ -19,14 +15,7 @@ import { useLayout } from "@/state/layout";
 export function ServerDock() {
   const settings = useSettings();
   const showSection = useLayout((s) => s.showSection);
-  const [copied, setCopied] = useState(false);
   const endpoint = settings.data ? endpointUrl(settings.data.server) : null;
-
-  const copy = async () => {
-    if (!endpoint) return;
-    await navigator.clipboard.writeText(endpoint);
-    setCopied(true);
-  };
 
   return (
     <section
@@ -42,30 +31,15 @@ export function ServerDock() {
           {endpoint}
         </span>
       ) : null}
-      {endpoint ? (
-        <Button
-          variant="outline"
-          size="xs"
-          onClick={copy}
-          aria-label="Copy endpoint"
-        >
-          {copied ? <CheckIcon /> : <CopyIcon />}
-          {copied ? "Copied" : "Copy"}
-        </Button>
-      ) : null}
+      {endpoint ? <CopyButton text={endpoint} label="Copy endpoint" /> : null}
       <div className="flex-1" />
       <Button variant="ghost" size="sm" onClick={() => showSection("home")}>
         Open Home
       </Button>
-      <Tooltip>
-        <TooltipTrigger render={<span />}>
-          <Button size="sm" disabled>
-            <PlayIcon />
-            Start
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Add a model first</TooltipContent>
-      </Tooltip>
+      <UnavailableAction reason="Add a model first" size="sm">
+        <PlayIcon />
+        Start
+      </UnavailableAction>
     </section>
   );
 }

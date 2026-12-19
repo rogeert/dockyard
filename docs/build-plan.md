@@ -14,7 +14,7 @@ This plan turns the scaffold (Tauri 2, React 19, shadcn on Base UI, Zustand, Tan
 | 3. Downloads       | Queue, streamed transfer, resume, SHA-256, cancel                                   | 0, 1       | Q3 (cancelled `.part` files)   |
 | 4. Browse          | Curated manifest and Hugging Face search feeding downloads                          | 3          | Q1 (manifest), Q2 (HF token)   |
 | 2b. Home           | Live CPU, RAM, GPU, GPU memory, disk and temperature; server panel; recent requests | 2          | GPU vendors to support first   |
-| 5. Tray and polish | Tray status and stop, shortcuts, long lists, themes, a11y audit                     | 2          | Q5 (close to tray)             |
+| 5. Tray and polish | Tray icon, tray panel (start/stop, model, live usage), shortcuts, long lists, a11y | 2, 2b      | decided: tray is required      |
 | 6. Release         | Per-OS installers with sidecars, CI, version bumps                                  | all        | Q4                             |
 
 Local models come before downloads because they need no network, fix the shape of a "model on disk" that every later phase reuses, and give the server something to load from files the user already has. The server comes before downloads because it is the riskier lifecycle work (process trees, Windows kill semantics) and is worth proving early. Browse comes last among the features because it only feeds the download queue.
@@ -62,7 +62,7 @@ Goal: start and stop `llama-server` cleanly on every OS.
   - Windows: put the child in a Job Object with kill-on-close so it dies with Dockyard, crash included. macOS and Linux: own process group, SIGTERM then SIGKILL after a timeout; on Linux also `PR_SET_PDEATHSIG`.
   - Health: poll `GET /health` until ready, then flip to running. Detect a busy port before spawning and say so.
   - Logs: stdout and stderr lines into a bounded ring buffer in Rust (for example 10 000 lines) and a throttled `Channel` to the webview (batch every 100 ms).
-  - Stop on: stop button, app quit (`RunEvent::Exit`), window close (if not kept in tray), and panic hook.
+  - Stop on: stop button, app quit (`RunEvent::Exit`) and panic hook. Closing the window does not stop it: Dockyard stays in the tray.
 - **Frontend (`features/server`, `state/server.ts`)**
   - Model combobox (from the phase 1 query), flag form with sensible defaults, port, start and stop. Endpoint URL with a copy button.
   - Live log view: virtualised, follows the tail unless the user scrolls up, filter box, copy and save. Built for thousands of lines.
@@ -107,7 +107,10 @@ Goal: find a model and queue it in one step.
 
 ## Phase 5: Tray and polish
 
-- Tray (`src/tray.rs`): status (stopped or running with model and port), copy endpoint, stop server, show window, quit. Behaviour on window close per Q5. Test tray quirks on each OS (Linux needs an appindicator library; macOS has no left-click menu default).
+- Tray (`src/tray.rs`), required by the owner: Dockyard always has a tray icon (in Windows' hidden icons area), and closing the main window hides it to the tray instead of quitting. The icon shows the server state.
+- Left-clicking the icon opens a **tray panel**: a small frameless, always-on-top window (about 320×420) placed next to the tray, closing when it loses focus. It shows the current model with a picker, one Start/Stop button, live CPU, memory, GPU and GPU memory from phase 2b, the endpoint with Copy, and "Open Dockyard". It is a second webview window with its own capability (only the commands it needs) and reuses the same Zustand stores and server channel.
+- Right-click menu: Open Dockyard, Start/Stop, Copy endpoint, Quit. Quit stops the server first.
+- Test tray quirks on each OS: Linux needs an appindicator library and has no reliable click events, so the panel opens from the menu there; macOS shows the menu on click by default.
 - Keyboard: a shortcut map in `domain`, shown in menus and tooltips with Cmd on macOS and Ctrl elsewhere. Tab switching, start/stop, focus search.
 - Accessibility pass: contrast in both themes, focus rings, reduced motion, screen reader labels on progress and status.
 - Long-state review: 500 models, 20 downloads, 50 000 log lines.
@@ -161,8 +164,9 @@ Recommendation: keep it so the download can resume, and show it in Local models 
 **Q4. Which `llama-server` build ships per platform, and how it updates (before phase 2).**
 Recommendation: bundle Metal on macOS arm64 and Vulkan on Windows x64 and Linux x64; Vulkan runs on NVIDIA, AMD and Intel GPUs and falls back to CPU, which keeps one installer per OS at a sane size. Treat CUDA (large runtime libraries) as a later, optional backend that Dockyard downloads into its data folder on request. Pin the llama.cpp build number in the repository and bump it deliberately; no silent auto-update of the server. Asset names on the llama.cpp releases page change from time to time, so the fetch script should match on a pinned pattern and fail loudly.
 
-**Q5. Whether Dockyard keeps running in the tray when its window is closed (before phase 5).**
-Recommendation: keep running in the tray only while the server is running, since the endpoint is the point; otherwise closing the window quits. Show a one-time notice the first time it happens, and make it a setting ("Keep running in the tray: while the server runs / always / never").
+**Q5. Tray (decided 2026-12-19).** Dockyard always lives in the tray, with a small tray panel for Start/Stop, the current model and live usage. Closing the main window hides it to the tray.
+
+**Q4. llama-server build (decided 2026-12-19).** Vulkan on Windows and Linux, Metal on macOS, pinned in `scripts/llama-server.lock.json`.
 
 **Smaller defaults I will use unless told otherwise:** models folder defaults to `<Documents or home>/Dockyard/models` (changeable in settings); default port 8080 with a clear message if it is taken; two concurrent downloads; all network calls made from Rust.
 

@@ -1,7 +1,7 @@
 import { create } from "zustand";
+import type { Section } from "@/domain/sections";
 
-export const SECTIONS = ["browse", "library", "server", "settings"] as const;
-export type Section = (typeof SECTIONS)[number];
+export { isSection, SECTIONS, type Section } from "@/domain/sections";
 
 type LayoutState = {
   section: Section;
@@ -9,10 +9,6 @@ type LayoutState = {
 };
 
 export const useLayout = create<LayoutState>()((set) => ({
-  section: "browse",
+  section: "home",
   showSection: (section) => set({ section }),
 }));
-
-export function isSection(value: unknown): value is Section {
-  return typeof value === "string" && SECTIONS.some((s) => s === value);
-}

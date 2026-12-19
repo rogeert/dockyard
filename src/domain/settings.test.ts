@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { AppError, toAppError } from "./app-error";
 import { ParseError } from "./parse";
-import { isLoopback, parseSettings, portProblem } from "./settings";
+import {
+  endpointUrl,
+  isLoopback,
+  parseSettings,
+  portProblem,
+} from "./settings";
 
 describe("parseSettings", () => {
   it("accepts what Rust sends", () => {
@@ -62,5 +67,19 @@ describe("toAppError", () => {
     expect(toAppError("invalid args").kind).toBe("unknown");
     expect(toAppError({ kind: "made-up", message: "x" }).kind).toBe("unknown");
     expect(toAppError(42).message).toBe("Something went wrong.");
+  });
+});
+
+describe("endpointUrl", () => {
+  it("builds the base URL, bracketing IPv6", () => {
+    expect(endpointUrl({ host: "127.0.0.1", port: 8080 })).toBe(
+      "http://127.0.0.1:8080/v1",
+    );
+    expect(endpointUrl({ host: "::1", port: 9000 })).toBe(
+      "http://[::1]:9000/v1",
+    );
+    expect(endpointUrl({ host: "0.0.0.0", port: 8080 })).toBe(
+      "http://127.0.0.1:8080/v1",
+    );
   });
 });

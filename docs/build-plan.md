@@ -6,16 +6,16 @@ This plan turns the scaffold (Tauri 2, React 19, shadcn on Base UI, Zustand, Tan
 
 ## Order and why
 
-| Phase              | Delivers                                                           | Depends on | Needs an owner decision        |
-| ------------------ | ------------------------------------------------------------------ | ---------- | ------------------------------ |
-| 0. Foundations     | Settings, models folder, error type, typed IPC layer, domain types | none       | none (defaults proposed below) |
-| 1. Local models    | Scan, list, shard grouping, delete with space freed                | 0          | none                           |
-| 2. Server          | Start and stop `llama-server`, logs, health, flags                 | 0, 1       | Q4 (which build ships)         |
-| 3. Downloads       | Queue, streamed transfer, resume, SHA-256, cancel                  | 0, 1       | Q3 (cancelled `.part` files)   |
-| 4. Browse          | Curated manifest and Hugging Face search feeding downloads         | 3          | Q1 (manifest), Q2 (HF token)   |
-| 2b. Home           | Live CPU, RAM, GPU, GPU memory, disk and temperature; server panel; recent requests | 2      | GPU vendors to support first   |
-| 5. Tray and polish | Tray status and stop, shortcuts, long lists, themes, a11y audit    | 2          | Q5 (close to tray)             |
-| 6. Release         | Per-OS installers with sidecars, CI, version bumps                 | all        | Q4                             |
+| Phase              | Delivers                                                                            | Depends on | Needs an owner decision        |
+| ------------------ | ----------------------------------------------------------------------------------- | ---------- | ------------------------------ |
+| 0. Foundations     | Settings, models folder, error type, typed IPC layer, domain types                  | none       | none (defaults proposed below) |
+| 1. Local models    | Scan, list, shard grouping, delete with space freed                                 | 0          | none                           |
+| 2. Server          | Start and stop `llama-server`, logs, health, flags                                  | 0, 1       | Q4 (which build ships)         |
+| 3. Downloads       | Queue, streamed transfer, resume, SHA-256, cancel                                   | 0, 1       | Q3 (cancelled `.part` files)   |
+| 4. Browse          | Curated manifest and Hugging Face search feeding downloads                          | 3          | Q1 (manifest), Q2 (HF token)   |
+| 2b. Home           | Live CPU, RAM, GPU, GPU memory, disk and temperature; server panel; recent requests | 2          | GPU vendors to support first   |
+| 5. Tray and polish | Tray status and stop, shortcuts, long lists, themes, a11y audit                     | 2          | Q5 (close to tray)             |
+| 6. Release         | Per-OS installers with sidecars, CI, version bumps                                  | all        | Q4                             |
 
 Local models come before downloads because they need no network, fix the shape of a "model on disk" that every later phase reuses, and give the server something to load from files the user already has. The server comes before downloads because it is the riskier lifecycle work (process trees, Windows kill semantics) and is worth proving early. Browse comes last among the features because it only feeds the download queue.
 

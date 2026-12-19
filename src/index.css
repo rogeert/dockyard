@@ -1,13 +1,22 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/red-hat-text";
+@import "@fontsource-variable/red-hat-display";
+@import "@fontsource-variable/red-hat-mono";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: "Geist Variable", sans-serif;
+  --font-heading: "Red Hat Display Variable", sans-serif;
+  --font-sans: "Red Hat Text Variable", sans-serif;
+  --font-mono: "Red Hat Mono Variable", monospace;
+  --color-pane: var(--pane);
+  --color-rail: var(--rail);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,73 +57,116 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * C1 Classic rail palette. Neutrals come from the mode (.dark on <html>);
+ * the primary colour comes from data-accent on <html>. Text colours here are
+ * checked for WCAG AA against the backgrounds they sit on.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 0.375rem;
+  --background: #ffffff;
+  --foreground: #1a1a19;
+  --card: #ffffff;
+  --card-foreground: #1a1a19;
+  --popover: #ffffff;
+  --popover-foreground: #1a1a19;
+  --pane: #f6f6f4;
+  --rail: #efefec;
+  --secondary: #efefec;
+  --secondary-foreground: #1a1a19;
+  --muted: #f6f6f4;
+  --muted-foreground: #5e6064;
+  --accent: #ededea;
+  --accent-foreground: #1a1a19;
+  --destructive: #b42318;
+  --success: #1f7a3a;
+  --warning: #8a6100;
+  --border: #e2e2de;
+  --input: #e2e2de;
+  --chart-1: var(--primary);
+  --chart-2: #7e3fb8;
+  --chart-3: #1f7a3a;
+  --chart-4: #8a6100;
+  --chart-5: #c2410c;
+  --sidebar: var(--rail);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent-soft);
+  --sidebar-accent-foreground: var(--accent-text);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  --primary: #2f5bd3;
+  --primary-foreground: #ffffff;
+  --accent-soft: #e8eefc;
+  --accent-text: #2a50bb;
+  --ring: var(--primary);
+}
+
+:root[data-accent="moss"] {
+  --primary: #4d7a1f;
+  --accent-soft: #edf3e4;
+  --accent-text: #456d1b;
+}
+:root[data-accent="signal"] {
+  --primary: #8a6d00;
+  --accent-soft: #f8f1d6;
+  --accent-text: #7a6000;
+}
+:root[data-accent="rose"] {
+  --primary: #b0306a;
+  --accent-soft: #f9e6ef;
+  --accent-text: #9c2a5e;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #1b1c1f;
+  --foreground: #f1f1f2;
+  --card: #1b1c1f;
+  --card-foreground: #f1f1f2;
+  --popover: #202125;
+  --popover-foreground: #f1f1f2;
+  --pane: #202125;
+  --rail: #161719;
+  --secondary: #26272c;
+  --secondary-foreground: #f1f1f2;
+  --muted: #202125;
+  --muted-foreground: #a3a6ad;
+  --accent: #26272c;
+  --accent-foreground: #f1f1f2;
+  --destructive: #ff8f8f;
+  --success: #7bd88f;
+  --warning: #f2c45a;
+  --border: #2e3035;
+  --input: #2e3035;
+  --chart-2: #c79bf2;
+  --chart-3: #7bd88f;
+  --chart-4: #f2c45a;
+  --chart-5: #ff9f80;
+
+  --primary: #7aa2ff;
+  --primary-foreground: #0b1a3d;
+  --accent-soft: rgb(122 162 255 / 14%);
+  --accent-text: #9ab8ff;
+}
+.dark[data-accent="moss"] {
+  --primary: #a3c86b;
+  --primary-foreground: #1a2608;
+  --accent-soft: rgb(163 200 107 / 15%);
+  --accent-text: #b6d487;
+}
+.dark[data-accent="signal"] {
+  --primary: #f4d35e;
+  --primary-foreground: #2b2300;
+  --accent-soft: rgb(244 211 94 / 15%);
+  --accent-text: #f6dc7f;
+}
+.dark[data-accent="rose"] {
+  --primary: #f49ac1;
+  --primary-foreground: #3a0b22;
+  --accent-soft: rgb(244 154 193 / 15%);
+  --accent-text: #f7b2d0;
 }
 
 @layer base {
@@ -126,5 +178,24 @@
   }
   html {
     @apply font-sans;
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every component's own timing. */
+      animation-duration: 0.01ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: as above. */
+      transition-duration: 0.01ms !important;
+    }
   }
 }

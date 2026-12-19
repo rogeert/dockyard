@@ -9,7 +9,6 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
   ALL_INTERFACES_HOST,
@@ -20,6 +19,7 @@ import {
 } from "@/domain/settings";
 import { pickFolder } from "@/lib/tauri/settings";
 import { useUpdateSettings } from "@/queries/settings";
+import { SettingsRow } from "./settings-layout";
 
 type Draft = {
   modelsDir: string;
@@ -102,7 +102,7 @@ export function SettingsForm({
 
   return (
     <SettingsFormContext value={value}>
-      <form onSubmit={onSubmit} className="flex max-w-2xl flex-col gap-6">
+      <form onSubmit={onSubmit} className="flex flex-col gap-8">
         {children}
       </form>
     </SettingsFormContext>
@@ -119,8 +119,12 @@ export function SettingsFormModelsFolder() {
   };
 
   return (
-    <section className="flex flex-col gap-2">
-      <Label htmlFor={id}>Models folder</Label>
+    <SettingsRow
+      label="Models folder"
+      htmlFor={id}
+      hintId={`${id}-hint`}
+      hint="Downloads go here, and Dockyard only ever deletes files inside it. It is created when you save if it does not exist."
+    >
       <div className="flex gap-2">
         <Input
           id={id}
@@ -134,11 +138,7 @@ export function SettingsFormModelsFolder() {
           Choose…
         </Button>
       </div>
-      <p id={`${id}-hint`} className="text-muted-foreground text-xs">
-        Downloads go here, and Dockyard only ever deletes files inside it. It is
-        created when you save if it does not exist.
-      </p>
-    </section>
+    </SettingsRow>
   );
 }
 
@@ -149,10 +149,14 @@ export function SettingsFormServer() {
   const shared = !isLoopback(draft.host);
 
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="font-medium text-sm">Server defaults</h2>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={portId}>Port</Label>
+    <>
+      <SettingsRow
+        label="Port"
+        htmlFor={portId}
+        hintId={`${portId}-hint`}
+        hintTone={portError ? "error" : "muted"}
+        hint={portError ?? "llama-server listens on this port."}
+      >
         <Input
           id={portId}
           inputMode="numeric"
@@ -162,44 +166,37 @@ export function SettingsFormServer() {
           aria-describedby={`${portId}-hint`}
           className="w-32 font-mono tabular-nums"
         />
-        <p
-          id={`${portId}-hint`}
-          className={
-            portError
-              ? "text-destructive text-xs"
-              : "text-muted-foreground text-xs"
-          }
-        >
-          {portError ?? "llama-server listens on this port."}
-        </p>
-      </div>
-      <div className="flex items-start gap-3">
-        <Switch
-          id={networkId}
-          checked={shared}
-          onCheckedChange={(checked) =>
-            setDraft({ host: checked ? ALL_INTERFACES_HOST : LOOPBACK_HOST })
-          }
-          aria-describedby={`${networkId}-hint`}
-          className="mt-0.5"
-        />
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={networkId}>Allow other devices on the network</Label>
-          <p id={`${networkId}-hint`} className="text-muted-foreground text-xs">
-            {shared
-              ? `Listening on ${draft.host}. Anyone on your network can use the server, without a password.`
-              : `Listening on ${draft.host}. Only this computer can use the server.`}
-          </p>
+      </SettingsRow>
+      <SettingsRow
+        label="Network"
+        htmlFor={networkId}
+        hintId={`${networkId}-hint`}
+        hint={
+          shared
+            ? `Listening on ${draft.host}. Anyone on your network can use the server, without a password.`
+            : `Listening on ${draft.host}. Only this computer can use the server.`
+        }
+      >
+        <div className="flex items-center gap-3 pt-1.5">
+          <Switch
+            id={networkId}
+            checked={shared}
+            onCheckedChange={(checked) =>
+              setDraft({ host: checked ? ALL_INTERFACES_HOST : LOOPBACK_HOST })
+            }
+            aria-describedby={`${networkId}-hint`}
+          />
+          <span className="text-sm">Allow other devices to connect</span>
         </div>
-      </div>
-    </section>
+      </SettingsRow>
+    </>
   );
 }
 
 export function SettingsFormActions() {
   const { dirty, portError, saving, saveError, reset } = useSettingsForm();
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 border-t pt-5">
       <div className="flex gap-2">
         <Button type="submit" disabled={!dirty || portError !== null || saving}>
           {saving ? "Saving…" : "Save"}

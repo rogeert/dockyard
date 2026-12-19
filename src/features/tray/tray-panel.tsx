@@ -1,7 +1,10 @@
-import { ExternalLinkIcon, PlayIcon, SquareIcon, XIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 import { createContext, use, useEffect, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
-import { useServerControl } from "@/components/server-controls";
+import {
+  ServerStartStop,
+  useServerControl,
+} from "@/components/server-controls";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -86,6 +89,7 @@ export function TrayPanel() {
   useSystemSamples(focused);
   const mode = useAppearance((s) => s.mode);
   const accent = useAppearance((s) => s.accent);
+  const palette = useAppearance((s) => s.palette);
   const shownMode = resolveMode(mode, useSystemDark());
 
   const scan = useModelScan();
@@ -113,8 +117,8 @@ export function TrayPanel() {
   }, []);
 
   useEffect(() => {
-    applyAppearance(shownMode, accent);
-  }, [shownMode, accent]);
+    applyAppearance(shownMode, accent, palette);
+  }, [shownMode, accent, palette]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -144,28 +148,44 @@ export function TrayPanel() {
 
 function TrayHeader() {
   return (
-    <header className="flex items-center gap-2 border-b px-4 py-2.5">
+    <header className="flex items-center gap-[9px] pt-3.5 pr-3.5 pb-2.5 pl-4">
       <svg
-        width="18"
-        height="18"
-        viewBox="0 0 20 20"
+        width="20"
+        height="20"
+        viewBox="0 0 28 28"
         aria-hidden="true"
         className="shrink-0"
       >
+        <path d="M4 18h20l-3 6H7z" className="fill-primary" />
         <rect
-          x="1"
-          y="1"
-          width="18"
-          height="18"
-          rx="5"
-          className="fill-primary"
+          x="7"
+          y="10"
+          width="6"
+          height="6"
+          rx="1"
+          className="fill-foreground"
         />
-        <path d="M8 6.5v7l5.5-3.5z" className="fill-primary-foreground" />
+        <rect
+          x="15"
+          y="10"
+          width="6"
+          height="6"
+          rx="1"
+          className="fill-muted-foreground"
+        />
+        <rect
+          x="11"
+          y="3"
+          width="6"
+          height="6"
+          rx="1"
+          className="fill-muted-foreground"
+        />
       </svg>
-      <span className="flex-1 font-bold text-[13px]">Dockyard</span>
+      <span className="flex-1 font-bold text-[15px]">Dockyard</span>
       <Button
         variant="ghost"
-        className="size-7 rounded-full p-0 text-muted-foreground"
+        className="size-[30px] rounded-full bg-pane p-0 text-muted-foreground"
         aria-label="Open Dockyard"
         title="Open Dockyard"
         onClick={() => showMainWindow()}
@@ -189,50 +209,28 @@ function TrayServer() {
         : null
       : endpointUrl(status.model);
 
-  const running = status.state === "running" || status.state === "starting";
-  const busy = status.state === "stopping";
-  const label = running ? "Stop server" : (control.blocker ?? "Start server");
-  const disabled =
-    busy || (!running && (control.blocker !== null || control.pending));
   return (
     <section
       aria-label="Server"
-      className="flex flex-col gap-2 border-b bg-pane px-4 py-3.5"
+      className="mx-2.5 flex flex-col gap-2.5 rounded-xl bg-pane p-3.5"
     >
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label={label}
-          title={label}
-          disabled={disabled}
-          onClick={running ? control.stop : control.start}
-          className={`flex size-[38px] shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-pane disabled:opacity-50 ${running ? "border border-line-strong bg-card text-foreground" : "bg-primary text-primary-foreground"}`}
-        >
-          {running ? (
-            <SquareIcon className="size-3 fill-current" />
-          ) : (
-            <PlayIcon className="size-3.5 fill-current" />
-          )}
-        </button>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className={`size-[7px] shrink-0 rounded-full ${DOT_TONES[status.state]}`}
-            />
-            <span role="status" className="truncate font-bold text-sm">
-              {STATUS_LABELS[status.state]}
-            </span>
-          </span>
-          <span className="text-muted-foreground text-xs">
-            {MODE_NAMES[mode]}
-          </span>
-        </div>
+      <div className="flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          className={`size-[9px] shrink-0 rounded-full ${DOT_TONES[status.state]}`}
+        />
+        <span role="status" className="min-w-0 truncate font-bold text-base">
+          {STATUS_LABELS[status.state]}
+        </span>
+        <span className="flex-1" />
+        <span className="rounded-md bg-accent-soft px-2 py-[3px] font-semibold text-accent-text text-xs">
+          {MODE_NAMES[mode]}
+        </span>
       </div>
       {endpoint ? (
         <div className="flex items-center gap-1">
           <span
-            className="min-w-0 flex-1 truncate font-mono text-foreground-2 text-xs"
+            className="min-w-0 flex-1 truncate font-mono text-muted-foreground text-xs"
             title={endpoint}
           >
             {endpoint}
@@ -240,15 +238,17 @@ function TrayServer() {
           <CopyButton text={endpoint} label="Copy endpoint" />
         </div>
       ) : null}
-      {control.blocker && !running ? (
-        <p className="text-muted-foreground text-xs">{control.blocker}</p>
-      ) : null}
       {control.error || status.state === "crashed" ? (
         <p role="alert" className="text-destructive text-xs">
           {control.error ??
             (status.state === "crashed" ? status.message : null)}
         </p>
       ) : null}
+      <ServerStartStop
+        control={control}
+        size="lg"
+        className="h-10 w-full rounded-[10px] font-semibold text-sm"
+      />
     </section>
   );
 }
@@ -260,21 +260,24 @@ function TrayUsage() {
     TILES.some((key) => key === r.key),
   );
   return (
-    <section aria-label="Usage" className="grid grid-cols-2 border-b">
-      {tiles.map((reading, index) => {
+    <section
+      aria-label="Usage"
+      className="mx-2.5 mt-2.5 grid grid-cols-2 gap-2"
+    >
+      {tiles.map((reading) => {
         const tone = TILES.find((key) => key === reading.key);
         const percent = meterPercent(reading);
         return (
           <div
             key={reading.key}
-            className={`flex flex-col gap-1.5 px-4 py-2.5 ${index % 2 === 0 ? "border-r" : ""} ${index < 2 ? "border-b" : ""}`}
+            className="flex flex-col gap-1.5 rounded-xl bg-pane px-3 py-2.5"
           >
             <div className="flex items-baseline justify-between gap-1.5">
-              <span className="font-semibold text-muted-foreground text-xs">
+              <span className="text-muted-foreground text-xs">
                 {reading.label}
               </span>
               <span
-                className="font-semibold tabular-nums"
+                className="font-bold tabular-nums"
                 title={
                   reading.value === null
                     ? reading.note
@@ -292,10 +295,10 @@ function TrayUsage() {
               aria-valuemax={100}
               aria-valuenow={Math.round(percent)}
               aria-valuetext={meterText(reading)}
-              className="h-1 overflow-hidden rounded-full bg-rail"
+              className="h-[5px] overflow-hidden rounded-[3px] bg-border"
             >
               <div
-                className={`h-full rounded-full ${tone ? BAR_TONES[tone] : "bg-primary"}`}
+                className={`h-full rounded-[3px] ${tone ? BAR_TONES[tone] : "bg-primary"}`}
                 style={{ width: `${percent}%` }}
               />
             </div>
@@ -327,7 +330,7 @@ function TrayModels() {
     return (
       <section
         aria-label="Model"
-        className="flex min-h-0 flex-1 flex-col gap-1.5 px-4 py-3"
+        className="flex min-h-0 flex-1 flex-col gap-1.5 px-4 pt-3.5"
       >
         <h2 className="font-semibold text-muted-foreground text-xs">Serving</h2>
         {models.length > 0 ? (
@@ -340,7 +343,7 @@ function TrayModels() {
           >
             <SelectTrigger
               aria-label="Model to serve"
-              className="h-8 w-full rounded-lg bg-card"
+              className="h-[34px] w-full bg-background"
             >
               <SelectValue placeholder="Pick a model" />
             </SelectTrigger>
@@ -364,7 +367,7 @@ function TrayModels() {
   return (
     <section
       aria-label="Loaded now"
-      className="flex min-h-0 flex-1 flex-col pt-3"
+      className="flex min-h-0 flex-1 flex-col pt-3.5"
     >
       <div className="flex items-center px-4 pb-1.5 font-semibold text-muted-foreground text-xs">
         <h2 className="flex-1">Loaded now</h2>
@@ -374,46 +377,43 @@ function TrayModels() {
           </span>
         ) : null}
       </div>
-      <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto px-4 pb-3">
+      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto px-2">
         {active.map((entry) => {
           const local = scan.data?.models.find((m) => m.id === entry.id);
           const name = local ? modelTitle(local) : entry.alias;
           const pending = action.isPending && action.variables?.id === entry.id;
-          const size =
-            entry.state === "loaded" && entry.gpuMemory !== null
-              ? formatBytes(entry.gpuMemory)
-              : entry.state === "loading"
-                ? "Loading…"
-                : entry.state === "sleeping"
-                  ? "Asleep"
-                  : "";
           return (
             <li
               key={entry.id}
-              className="flex h-8 shrink-0 items-center gap-2 rounded-full border border-line-strong bg-card pr-1 pl-3"
+              className="flex h-[38px] shrink-0 items-center gap-2.5 rounded-lg py-0 pr-1.5 pl-2.5"
             >
               <span
                 aria-hidden="true"
-                className="size-1.5 shrink-0 rounded-full bg-primary"
+                className="size-2 shrink-0 rounded-full bg-primary"
               />
-              <span className="min-w-0 flex-1 truncate font-semibold text-xs">
+              <span className="min-w-0 flex-1 truncate font-semibold">
                 {name}
               </span>
               <span className="text-muted-foreground text-xs tabular-nums">
-                {size}
+                {entry.state === "loaded" && entry.gpuMemory !== null
+                  ? formatBytes(entry.gpuMemory)
+                  : entry.state === "loading"
+                    ? "Loading…"
+                    : entry.state === "sleeping"
+                      ? "Asleep"
+                      : ""}
               </span>
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                className="h-[26px] rounded-md px-[9px] text-xs"
                 disabled={pending || entry.state === "loading"}
                 onClick={() =>
                   action.mutate({ id: entry.id, action: "unload" })
                 }
                 aria-label={`Unload ${name}`}
-                title="Unload"
-                className="flex size-6 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-rail hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
-                <XIcon className="size-3" />
-              </button>
+                {pending ? "Unloading…" : "Unload"}
+              </Button>
             </li>
           );
         })}
@@ -421,7 +421,7 @@ function TrayModels() {
           <li
             // biome-ignore lint/suspicious/noArrayIndexKey: identical empty slots have no identity.
             key={index}
-            className="flex h-8 shrink-0 items-center rounded-full border border-line-strong border-dashed px-3 text-muted-foreground text-xs"
+            className="mx-0.5 flex h-[38px] shrink-0 items-center rounded-lg border border-line-strong border-dashed px-2.5 text-muted-foreground text-xs"
           >
             Free slot, loads on the next request
           </li>
@@ -442,17 +442,17 @@ function TrayModels() {
 
 function TrayFooter() {
   return (
-    <footer className="flex gap-1.5 border-t bg-pane p-2.5">
+    <footer className="mt-2 flex gap-1.5 border-t p-2.5">
       <Button
-        variant="outline"
-        className="h-8 flex-1 rounded-lg font-medium"
+        variant="secondary"
+        className="h-[34px] flex-1 rounded-lg font-medium"
         onClick={() => showMainWindow()}
       >
         Open Dockyard
       </Button>
       <Button
-        variant="outline"
-        className="h-8 rounded-lg font-medium"
+        variant="secondary"
+        className="h-[34px] rounded-lg font-medium"
         onClick={() => showMainWindow("settings")}
       >
         Settings

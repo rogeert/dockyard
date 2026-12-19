@@ -3,16 +3,16 @@ import {
   DownloadsCard,
   DownloadsEmpty,
   DownloadsFootnote,
+  DownloadsHeader,
   DownloadsList,
-  DownloadsToolbar,
 } from "./downloads-list";
 
 export function DownloadsScreen() {
   return (
     <AppShellPanel label="Downloads">
       <DownloadsList>
-        <DownloadsToolbar />
-        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto px-6 pt-1 pb-5">
+        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto px-7 py-6">
+          <DownloadsHeader />
           <DownloadsCard />
           <DownloadsFootnote />
           <DownloadsEmpty />

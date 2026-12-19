@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDownIcon, DownloadIcon, SearchIcon } from "lucide-react";
+import { SearchIcon } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -11,17 +11,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { Shortcut } from "@/components/shortcut";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { AppError } from "@/domain/app-error";
 import {
   buildTimeline,
@@ -31,7 +24,6 @@ import {
   formatSpan,
   highlight,
   isFiltered,
-  isPortInUse,
   LEVEL_LABELS,
   type LevelFilter,
   type LogFilter,
@@ -44,21 +36,14 @@ import {
   type TimelineBucket,
   windowLines,
 } from "@/domain/logs";
-import { MAX_PORT } from "@/domain/settings";
-import { AppShellInspector } from "@/features/shell/app-shell";
 import { exportServerLog } from "@/lib/tauri/server";
-import { useParsedLogs } from "@/lib/use-parsed-logs";
 import { cn } from "@/lib/utils";
-import { useSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
 import { CopyAction } from "./copy-action";
-import { useSaveSettings, useStartNow } from "./server-actions";
+import { useParsedLogs } from "./use-parsed-logs";
 
 /** Lines drawn at once; the rest stay in memory, reachable by filtering. */
 const SHOWN = 500;
-
-/** Bars in the histogram; thin enough to read as a shape, wide enough to click. */
-const TIMELINE_BARS = 48;
 
 type InspectorContextValue = {
   all: ParsedLog[];
@@ -80,13 +65,6 @@ type InspectorContextValue = {
   setFollow: (follow: boolean) => void;
   wrap: boolean;
   setWrap: (wrap: boolean) => void;
-  /** Saving the output to a file, and what came of it. */
-  exported: {
-    run: () => void;
-    pending: boolean;
-    note: string | null;
-    failed: boolean;
-  };
 };
 
 const InspectorContext = createContext<InspectorContextValue | null>(null);
@@ -101,7 +79,8 @@ function useInspector(): InspectorContextValue {
 
 /**
  * Owns the filters, the selection and the follow and wrap switches for the
- * output. The caller arranges the filter bar, timeline, lines and detail inside it.
+ * output. The caller arranges the search, chips, timeline, lines, detail and
+ * footer inside it.
  */
 export function LogInspector({
   children,
@@ -121,18 +100,10 @@ export function LogInspector({
   const [wrap, setWrap] = useState(false);
   const [revealTick, setRevealTick] = useState(0);
 
-  // A line chosen elsewhere (another screen, the dock) is to be read too.
-  useEffect(() => {
-    if (selectedSeq !== null) setFollow(false);
-  }, [selectedSeq]);
-
   const filtered = useMemo(() => filterLogs(all, deferred), [all, deferred]);
   const counts = useMemo(() => countByLevel(all, deferred), [all, deferred]);
   const sources = useMemo(() => listSources(all), [all]);
-  const timeline = useMemo(
-    () => buildTimeline(filtered, TIMELINE_BARS),
-    [filtered],
-  );
+  const timeline = useMemo(() => buildTimeline(filtered), [filtered]);
   const selected = useMemo(
     () => all.find((line) => line.seq === selectedSeq) ?? null,
     [all, selectedSeq],
@@ -142,24 +113,7 @@ export function LogInspector({
     [filtered, follow, selectedSeq],
   );
 
-  const exportMutation = useMutation<string | null, AppError>({
-    mutationFn: exportServerLog,
-  });
-  const exportNote = exportMutation.error
-    ? exportMutation.error.message
-    : exportMutation.data
-      ? `Saved to ${exportMutation.data}`
-      : exportMutation.isSuccess
-        ? "Export cancelled."
-        : null;
-
   const value: InspectorContextValue = {
-    exported: {
-      run: () => exportMutation.mutate(),
-      pending: exportMutation.isPending,
-      note: exportNote,
-      failed: exportMutation.error !== null,
-    },
     all,
     filter,
     setQuery: (query) => setFilter((f) => ({ ...f, query })),
@@ -189,222 +143,125 @@ export function LogInspector({
 
   return (
     <InspectorContext value={value}>
-      <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
+      <div className={cn("flex min-h-0 flex-col gap-3", className)}>
         {children}
       </div>
     </InspectorContext>
   );
 }
 
-/** The filter row: the parts the caller puts inside sit in one hairline-bordered line. */
-export function LogInspectorBar({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 flex">
-      {children}
-    </div>
-  );
-}
-
-/** Search box with the number of matching lines; Ctrl F focuses it. */
+/** Search box with the number of matching lines. */
 export function LogInspectorSearch() {
   const { filter, setQuery, filtered, all } = useInspector();
-  const input = useRef<HTMLInputElement>(null);
   const searching = filter.query.trim() !== "";
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
-        event.preventDefault();
-        input.current?.focus();
-        input.current?.select();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
   return (
-    <div className="relative flex w-64 max-w-full items-center">
+    <div className="relative flex w-80 max-w-full items-center">
       <SearchIcon
         aria-hidden="true"
-        className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
+        className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground"
       />
       <Input
-        ref={input}
         type="search"
         value={filter.query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Filter lines"
-        aria-label="Filter log lines"
-        aria-keyshortcuts="Control+F Meta+F"
-        className="h-7 border-line-strong pr-14 pl-8 text-[13px] [&::-webkit-search-cancel-button]:appearance-none"
+        placeholder="Search messages and models"
+        aria-label="Search logs"
+        className="h-8 pr-28 pl-8"
       />
-      <span className="absolute right-1.5 flex items-center">
-        {searching ? (
-          <span
-            aria-live="polite"
-            className="pointer-events-none text-muted-foreground text-xs tabular-nums"
-          >
-            {filtered.length.toLocaleString("en")}/
-            {all.length.toLocaleString("en")}
-          </span>
-        ) : (
-          <Shortcut keys={["Mod", "F"]} className="pointer-events-none" />
-        )}
-      </span>
+      {searching ? (
+        <span
+          aria-live="polite"
+          className="pointer-events-none absolute right-2.5 text-muted-foreground text-xs tabular-nums"
+        >
+          {filtered.length.toLocaleString("en")} of{" "}
+          {all.length.toLocaleString("en")}
+        </span>
+      ) : null}
     </div>
   );
 }
 
-const LEVEL_CHIPS: { value: LogLevel; dot: string }[] = [
-  { value: "info", dot: "bg-muted-foreground" },
-  { value: "warn", dot: "bg-warning" },
-  { value: "error", dot: "bg-destructive" },
+const chipClass =
+  "h-[26px] rounded-full px-2.5 text-xs aria-pressed:bg-accent-soft aria-pressed:text-accent-text";
+
+const LEVEL_CHIPS: { value: LevelFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "info", label: "Info" },
+  { value: "warn", label: "Warnings" },
+  { value: "error", label: "Errors" },
 ];
 
-/** Info, Warning and Error toggles with how many lines each holds. */
+function isLevelFilter(value: unknown): value is LevelFilter {
+  return LEVEL_CHIPS.some((chip) => chip.value === value);
+}
+
+/** Level chips with how many lines each holds. */
 export function LogInspectorLevels() {
   const { filter, setLevel, counts } = useInspector();
   return (
-    <fieldset aria-label="Level" className="m-0 flex gap-1.5 border-0 p-0">
-      {LEVEL_CHIPS.map((chip) => {
-        const on = filter.level === chip.value;
-        return (
-          <Button
-            key={chip.value}
-            variant="outline"
-            size="sm"
-            aria-pressed={on}
-            // Pressing the chosen level again goes back to every level.
-            onClick={() => setLevel(on ? "all" : chip.value)}
-            className="border-border bg-rail font-medium text-[12.5px] aria-pressed:border-line-strong aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
-          >
-            <span
-              aria-hidden="true"
-              className={cn("size-[7px] rounded-full", chip.dot)}
-            />
-            {LEVEL_LABELS[chip.value]}
-            <span className="font-normal text-muted-foreground tabular-nums">
-              {counts[chip.value].toLocaleString("en")}
-            </span>
-          </Button>
-        );
-      })}
-    </fieldset>
+    <ToggleGroup
+      aria-label="Level"
+      variant="outline"
+      size="sm"
+      spacing={1}
+      value={[filter.level]}
+      onValueChange={(values) => {
+        // Pressing the chosen chip again would clear it: go back to All.
+        const next = values[0];
+        setLevel(isLevelFilter(next) ? next : "all");
+      }}
+    >
+      {LEVEL_CHIPS.map((chip) => (
+        <ToggleGroupItem
+          key={chip.value}
+          value={chip.value}
+          className={chipClass}
+        >
+          {chip.label}
+          <span className="ml-1 text-muted-foreground tabular-nums">
+            {counts[chip.value].toLocaleString("en")}
+          </span>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }
 
-/** A menu of the sources present: the server, each model, requests, Dockyard. */
+/** Source chips: the server, each model, requests and Dockyard. */
 export function LogInspectorSources() {
   const { filter, setSource, sources } = useInspector();
-  const current = sources.find((source) => source.key === filter.source);
+  const chips: SourceChip[] = [
+    { key: "all", label: "All sources" },
+    ...sources,
+  ];
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="sm"
-            className="font-medium text-[12.5px]"
-          />
-        }
-      >
-        {current ? current.label : "All sources"}
-        <span className="font-normal text-muted-foreground tabular-nums">
-          {sources.length}
-        </span>
-        <ChevronDownIcon aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-48">
-        <DropdownMenuRadioGroup
-          value={filter.source}
-          onValueChange={(value) => setSource(value)}
-        >
-          <DropdownMenuRadioItem value="all">All sources</DropdownMenuRadioItem>
-          {sources.map((source) => (
-            <DropdownMenuRadioItem key={source.key} value={source.key}>
-              {source.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/** "1,298 lines", or how many of them are drawn when the list is cut. */
-export function LogInspectorCount() {
-  const { shown, filtered } = useInspector();
-  return (
-    <span className="ml-auto text-muted-foreground text-xs tabular-nums">
-      {shown.length < filtered.length
-        ? `Latest ${shown.length.toLocaleString("en")} of ${filtered.length.toLocaleString("en")} lines`
-        : `${filtered.length.toLocaleString("en")} ${filtered.length === 1 ? "line" : "lines"}`}
-    </span>
-  );
-}
-
-/** Switches for keeping the newest line in view and for wrapping long lines. */
-export function LogInspectorFollow() {
-  const { follow, setFollow, wrap, setWrap } = useInspector();
-  const followId = useId();
-  const wrapId = useId();
-  return (
-    <>
-      <span className="inline-flex items-center gap-2">
-        <Switch id={wrapId} checked={wrap} onCheckedChange={setWrap} />
-        <label
-          htmlFor={wrapId}
-          className="font-medium text-[13px] text-foreground-2"
-        >
-          Wrap
-        </label>
-      </span>
-      <span className="inline-flex items-center gap-2">
-        <Switch id={followId} checked={follow} onCheckedChange={setFollow} />
-        <label
-          htmlFor={followId}
-          className="font-medium text-[13px] text-foreground-2"
-        >
-          Follow
-        </label>
-      </span>
-    </>
-  );
-}
-
-/** Saves the output to a file; says where it went. */
-export function LogInspectorExport() {
-  const { exported } = useInspector();
-  return (
-    <>
-      {exported.note ? (
-        <span
-          role={exported.failed ? "alert" : "status"}
-          className={cn(
-            "max-w-72 truncate text-xs",
-            exported.failed ? "text-destructive" : "text-muted-foreground",
-          )}
-          title={exported.note}
-        >
-          {exported.note}
-        </span>
-      ) : null}
-      <Button
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="mr-1 text-muted-foreground text-xs">Source</span>
+      <ToggleGroup
+        aria-label="Source"
         variant="outline"
         size="sm"
-        disabled={exported.pending}
-        onClick={exported.run}
+        spacing={1}
+        className="flex-wrap"
+        value={[filter.source]}
+        onValueChange={(values) => setSource(values[0] ?? "all")}
       >
-        <DownloadIcon />
-        {exported.pending ? "Exporting…" : "Export"}
-      </Button>
-    </>
+        {chips.map((chip) => (
+          <ToggleGroupItem
+            key={chip.key}
+            value={chip.key}
+            className={chipClass}
+          >
+            {chip.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
   );
 }
 
 const BAR_TONES: Record<LogLevel, string> = {
-  info: "bg-line-strong",
+  info: "bg-primary/40",
   warn: "bg-warning",
   error: "bg-destructive",
 };
@@ -415,29 +272,37 @@ function bucketTitle(bucket: TimelineBucket): string {
   return `${formatLogTime(bucket.startMs)}, ${bucket.count} ${bucket.count === 1 ? "event" : "events"}${worst}`;
 }
 
-/** Events over the run as a histogram; warnings and errors are coloured, a click selects the bar's first notable line. */
+/** Events over the run in about 20 bars; a click selects the bar's first notable line. */
 export function LogInspectorTimeline() {
   const { timeline, select } = useInspector();
   const peak = Math.max(1, ...timeline.map((bucket) => bucket.count));
   const first = timeline[0];
   const last = timeline.at(-1);
-  const middle = timeline[Math.floor(timeline.length / 2)];
   return (
     <section
-      aria-label={
-        first
-          ? `Events per ${formatSpan(first.endMs - first.startMs)}`
-          : "Events over time"
-      }
-      className="flex shrink-0 flex-col gap-1"
+      aria-label="Events over time"
+      className="flex shrink-0 flex-col gap-1.5 rounded-[10px] border bg-background px-3.5 pt-2.5 pb-2"
     >
+      <div className="flex items-center gap-3 text-muted-foreground text-xs">
+        <span className="flex-1 font-semibold text-foreground">
+          {first
+            ? `Events per ${formatSpan(first.endMs - first.startMs)}`
+            : "Events"}
+        </span>
+        {(["info", "warn", "error"] as const).map((level) => (
+          <span key={level} className="inline-flex items-center gap-1.5">
+            <span className={cn("size-2 rounded-[2px]", BAR_TONES[level])} />
+            {LEVEL_LABELS[level]}
+          </span>
+        ))}
+      </div>
       {timeline.length === 0 ? (
-        <p className="py-2 text-muted-foreground text-xs">
+        <p className="py-3 text-muted-foreground text-xs">
           Events appear here once the server prints something.
         </p>
       ) : (
         <>
-          <div className="flex h-11 items-end gap-0.5">
+          <div className="flex h-10 items-end gap-[3px]">
             {timeline.map((bucket) => (
               <button
                 key={bucket.startMs}
@@ -446,13 +311,13 @@ export function LogInspectorTimeline() {
                 aria-label={bucketTitle(bucket)}
                 disabled={bucket.firstNotableSeq === null}
                 onClick={() => select(bucket.firstNotableSeq)}
-                className="group flex h-full min-w-0 flex-1 items-end rounded-[2px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+                className="group flex h-full min-w-0 flex-1 items-end rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
               >
                 <span
                   className={cn(
-                    "w-full rounded-t-[2px] group-enabled:group-hover:opacity-80",
+                    "w-full rounded-[2px] group-enabled:group-hover:opacity-80",
                     bucket.count === 0
-                      ? "h-px bg-border"
+                      ? "h-0.5 bg-border"
                       : BAR_TONES[bucket.worst],
                   )}
                   style={
@@ -466,9 +331,8 @@ export function LogInspectorTimeline() {
               </button>
             ))}
           </div>
-          <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
+          <div className="flex justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
             <span>{first ? formatLogTime(first.startMs) : ""}</span>
-            <span>{middle ? formatLogTime(middle.startMs) : ""}</span>
             <span>{last ? formatLogTime(last.endMs) : ""}</span>
           </div>
         </>
@@ -477,23 +341,30 @@ export function LogInspectorTimeline() {
   );
 }
 
-const LEVEL_TEXT: Record<LogLevel, string> = {
-  info: "text-muted-foreground",
-  warn: "text-warning",
-  error: "text-destructive",
-};
-
-const LEVEL_CODE: Record<LogLevel, string> = {
-  info: "INF",
-  warn: "WRN",
-  error: "ERR",
-};
-
 const LEVEL_PILLS: Record<LogLevel, string> = {
-  info: "bg-rail text-foreground-2",
-  warn: "bg-warning text-background",
-  error: "bg-destructive text-background",
+  info: "bg-muted text-muted-foreground",
+  warn: "bg-warning-soft text-warning",
+  error: "bg-destructive-soft text-destructive",
 };
+
+const LEVEL_SHORT: Record<LogLevel, string> = {
+  info: "Info",
+  warn: "Warn",
+  error: "Error",
+};
+
+function LevelPill({ level }: { level: LogLevel }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-[18px] w-[46px] items-center justify-center rounded-full font-sans font-medium text-[11px]",
+        LEVEL_PILLS[level],
+      )}
+    >
+      {LEVEL_SHORT[level]}
+    </span>
+  );
+}
 
 function Marked({ text, query }: { text: string; query: string }) {
   const parts = highlight(text, query);
@@ -517,9 +388,6 @@ function Marked({ text, query }: { text: string; query: string }) {
     </>
   );
 }
-
-const ROW_COLUMNS =
-  "flex items-start gap-3 px-2 font-mono text-[11.5px] leading-6";
 
 /** The matching lines, newest at the bottom. Arrow keys move the selection. */
 export function LogInspectorLines({ className }: { className?: string }) {
@@ -575,151 +443,97 @@ export function LogInspectorLines({ className }: { className?: string }) {
   };
 
   return (
-    <div className={cn("flex min-h-40 min-w-0 flex-1 flex-col", className)}>
-      <div
-        aria-hidden="true"
-        className={cn(
-          ROW_COLUMNS,
-          "h-[26px] shrink-0 items-center font-sans text-muted-foreground text-xs",
-        )}
-      >
-        <span className="w-[88px] shrink-0">Time</span>
-        <span className="w-[30px] shrink-0">Level</span>
-        <span className="w-[72px] shrink-0">Source</span>
-        <span>Message</span>
-      </div>
-      <div
-        ref={scroller}
-        role="listbox"
-        aria-label="Log lines"
-        aria-activedescendant={
-          selectedSeq === null ? undefined : `${listId}-${selectedSeq}`
-        }
-        tabIndex={0}
-        onKeyDown={move}
-        onWheel={(event) => {
-          if (event.deltaY < 0) setFollow(false);
-        }}
-        className="min-h-0 flex-1 overflow-auto pb-1 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      >
-        {shown.length === 0 ? (
-          <p className="p-5 text-muted-foreground text-sm">
-            {all.length === 0
-              ? "Nothing yet. The server's output appears here once it starts."
-              : isFiltered(filter)
-                ? "No lines match. Clear the search or pick another level."
-                : "No lines."}
-          </p>
-        ) : (
-          shown.map((line) => (
-            // Keys are handled by the list, which moves the selection.
-            // biome-ignore lint/a11y/useKeyWithClickEvents: see above
-            <div
-              key={line.seq}
-              id={`${listId}-${line.seq}`}
-              data-seq={line.seq}
-              role="option"
-              aria-selected={line.seq === selectedSeq}
-              tabIndex={-1}
-              onClick={() => select(line.seq)}
+    <div
+      ref={scroller}
+      role="listbox"
+      aria-label="Log lines"
+      aria-activedescendant={
+        selectedSeq === null ? undefined : `${listId}-${selectedSeq}`
+      }
+      tabIndex={0}
+      onKeyDown={move}
+      onWheel={(event) => {
+        if (event.deltaY < 0) setFollow(false);
+      }}
+      className={cn(
+        "min-h-40 min-w-0 flex-1 overflow-auto rounded-[10px] border bg-background font-mono text-[11.5px] leading-[1.6] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        className,
+      )}
+    >
+      {shown.length === 0 ? (
+        <p className="p-4 font-sans text-muted-foreground text-sm">
+          {all.length === 0
+            ? "Nothing yet. The server's output appears here once it starts."
+            : isFiltered(filter)
+              ? "No lines match. Clear the search or pick another level."
+              : "No lines."}
+        </p>
+      ) : (
+        shown.map((line) => (
+          // Keys are handled by the list, which moves the selection.
+          // biome-ignore lint/a11y/useKeyWithClickEvents: see above
+          <div
+            key={line.seq}
+            id={`${listId}-${line.seq}`}
+            data-seq={line.seq}
+            role="option"
+            aria-selected={line.seq === selectedSeq}
+            tabIndex={-1}
+            onClick={() => select(line.seq)}
+            className={cn(
+              "flex cursor-default items-start gap-2.5 border-border/60 border-b px-3 py-0.5 last:border-b-0 hover:bg-pane aria-selected:bg-accent-soft",
+              wrap ? "" : "h-6 items-center",
+            )}
+          >
+            <span className="w-[60px] shrink-0 text-muted-foreground tabular-nums">
+              {formatLogTime(line.atMs)}
+            </span>
+            <LevelPill level={line.level} />
+            <span className="w-24 shrink-0 truncate text-muted-foreground">
+              {line.sourceLabel}
+            </span>
+            <span
               className={cn(
-                ROW_COLUMNS,
-                "cursor-default hover:bg-pane aria-selected:bg-accent-soft aria-selected:shadow-[inset_2px_0_0_var(--primary)]",
-                line.level === "error" && "bg-destructive-soft",
-                !wrap && "h-6 items-center",
+                "min-w-0 flex-1",
+                wrap ? "whitespace-pre-wrap break-words" : "truncate",
+                line.level === "error" && "text-destructive",
               )}
             >
-              <span className="w-[88px] shrink-0 text-muted-foreground tabular-nums">
-                {formatLogTime(line.atMs)}
-              </span>
-              <span
-                className={cn(
-                  "w-[30px] shrink-0 font-medium",
-                  LEVEL_TEXT[line.level],
-                )}
-              >
-                {LEVEL_CODE[line.level]}
-              </span>
-              <span className="w-[72px] shrink-0 truncate text-foreground-2">
-                {line.sourceLabel}
-              </span>
-              <span
-                className={cn(
-                  "min-w-0 flex-1",
-                  wrap ? "whitespace-pre-wrap break-words" : "truncate",
-                )}
-              >
-                <Marked text={line.message} query={filter.query} />
-              </span>
-            </div>
-          ))
-        )}
-      </div>
+              <Marked text={line.message} query={filter.query} />
+            </span>
+          </div>
+        ))
+      )}
     </div>
   );
 }
 
-/** The selected line in full, in the page's inspector: what it means, fixes, nearby lines, ways to copy it. */
-export function LogInspectorDetail() {
-  const { selected, all, select, showAround } = useInspector();
-  const showServerTab = useLayout((s) => s.showServerTab);
-  const settings = useSettings();
-  const { save, pending } = useSaveSettings();
-  const { startIn } = useStartNow();
-  const index = selected ? all.findIndex((l) => l.seq === selected.seq) : -1;
-  const around =
-    index === -1 ? [] : all.slice(Math.max(0, index - 2), index + 3);
-  const port = settings.data?.server.port ?? null;
-  const canMovePort =
-    selected !== null &&
-    port !== null &&
-    port < MAX_PORT &&
-    isPortInUse(selected.message);
+/** The selected line in full: fields, advice and ways to copy it. */
+export function LogInspectorDetail({ className }: { className?: string }) {
+  const { selected, showAround } = useInspector();
   return (
-    <AppShellInspector label="Log line detail">
-      <span className="font-semibold text-[11.5px] text-muted-foreground">
-        Log line
-      </span>
+    <aside
+      aria-label="Selected line"
+      className={cn(
+        "flex w-[280px] shrink-0 flex-col overflow-auto rounded-[10px] border bg-background",
+        className,
+      )}
+    >
       {selected ? (
         <>
-          <div className="flex items-center gap-2 text-xs">
-            <span
-              className={cn(
-                "inline-flex h-5 items-center rounded px-1.5 font-bold text-[11px]",
-                LEVEL_PILLS[selected.level],
-              )}
-            >
-              {LEVEL_LABELS[selected.level]}
-            </span>
-            <span className="font-mono text-foreground-2">
-              {formatLogTime(selected.atMs)}
-            </span>
-            <span className="truncate text-muted-foreground">
-              {selected.sourceLabel}
-            </span>
-          </div>
-          <p className="break-words rounded-lg border bg-background p-2.5 font-mono text-xs leading-relaxed">
-            {selected.message}
-          </p>
-          {selected.hint ? (
-            <div
-              className={cn(
-                "rounded-r-lg border-l-[3px] bg-background py-2.5 pr-3 pl-3",
-                selected.level === "error"
-                  ? "border-destructive"
-                  : "border-warning",
-              )}
-            >
-              <h3 className="mb-1 font-semibold text-[12.5px]">
-                What happened
-              </h3>
-              <p className="text-[12.5px] text-foreground-2 leading-normal">
-                {selected.hint}
-              </p>
+          <div className="flex flex-col gap-2 border-b px-3.5 py-3">
+            <div className="flex items-center gap-2 text-muted-foreground text-xs">
+              <LevelPill level={selected.level} />
+              <span className="font-mono">
+                {formatLogTime(selected.atMs)} · {selected.sourceLabel}
+              </span>
             </div>
-          ) : null}
+            <p className="break-words font-mono text-xs leading-relaxed">
+              {selected.message}
+            </p>
+          </div>
           {selected.fields.length > 0 ? (
-            <dl className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-x-2.5 gap-y-1.5 text-xs">
+            <dl className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-x-2.5 gap-y-1.5 px-3.5 py-2.5 text-xs">
               {selected.fields.map((field) => (
                 <FieldRow
                   key={`${field.label}:${field.value}`}
@@ -729,94 +543,30 @@ export function LogInspectorDetail() {
               ))}
             </dl>
           ) : null}
-          {canMovePort || selected.hint ? (
-            <div className="flex flex-col gap-1.5">
-              <h3 className="font-semibold text-[11.5px] text-muted-foreground">
-                What to try
-              </h3>
-              {canMovePort && port !== null ? (
-                <Button
-                  variant="outline"
-                  disabled={pending}
-                  className="justify-between"
-                  onClick={async () => {
-                    const saved = await save((current) => ({
-                      ...current,
-                      server: { ...current.server, port: port + 1 },
-                    }));
-                    startIn(saved.server.mode);
-                  }}
-                >
-                  Use port {port + 1}
-                  <span className="font-normal text-muted-foreground">
-                    restarts the server
-                  </span>
-                </Button>
-              ) : null}
-              {selected.hint ? (
-                <Button
-                  variant="outline"
-                  className="justify-start"
-                  onClick={() => showServerTab("flags")}
-                >
-                  Open launch options
-                </Button>
-              ) : null}
+          {selected.hint ? (
+            <div className="mx-3.5 mb-1 rounded-md border bg-pane p-2.5 text-xs leading-relaxed">
+              <strong className="font-semibold">What to do. </strong>
+              {selected.hint}
             </div>
           ) : null}
-          {around.length > 0 ? (
-            <div>
-              <h3 className="mb-1 font-semibold text-[11.5px] text-muted-foreground">
-                Lines around it
-              </h3>
-              <ul className="flex flex-col font-mono text-[11px] text-muted-foreground">
-                {around.map((line) => (
-                  <li key={line.seq}>
-                    <button
-                      type="button"
-                      onClick={() => select(line.seq)}
-                      aria-current={line.seq === selected.seq}
-                      className={cn(
-                        "flex w-full items-baseline gap-2 rounded-sm py-0.5 text-left outline-none hover:bg-rail focus-visible:ring-2 focus-visible:ring-ring",
-                        line.seq === selected.seq && LEVEL_TEXT[line.level],
-                      )}
-                    >
-                      <span className="shrink-0">
-                        {formatLogTime(line.atMs)}
-                      </span>
-                      <span className="truncate">{line.message}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <div className="mt-auto flex flex-wrap gap-2 pt-2">
-            <CopyAction
-              size="default"
-              className="flex-1"
-              getText={() => selected.raw}
-            >
+          <div className="flex flex-wrap gap-1.5 px-3.5 py-3">
+            <CopyAction size="xs" getText={() => selected.raw}>
               Copy line
             </CopyAction>
-            <CopyAction
-              size="default"
-              className="flex-1"
-              getText={() => logLineJson(selected)}
-            >
+            <CopyAction size="xs" getText={() => logLineJson(selected)}>
               Copy as JSON
             </CopyAction>
-            <Button variant="outline" className="w-full" onClick={showAround}>
-              Show in full log
+            <Button variant="outline" size="xs" onClick={showAround}>
+              Show lines around it
             </Button>
           </div>
         </>
       ) : (
-        <p className="text-muted-foreground text-sm">
-          Pick a line, or a bar in the histogram, to see it in full.
+        <p className="p-3.5 text-muted-foreground text-sm">
+          Pick a line, or a bar in the timeline, to see it in full.
         </p>
       )}
-    </AppShellInspector>
+    </aside>
   );
 }
 
@@ -826,5 +576,59 @@ function FieldRow({ label, value }: { label: string; value: string }) {
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="break-words font-mono">{value}</dd>
     </>
+  );
+}
+
+/** Follow and wrap switches, the line count and the export. */
+export function LogInspectorFooter() {
+  const { follow, setFollow, wrap, setWrap, shown, filtered } = useInspector();
+  const followId = useId();
+  const wrapId = useId();
+  const exported = useMutation<string | null, AppError>({
+    mutationFn: exportServerLog,
+  });
+  const note = exported.error
+    ? exported.error.message
+    : exported.data
+      ? `Saved to ${exported.data}`
+      : exported.isSuccess
+        ? "Export cancelled."
+        : null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      <span className="inline-flex items-center gap-2">
+        <Switch id={followId} checked={follow} onCheckedChange={setFollow} />
+        <label htmlFor={followId}>Follow new lines</label>
+      </span>
+      <span className="inline-flex items-center gap-2">
+        <Switch id={wrapId} checked={wrap} onCheckedChange={setWrap} />
+        <label htmlFor={wrapId}>Wrap long lines</label>
+      </span>
+      <span className="flex-1" />
+      {note ? (
+        <span
+          role={exported.error ? "alert" : "status"}
+          className={cn(
+            "max-w-96 truncate text-xs",
+            exported.error ? "text-destructive" : "text-muted-foreground",
+          )}
+          title={note}
+        >
+          {note}
+        </span>
+      ) : null}
+      <span className="text-muted-foreground text-xs tabular-nums">
+        Showing {shown.length.toLocaleString("en")} of{" "}
+        {filtered.length.toLocaleString("en")}
+      </span>
+      <Button
+        variant="outline"
+        size="lg"
+        disabled={exported.isPending}
+        onClick={() => exported.mutate()}
+      >
+        {exported.isPending ? "Exporting…" : "Export .log"}
+      </Button>
+    </div>
   );
 }

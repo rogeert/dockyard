@@ -1,32 +1,25 @@
 import type { ReactNode } from "react";
 import { SplitViewDetail } from "@/components/split-view";
+import { Card } from "@/components/ui/card";
 
-/** One subpage: its title over its blocks, in the main area. */
+/** One subpage: its title over its cards, in the detail panel. */
 export function SettingsPage({
   title,
-  description,
   children,
 }: {
   title: string;
-  description?: string;
   children: ReactNode;
 }) {
   return (
     <SplitViewDetail>
-      <div className="flex max-w-[760px] flex-col gap-5 px-10 py-6">
-        <header>
-          <h2 className="font-bold text-xl">{title}</h2>
-          {description ? (
-            <p className="mt-0.5 text-muted-foreground">{description}</p>
-          ) : null}
-        </header>
+      <div className="flex max-w-2xl flex-col gap-4 px-7 py-6">
+        <h1 className="font-extrabold text-[30px] tracking-tight">{title}</h1>
         {children}
       </div>
     </SplitViewDetail>
   );
 }
 
-/** A hairline block of related settings. */
 export function SettingsCard({
   title,
   children,
@@ -35,12 +28,14 @@ export function SettingsCard({
   children: ReactNode;
 }) {
   return (
-    <section
+    <Card
+      role="region"
       aria-label={title}
-      className="flex flex-col gap-3.5 rounded-xl border bg-card p-4"
+      className="gap-3.5 rounded-[10px] bg-background p-4 ring-0 outline outline-1 -outline-offset-1 outline-border"
     >
+      <h2 className="font-bold text-sm">{title}</h2>
       {children}
-    </section>
+    </Card>
   );
 }
 

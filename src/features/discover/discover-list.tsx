@@ -1,42 +1,36 @@
-import { CheckIcon, DownloadIcon } from "lucide-react";
 import { type KeyboardEvent, useRef } from "react";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes } from "@/domain/bytes";
-import {
-  type DiscoverItem,
-  formatContext,
-  formatCount,
-  formatParameters,
-  KIND_LABELS,
-  repoAuthor,
-} from "@/domain/discover";
-import { CompareToggle } from "./compare-toggle";
-import { FitPill } from "./fit-pill";
-import { ModelCover } from "./model-cover";
+import { type DiscoverItem, FIT_LABELS, repoAuthor } from "@/domain/discover";
+import { cn } from "@/lib/utils";
 
 export type DiscoverRowData = DiscoverItem & {
   note: string;
   noteTone: "muted" | "success" | "accent";
-  licence: string | null;
-  gated: boolean;
-  /** Files of the suggested size, once the repository's files are known. */
-  getFiles: string[] | null;
 };
 
-/** Placeholder cards while a list loads. */
+const DOT: Record<NonNullable<DiscoverItem["fit"]>, string> = {
+  gpu: "bg-success",
+  split: "bg-warning",
+  ram: "bg-warning",
+  none: "bg-destructive",
+};
+
+const NOTE_TONE: Record<DiscoverRowData["noteTone"], string> = {
+  muted: "text-muted-foreground",
+  success: "text-success",
+  accent: "text-accent-text",
+};
+
+/** Skeleton rows while a list loads. */
 export function DiscoverListSkeleton() {
   return (
-    <div aria-busy="true" className="grid grid-cols-2 gap-2.5">
+    <div aria-busy="true">
       <span className="sr-only">Loading models</span>
       {["a", "b", "c", "d", "e", "f"].map((key) => (
-        <div key={key} className="flex gap-3 rounded-xl border bg-card p-3">
-          <Skeleton className="size-[58px] rounded-[9px]" />
-          <div className="flex flex-1 flex-col gap-2 pt-1">
-            <Skeleton className="h-3.5 w-3/5" />
-            <Skeleton className="h-3 w-2/5" />
-            <Skeleton className="h-3 w-3/4" />
-          </div>
+        <div key={key} className="flex flex-col gap-2 border-b px-4 py-3.5">
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-2.5 w-2/5" />
         </div>
       ))}
     </div>
@@ -51,36 +45,15 @@ export function DiscoverListbox({
   rows,
   selected,
   onPick,
-  onToggleCompare,
-  onGet,
 }: {
   rows: DiscoverRowData[];
   selected: string | null;
   onPick: (repo: string) => void;
-  onToggleCompare: (row: DiscoverRowData) => void;
-  onGet: (row: DiscoverRowData) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    // "c" ticks the focused model for comparison.
-    if (event.key.toLowerCase() === "c" && !event.ctrlKey && !event.metaKey) {
-      const repo = document.activeElement?.getAttribute("data-repo");
-      const row = rows.find((r) => r.repo === repo);
-      if (row) {
-        event.preventDefault();
-        onToggleCompare(row);
-      }
-      return;
-    }
-    const keys = [
-      "ArrowDown",
-      "ArrowUp",
-      "ArrowRight",
-      "ArrowLeft",
-      "Home",
-      "End",
-    ];
+    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
     if (!keys.includes(event.key)) return;
     const options = Array.from(
       ref.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [],
@@ -96,13 +69,7 @@ export function DiscoverListbox({
           ? last
           : Math.min(
               last,
-              Math.max(
-                0,
-                current +
-                  (event.key === "ArrowDown" || event.key === "ArrowRight"
-                    ? 1
-                    : -1),
-              ),
+              Math.max(0, current + (event.key === "ArrowDown" ? 1 : -1)),
             );
     const target = options[next];
     const repo = target?.dataset.repo;
@@ -119,7 +86,7 @@ export function DiscoverListbox({
       aria-label="Models"
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      className="grid grid-cols-2 gap-2.5"
+      className="flex flex-col"
     >
       {rows.map((row) => (
         <DiscoverRow
@@ -127,82 +94,9 @@ export function DiscoverListbox({
           row={row}
           selected={row.repo === selected}
           onPick={onPick}
-          onGet={onGet}
         />
       ))}
     </div>
-  );
-}
-
-function metaOf(row: DiscoverRowData): string {
-  return [
-    repoAuthor(row.repo),
-    row.parameters ? formatParameters(row.parameters).replace(" ", "") : null,
-    row.context ? `${formatContext(row.context)} context` : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
-function factsOf(row: DiscoverRowData): string {
-  return [
-    row.downloads !== null ? `${formatCount(row.downloads)} downloads` : null,
-    row.likes !== null ? `${formatCount(row.likes)} likes` : null,
-    row.licence,
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
-/** What the card offers on the right: its state, Get, or a way to pick a size. */
-function CardAction({
-  row,
-  onPick,
-  onGet,
-}: {
-  row: DiscoverRowData;
-  onPick: (repo: string) => void;
-  onGet: (row: DiscoverRowData) => void;
-}) {
-  if (row.noteTone === "accent") {
-    return <span className="text-accent-text text-xs">{row.note}</span>;
-  }
-  if (row.noteTone === "success") {
-    return (
-      <span className="flex items-center gap-1.5 text-success text-xs">
-        <CheckIcon className="size-3.5" aria-hidden="true" />
-        {row.note}
-      </span>
-    );
-  }
-  if (row.gated) {
-    return <span className="text-muted-foreground text-xs">Gated</span>;
-  }
-  if (row.getFiles && row.size !== null && row.fit !== "none") {
-    return (
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-7 border-line-strong text-xs"
-        onClick={() => onGet(row)}
-      >
-        <DownloadIcon />
-        Get
-        <span className="font-medium text-muted-foreground">
-          {formatBytes(row.size)}
-        </span>
-      </Button>
-    );
-  }
-  return (
-    <Button
-      variant="link"
-      size="sm"
-      className="h-7 px-0 text-accent-text text-xs"
-      onClick={() => onPick(row.repo)}
-    >
-      Choose size
-    </Button>
   );
 }
 
@@ -210,65 +104,49 @@ function DiscoverRow({
   row,
   selected,
   onPick,
-  onGet,
 }: {
   row: DiscoverRowData;
   selected: boolean;
   onPick: (repo: string) => void;
-  onGet: (row: DiscoverRowData) => void;
 }) {
-  const facts = factsOf(row);
   return (
-    <div
-      data-selected={selected}
-      className="flex flex-col rounded-xl border bg-card [contain-intrinsic-size:auto_150px] [content-visibility:auto] data-[selected=true]:border-primary data-[selected=true]:bg-accent-soft"
+    <button
+      type="button"
+      role="option"
+      aria-selected={selected}
+      tabIndex={selected ? 0 : -1}
+      data-repo={row.repo}
+      onClick={() => onPick(row.repo)}
+      className="flex w-full flex-col gap-1 border-b px-4 py-[11px] text-left outline-none [contain-intrinsic-size:auto_58px] [content-visibility:auto] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft"
     >
-      {/* The option holds text only: a checkbox or button cannot sit inside it. */}
-      <button
-        type="button"
-        role="option"
-        aria-selected={selected}
-        tabIndex={selected ? 0 : -1}
-        data-repo={row.repo}
-        onClick={() => onPick(row.repo)}
-        className="flex gap-3 rounded-t-xl px-3 pt-3 pb-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      >
-        <ModelCover repo={row.repo} className="size-[58px]" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex items-baseline justify-between gap-2">
-            <span className="truncate font-semibold text-[13.5px]">
-              {row.name}
-            </span>
-            <span className="shrink-0 text-muted-foreground text-xs">
-              {KIND_LABELS[row.kind]}
-            </span>
-          </span>
-          <span className="truncate text-muted-foreground text-xs">
-            {metaOf(row)}
-          </span>
-          <span className="mt-1 flex items-center gap-2 text-xs">
-            {row.fit ? (
-              <FitPill fit={row.fit} />
-            ) : (
-              <span className="text-muted-foreground">Sizes unknown</span>
-            )}
-            {row.size !== null ? (
-              <span className="font-mono text-muted-foreground">
-                {row.quant} {formatBytes(row.size)}
-              </span>
-            ) : null}
-          </span>
-          {facts ? (
-            <span className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
-              {facts}
-            </span>
-          ) : null}
+      <span className="flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "size-[7px] shrink-0 rounded-full",
+            row.fit ? DOT[row.fit] : "border border-line-strong",
+          )}
+        />
+        <span className="min-w-0 flex-1 truncate font-semibold">
+          {row.name}
         </span>
-      </button>
-      <div className="flex items-center justify-between gap-2 py-1.5 pr-3 pb-3 pl-[82px]">
-        <CompareToggle repo={row.repo} name={row.name} tabIndex={-1} />
-        <CardAction row={row} onPick={onPick} onGet={onGet} />
-      </div>
-    </div>
+        {row.size !== null ? (
+          <span className="text-muted-foreground tabular-nums">
+            {formatBytes(row.size)}
+          </span>
+        ) : null}
+        {row.fit ? (
+          <span className="sr-only">{FIT_LABELS[row.fit]}</span>
+        ) : null}
+      </span>
+      <span className="flex min-w-0 gap-2 pl-[15px] text-xs">
+        <span className="max-w-[45%] shrink-0 truncate font-mono text-muted-foreground">
+          {repoAuthor(row.repo)}
+        </span>
+        <span className={cn("truncate", NOTE_TONE[row.noteTone])}>
+          {row.note}
+        </span>
+      </span>
+    </button>
   );
 }

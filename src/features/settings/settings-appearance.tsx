@@ -1,145 +1,113 @@
-import type { CSSProperties } from "react";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   ACCENT_LABELS,
   ACCENTS,
   isAccent,
   isMode,
+  isPalette,
+  MODES,
   type Mode,
+  PALETTE_LABELS,
+  PALETTES,
 } from "@/domain/appearance";
 import { useAppearance } from "@/state/appearance";
 import { SettingsCard } from "./settings-layout";
 
-export const MODE_NAMES: Record<Mode, string> = {
+const MODE_NAMES: Record<Mode, string> = {
   light: "Light",
   dark: "Dark",
-  system: "Same as system",
+  system: "System",
 };
 
-/** Dark is the default, so it comes first. */
-const THEME_ORDER: readonly Mode[] = ["dark", "light", "system"];
-
-/**
- * The previews always show their own theme, whichever one the app is in, so
- * they carry their own colours instead of reading the live tokens.
- */
-const PREVIEW = {
-  light: { bg: "#fafaf9", side: "#eeeeec", line: "#e7e7e4", ink: "#d9d9d5" },
-  dark: { bg: "#131315", side: "#202023", line: "#29292d", ink: "#3a3a40" },
-} as const;
-
-function MiniWindow({ theme }: { theme: keyof typeof PREVIEW }) {
-  const p = PREVIEW[theme];
-  const line: CSSProperties = { background: p.ink };
-  return (
-    <span
-      aria-hidden="true"
-      className="flex h-full w-full overflow-hidden"
-      style={{ background: p.bg }}
-    >
-      <span
-        className="flex w-[28%] flex-col gap-1 border-r p-1.5"
-        style={{ background: p.side, borderColor: p.line }}
-      >
-        <span className="h-1 w-full rounded-full bg-primary" />
-        <span className="h-1 w-3/4 rounded-full" style={line} />
-        <span className="h-1 w-2/3 rounded-full" style={line} />
-      </span>
-      <span className="flex flex-1 flex-col gap-1 p-1.5">
-        <span className="h-1.5 w-1/2 rounded-full" style={line} />
-        <span
-          className="mt-0.5 h-5 rounded-[3px] border"
-          style={{ borderColor: p.line }}
-        />
-        <span className="h-1 w-3/4 rounded-full" style={line} />
-      </span>
-    </span>
-  );
-}
-
-/** System shows the light window on the left half and the dark on the right. */
-function ThemePreview({ mode }: { mode: Mode }) {
-  if (mode !== "system") return <MiniWindow theme={mode} />;
-  return (
-    <span aria-hidden="true" className="relative block h-full w-full">
-      <span className="absolute inset-0">
-        <MiniWindow theme="light" />
-      </span>
-      <span
-        className="absolute inset-0"
-        style={{ clipPath: "polygon(55% 0, 100% 0, 100% 100%, 35% 100%)" }}
-      >
-        <MiniWindow theme="dark" />
-      </span>
-    </span>
-  );
-}
+const LABEL_WIDTH = "w-[70px] shrink-0 font-medium";
 
 export function SettingsAppearance() {
   const mode = useAppearance((s) => s.mode);
+  const palette = useAppearance((s) => s.palette);
   const accent = useAppearance((s) => s.accent);
   const setMode = useAppearance((s) => s.setMode);
+  const setPalette = useAppearance((s) => s.setPalette);
   const setAccent = useAppearance((s) => s.setAccent);
 
   return (
-    <>
-      <SettingsCard title="Theme">
-        <h3
-          id="theme-label"
-          className="font-semibold text-muted-foreground text-xs"
+    <SettingsCard title="Appearance">
+      <div className="flex items-center gap-3">
+        <span className={LABEL_WIDTH}>Mode</span>
+        <ToggleGroup
+          aria-label="Mode"
+          variant="outline"
+          spacing={0}
+          value={[mode]}
+          onValueChange={(values) => {
+            const next = values[0];
+            if (isMode(next)) setMode(next);
+          }}
         >
+          {MODES.map((value) => (
+            <ToggleGroupItem
+              key={value}
+              value={value}
+              className="h-8 px-3.5 aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+            >
+              {MODE_NAMES[value]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+
+      <div className="flex gap-3">
+        <span id="theme-label" className={`${LABEL_WIDTH} pt-1.5`}>
           Theme
-        </h3>
+        </span>
         <RadioGroup
           aria-labelledby="theme-label"
-          value={mode}
+          value={palette}
           onValueChange={(value) => {
-            if (isMode(value)) setMode(value);
+            if (isPalette(value)) setPalette(value);
           }}
-          className="grid grid-cols-3 gap-3.5"
+          className="grid-cols-3 gap-2"
         >
-          {THEME_ORDER.map((value) => (
+          {PALETTES.map((value) => (
             // biome-ignore lint/a11y/noLabelWithoutControl: the radio inside is the control.
             <label
               key={value}
-              className="group relative flex cursor-pointer flex-col gap-2 rounded-xl border border-line-strong bg-card p-2 has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary has-data-checked:ring-1 has-data-checked:ring-primary"
+              className="flex cursor-pointer flex-col gap-2 rounded-lg border p-2 has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary has-data-checked:bg-accent-soft"
             >
-              <RadioGroupItem
-                value={value}
-                aria-label={MODE_NAMES[value]}
-                className="absolute inset-0 size-full border-0 bg-transparent opacity-0 data-checked:bg-transparent"
+              <span
+                aria-hidden="true"
+                data-swatch={value}
+                className="palette-swatch h-[38px] rounded-[5px] border"
               />
-              <span className="block h-[92px] overflow-hidden rounded-md border">
-                <ThemePreview mode={value} />
-              </span>
-              <span className="px-1 pb-0.5 font-semibold">
-                {MODE_NAMES[value]}
+              <span className="flex items-center gap-2">
+                <RadioGroupItem value={value} />
+                <span className="font-semibold text-[13px]">
+                  {PALETTE_LABELS[value]}
+                </span>
               </span>
             </label>
           ))}
         </RadioGroup>
-      </SettingsCard>
+      </div>
 
-      <SettingsCard title="Accent">
-        <h3
-          id="accent-label"
-          className="font-semibold text-muted-foreground text-xs"
-        >
+      <div className="flex items-center gap-3">
+        <span id="accent-label" className={LABEL_WIDTH}>
           Accent
-        </h3>
+        </span>
         <RadioGroup
           aria-labelledby="accent-label"
           value={accent}
           onValueChange={(value) => {
             if (isAccent(value)) setAccent(value);
           }}
-          className="flex flex-wrap gap-5"
+          className="flex w-auto gap-2"
         >
           {ACCENTS.map((value) => (
             // biome-ignore lint/a11y/noLabelWithoutControl: the radio inside is the control.
             <label
               key={value}
-              className="group relative flex cursor-pointer flex-col items-center gap-1.5 rounded-lg p-1 has-focus-visible:ring-2 has-focus-visible:ring-ring"
+              title={ACCENT_LABELS[value]}
+              className="relative flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-transparent has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary"
             >
               <RadioGroupItem
                 value={value}
@@ -149,15 +117,13 @@ export function SettingsAppearance() {
               <span
                 aria-hidden="true"
                 data-swatch={value}
-                className="accent-swatch size-7 shrink-0 rounded-full group-has-data-checked:ring-2 group-has-data-checked:ring-primary group-has-data-checked:ring-offset-2 group-has-data-checked:ring-offset-background"
+                className="accent-swatch size-5 rounded-full"
               />
-              <span className="font-medium text-foreground-2 text-xs group-has-data-checked:text-foreground">
-                {ACCENT_LABELS[value]}
-              </span>
             </label>
           ))}
         </RadioGroup>
-      </SettingsCard>
-    </>
+        <span className="text-muted-foreground">{ACCENT_LABELS[accent]}</span>
+      </div>
+    </SettingsCard>
   );
 }

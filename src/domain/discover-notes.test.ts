@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiscoverItem } from "./discover";
-import { itemNote } from "./discover-notes";
+import { isWithinDays, itemNote } from "./discover-notes";
 import type { DownloadInfo } from "./downloads";
 
 const item: DiscoverItem = {
@@ -10,9 +10,6 @@ const item: DiscoverItem = {
   downloads: 12_000,
   updated: null,
   parameters: 8_000_000_000,
-  likes: null,
-  context: null,
-  quant: null,
   fit: null,
   size: null,
 };
@@ -39,5 +36,13 @@ describe("itemNote", () => {
     expect(
       itemNote(item, { ...running, state: { state: "done" } }, false, now).text,
     ).toBe("In your library");
+  });
+});
+
+describe("isWithinDays", () => {
+  it("compares dates", () => {
+    expect(isWithinDays("2026-12-01T00:00:00Z", 31, now)).toBe(true);
+    expect(isWithinDays("2026-10-01T00:00:00Z", 31, now)).toBe(false);
+    expect(isWithinDays(null, 31, now)).toBe(false);
   });
 });

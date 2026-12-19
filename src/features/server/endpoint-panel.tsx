@@ -24,11 +24,11 @@ import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
 import { useServer } from "@/state/server";
 import { CodeBlock } from "./code-block";
-import { SegmentedChoice } from "./option-card";
-import { SectionCard, SectionHeading, SettingField } from "./section-card";
+import { OptionCard, OptionCardGroup } from "./option-card";
+import { SectionCard, SectionHeading } from "./section-card";
 import { useSaveSettings, useStartNow } from "./server-actions";
 
-/** Connection: who can connect, where, and an example request. */
+/** The "Endpoint" tab: where apps connect, who may, and how to try it. */
 export function EndpointPanel() {
   const settings = useSettings();
   if (settings.isPending) {
@@ -42,38 +42,36 @@ export function EndpointPanel() {
     );
   }
   return (
-    <SectionCard label="Connection">
-      <SectionHeading>Connection</SectionHeading>
+    <div className="flex flex-col gap-3.5">
+      <AddressCard settings={settings.data} />
       <AccessCard settings={settings.data} />
-      <AddressRow settings={settings.data} />
       <SamplesCard settings={settings.data} />
-    </SectionCard>
+    </div>
   );
 }
 
-function AddressRow({ settings }: { settings: Settings }) {
+function AddressCard({ settings }: { settings: Settings }) {
   const scan = useModelScan();
   const url = endpointUrl(settings.server);
   const installed = (scan.data?.models ?? []).filter((m) => m.complete).length;
   const count = settings.server.mode === "router" ? installed : 1;
   return (
-    <>
-      <div className="grid grid-cols-[1fr_5rem] gap-2">
-        <SettingField label="Address">
-          <div className="flex h-7 min-w-0 items-center rounded-md border border-line-strong bg-background pr-0.5 pl-2">
-            <code className="min-w-0 flex-1 truncate font-mono text-xs">
-              {url}
-            </code>
-            <CopyButton text={url} label="Copy the address" />
-          </div>
-        </SettingField>
-        <PortField key={settings.server.port} port={settings.server.port} />
+    <SectionCard label="Address">
+      <SectionHeading>Address</SectionHeading>
+      <div className="flex items-center gap-2.5">
+        <code className="min-w-0 flex-1 truncate rounded-md border bg-pane px-3 py-2 font-mono text-[15px]">
+          {url}
+        </code>
+        <CopyButton text={url} label="Copy the address" />
       </div>
-      <p className="text-muted-foreground text-xs">
+      <p className="text-muted-foreground text-sm">
         OpenAI compatible. GET /v1/models lists {count}{" "}
         {count === 1 ? "model" : "models"}.
+        {settings.server.mode === "router"
+          ? " Apps choose one with the model field."
+          : ""}
       </p>
-    </>
+    </SectionCard>
   );
 }
 
@@ -90,66 +88,67 @@ function AccessCard({ settings }: { settings: Settings }) {
     (status.model.host !== host || status.model.port !== settings.server.port);
 
   return (
-    <>
-      <SettingField label="Who can connect">
-        <SegmentedChoice
-          label="Who can connect"
-          value={lan ? "lan" : "local"}
-          disabled={pending}
-          onValueChange={(value) => {
-            const next = value === "lan" ? ALL_INTERFACES_HOST : LOOPBACK_HOST;
-            if (next === host) return;
-            void save((current) => ({
-              ...current,
-              server: { ...current.server, host: next },
-            }));
-          }}
-          options={[
-            {
-              value: "local",
-              title: "This computer",
-              description: (
-                <>
-                  Listens on <span className="font-mono">127.0.0.1</span>.
-                  Nothing else on your network can connect.
-                </>
-              ),
-            },
-            {
-              value: "lan",
-              title: "My network",
-              description: (
-                <>
-                  Listens on <span className="font-mono">0.0.0.0</span>. Phones
-                  and other computers on your network can connect.
-                </>
-              ),
-            },
-          ]}
+    <SectionCard label="Who can connect">
+      <SectionHeading note="Applies the next time the server starts.">
+        Who can connect
+      </SectionHeading>
+      <OptionCardGroup
+        label="Who can connect"
+        value={lan ? "lan" : "local"}
+        disabled={pending}
+        onValueChange={(value) => {
+          const next = value === "lan" ? ALL_INTERFACES_HOST : LOOPBACK_HOST;
+          if (next === host) return;
+          void save((current) => ({
+            ...current,
+            server: { ...current.server, host: next },
+          }));
+        }}
+      >
+        <OptionCard
+          value="local"
+          title="This computer only"
+          description={
+            <>
+              Listens on <span className="font-mono">127.0.0.1</span>. Nothing
+              else on your network can connect.
+            </>
+          }
         />
-      </SettingField>
+        <OptionCard
+          value="lan"
+          title="Devices on my network"
+          description={
+            <>
+              Listens on <span className="font-mono">0.0.0.0</span>. Phones and
+              other computers on your network can connect.
+            </>
+          }
+        />
+      </OptionCardGroup>
       {lan ? (
-        <p className="flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-warning text-xs">
+        <p className="flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
           <TriangleAlertIcon
             aria-hidden="true"
-            className="mt-0.5 size-3.5 shrink-0"
+            className="mt-0.5 size-4 shrink-0"
           />
           There is no password yet. Anyone on your network can use the server
           and the models on it.
         </p>
       ) : null}
+      <PortField key={settings.server.port} port={settings.server.port} />
       {error ? (
         <p role="alert" className="text-destructive text-xs">
           {error}
         </p>
       ) : null}
       {stale ? (
-        <div className="flex items-center gap-3 text-[12.5px]">
+        <div className="flex items-center gap-3 text-sm">
           <span className="text-muted-foreground">
             The running server still uses the old address.
           </span>
           <Button
-            size="xs"
+            size="sm"
             variant="outline"
             onClick={() => startIn(settings.server.mode)}
           >
@@ -157,7 +156,7 @@ function AccessCard({ settings }: { settings: Settings }) {
           </Button>
         </div>
       ) : null}
-    </>
+    </SectionCard>
   );
 }
 
@@ -177,27 +176,39 @@ function PortField({ port }: { port: number }) {
   };
 
   return (
-    <SettingField label="Port" htmlFor={id}>
-      <Input
-        id={id}
-        inputMode="numeric"
-        value={text}
-        disabled={pending}
-        aria-invalid={problem !== null}
-        aria-describedby={problem ? `${id}-problem` : undefined}
-        className="h-7 font-mono tabular-nums"
-        onChange={(event) => setText(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
-        }}
-      />
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2.5 text-sm">
+        <label htmlFor={id} className="font-medium">
+          Port
+        </label>
+        <Input
+          id={id}
+          inputMode="numeric"
+          value={text}
+          disabled={pending}
+          aria-invalid={problem !== null}
+          aria-describedby={problem ? `${id}-problem` : undefined}
+          className="h-8 w-24 font-mono tabular-nums"
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit();
+          }}
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending || problem !== null || !dirty}
+          onClick={commit}
+        >
+          Save port
+        </Button>
+      </div>
       {problem ? (
         <span id={`${id}-problem`} className="text-destructive text-xs">
           {problem}
         </span>
       ) : null}
-    </SettingField>
+    </div>
   );
 }
 
@@ -220,42 +231,42 @@ function SamplesCard({ settings }: { settings: Settings }) {
   const sample = buildSample(language, url, model);
 
   return (
-    <Tabs
-      value={language}
-      onValueChange={(value) => {
-        const next = SAMPLE_LANGUAGES.find((l) => l === value);
-        if (next) setLanguage(next);
-      }}
-      className="gap-1.5"
-    >
-      <div className="flex items-center gap-2">
-        <span className="flex-1 font-semibold text-[11.5px] text-muted-foreground">
-          Example request
-        </span>
-        <TabsList aria-label="Language">
-          {SAMPLE_LANGUAGES.map((l) => (
-            <TabsTrigger key={l} value={l} className="px-3">
-              {SAMPLE_LABELS[l]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <CopyButton
-          text={sample}
-          label={`Copy the ${SAMPLE_LABELS[language]} example`}
-        />
-      </div>
-      {SAMPLE_LANGUAGES.map((l) => (
-        <TabsContent key={l} value={l}>
-          <CodeBlock label={`${SAMPLE_LABELS[l]} example`}>
-            {buildSample(l, url, model)}
-          </CodeBlock>
-        </TabsContent>
-      ))}
+    <SectionCard label="Try it">
+      <Tabs
+        value={language}
+        onValueChange={(value) => {
+          const next = SAMPLE_LANGUAGES.find((l) => l === value);
+          if (next) setLanguage(next);
+        }}
+        className="gap-2.5"
+      >
+        <div className="flex items-center gap-2.5">
+          <h2 className="flex-1 font-semibold text-sm">Try it</h2>
+          <TabsList aria-label="Language">
+            {SAMPLE_LANGUAGES.map((l) => (
+              <TabsTrigger key={l} value={l} className="px-3">
+                {SAMPLE_LABELS[l]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <CopyButton
+            text={sample}
+            label={`Copy the ${SAMPLE_LABELS[language]} example`}
+          />
+        </div>
+        {SAMPLE_LANGUAGES.map((l) => (
+          <TabsContent key={l} value={l}>
+            <CodeBlock label={`${SAMPLE_LABELS[l]} example`}>
+              {buildSample(l, url, model)}
+            </CodeBlock>
+          </TabsContent>
+        ))}
+      </Tabs>
       {first ? null : (
         <p className="text-muted-foreground text-xs">
           Download a model and its name appears in these examples.
         </p>
       )}
-    </Tabs>
+    </SectionCard>
   );
 }

@@ -541,11 +541,6 @@ pub async fn search_models(
 }
 
 #[tauri::command]
-pub async fn model_scores(repo: String) -> AppResult<hf::ModelScores> {
-    hf::model_scores(&repo).await
-}
-
-#[tauri::command]
 pub async fn repo_files(repo: String) -> AppResult<hf::RepoInfo> {
     hf::repo_files(&repo).await
 }

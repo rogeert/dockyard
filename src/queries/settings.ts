@@ -1,11 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AppError } from "@/domain/app-error";
 import type { Settings } from "@/domain/settings";
-import {
-  getSettings,
-  patchSettings,
-  updateSettings,
-} from "@/lib/tauri/settings";
+import { getSettings, updateSettings } from "@/lib/tauri/settings";
 import { queryKeys } from "./keys";
 
 export function useSettings() {
@@ -26,18 +22,6 @@ export function useUpdateSettings() {
     onSuccess: (saved) => {
       queryClient.setQueryData(queryKeys.settings, saved);
       // The models folder may have changed.
-      queryClient.invalidateQueries({ queryKey: queryKeys.models });
-    },
-  });
-}
-
-/** Saves a change to part of the settings; see `patchSettings`. */
-export function usePatchSettings() {
-  const queryClient = useQueryClient();
-  return useMutation<Settings, AppError, (current: Settings) => Settings>({
-    mutationFn: patchSettings,
-    onSuccess: (saved) => {
-      queryClient.setQueryData(queryKeys.settings, saved);
       queryClient.invalidateQueries({ queryKey: queryKeys.models });
     },
   });

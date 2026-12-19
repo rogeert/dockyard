@@ -1,31 +1,24 @@
-import { cn } from "cn";
 import type { ReactNode } from "react";
 
 /**
- * A flat list on the left and the picked item on the right, separated by one
- * hairline. It sits under the page's toolbar and fills the rest of the page.
+ * A list on the left and the details of the picked item on the right, as two
+ * floating panels.
  */
 export function SplitView({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-0 min-w-0 flex-1">{children}</div>;
+  return <div className="flex min-h-0 min-w-0 flex-1 gap-2">{children}</div>;
 }
 
 export function SplitViewList({
   label,
-  className,
   children,
 }: {
   label: string;
-  /** Replaces the default 320 px width, for example `flex-1`. */
-  className?: string;
   children: ReactNode;
 }) {
   return (
     <section
       aria-label={label}
-      className={cn(
-        "flex min-w-0 shrink-0 flex-col overflow-hidden border-r bg-background",
-        className ?? "w-80",
-      )}
+      className="flex w-80 shrink-0 flex-col overflow-hidden rounded-[14px] bg-background"
     >
       {children}
     </section>
@@ -37,21 +30,16 @@ export function SplitViewListHeader({
   count,
   children,
 }: {
-  /** Leave out when the page toolbar already carries the title. */
-  title?: string;
+  title: string;
   count?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 border-b px-4 py-3 empty:hidden">
-      {title ? (
-        <div className="flex items-baseline gap-2">
-          <h2 className="font-semibold text-[13px]">{title}</h2>
-          {count ? (
-            <span className="text-muted-foreground text-xs">{count}</span>
-          ) : null}
-        </div>
-      ) : null}
+    <div className="flex flex-col gap-2.5 border-b px-4 pt-[18px] pb-3">
+      <div className="flex items-baseline gap-2">
+        <h1 className="font-extrabold text-[21px] tracking-tight">{title}</h1>
+        {count ? <span className="text-muted-foreground">{count}</span> : null}
+      </div>
       {children}
     </div>
   );
@@ -63,36 +51,17 @@ export function SplitViewListBody({ children }: { children: ReactNode }) {
   );
 }
 
-/** The main area beside a list: flat, on the page background. */
 export function SplitViewDetail({ children }: { children: ReactNode }) {
   return (
-    <section className="flex min-w-0 flex-1 flex-col overflow-auto bg-background">
+    <section className="flex min-w-0 flex-1 flex-col overflow-auto rounded-[14px] bg-background">
       {children}
     </section>
   );
 }
 
-/** The inspector: a fixed-width column on the tinted surface. */
-export function SplitViewInspector({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <aside
-      aria-label={label}
-      className="flex w-[400px] shrink-0 flex-col overflow-auto border-l bg-pane"
-    >
-      {children}
-    </aside>
-  );
-}
-
 /**
  * An empty or error state that takes the place of a whole split view (or of
- * the detail area), centred.
+ * the detail panel), centred in its own floating panel.
  */
 export function SplitViewCentered({
   icon,
@@ -107,17 +76,17 @@ export function SplitViewCentered({
   children?: ReactNode;
 }) {
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center overflow-auto bg-background px-7 py-6 text-center">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center overflow-auto rounded-[14px] bg-background px-7 py-6 text-center">
       <div className="flex max-w-[440px] flex-col items-center gap-3">
         {icon ? (
           <span
             aria-hidden="true"
-            className="flex size-12 items-center justify-center rounded-lg border bg-pane text-muted-foreground [&_svg]:size-6"
+            className="flex size-14 items-center justify-center rounded-full bg-pane text-muted-foreground [&_svg]:size-7"
           >
             {icon}
           </span>
         ) : null}
-        <h2 className="font-semibold text-[15px]">{title}</h2>
+        <h2 className="font-extrabold text-[21px] tracking-tight">{title}</h2>
         <p className="text-muted-foreground leading-relaxed">{description}</p>
         {children ? (
           <div className="mt-1.5 flex flex-wrap justify-center gap-2">

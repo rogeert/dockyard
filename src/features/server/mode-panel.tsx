@@ -21,8 +21,8 @@ import { useModelScan } from "@/queries/models";
 import { useStartServer } from "@/queries/server";
 import { useSettings } from "@/queries/settings";
 import { useServer, useServerPrefs } from "@/state/server";
-import { SegmentedChoice } from "./option-card";
-import { SectionCard, SectionHeading, SettingRow } from "./section-card";
+import { OptionCard, OptionCardGroup } from "./option-card";
+import { SectionCard, SectionHeading } from "./section-card";
 import { useSaveSettings, useStartNow } from "./server-actions";
 import {
   ServerModels,
@@ -30,19 +30,18 @@ import {
   ServerModelsTable,
 } from "./server-models";
 
-/** Which models apps can use, how many stay loaded, and the models themselves. */
+/** The "Models and mode" tab. */
 export function ModePanel() {
   const settings = useSettings();
   const mode: ServeMode = settings.data?.server.mode ?? "single";
   return (
-    <SectionCard label="Models for apps">
-      <SectionHeading>Models for apps</SectionHeading>
+    <div className="flex flex-col gap-3.5">
       <ModeChoice mode={mode} loaded={settings.data !== undefined} />
       <ServerModels mode={mode}>
         <ServerModelsHeading />
         <ServerModelsTable />
       </ServerModels>
-    </SectionCard>
+    </div>
   );
 }
 
@@ -73,27 +72,27 @@ function ModeChoice({ mode, loaded }: { mode: ServeMode; loaded: boolean }) {
   };
 
   return (
-    <>
-      <SegmentedChoice
+    <SectionCard label="How apps pick a model">
+      <SectionHeading note="Switching restarts the server.">
+        How apps pick a model
+      </SectionHeading>
+      <OptionCardGroup
         label="How apps pick a model"
         value={mode}
         disabled={!loaded || pending}
         onValueChange={choose}
-        options={[
-          {
-            value: "router",
-            title: "All models",
-            description:
-              "Apps pick an installed model by name; it loads when asked for. Switching restarts the server.",
-          },
-          {
-            value: "single",
-            title: "Single model",
-            description:
-              "One model stays loaded. Requests that name another model get a 404. Switching restarts the server.",
-          },
-        ]}
-      />
+      >
+        <OptionCard
+          value="router"
+          title="All models"
+          description="Apps name the model in each request and Dockyard loads it on demand."
+        />
+        <OptionCard
+          value="single"
+          title="Single model"
+          description="One model stays loaded. Requests that name another model get a 404."
+        />
+      </OptionCardGroup>
       {error ? (
         <p role="alert" className="text-destructive text-xs">
           {error}
@@ -107,7 +106,7 @@ function ModeChoice({ mode, loaded }: { mode: ServeMode; loaded: boolean }) {
           <SingleModelPicker />
         )
       ) : null}
-    </>
+    </SectionCard>
   );
 }
 
@@ -131,22 +130,19 @@ function RouterLimits() {
   };
 
   return (
-    <>
-      <SettingRow
-        label="Keep at most loaded"
-        hint="At the limit, the least recently used model unloads first."
-      >
+    <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
+      <div className="flex items-center gap-2.5 text-sm">
+        <span id={labelId} className="font-medium">
+          Keep at most
+        </span>
         <fieldset
           aria-labelledby={labelId}
-          className="m-0 flex items-center gap-1 border-0 p-0"
+          className="m-0 flex items-center overflow-hidden rounded-md border p-0"
         >
-          <span id={labelId} className="sr-only">
-            Models kept loaded
-          </span>
           <Button
-            variant="outline"
-            size="icon-sm"
-            className="rounded-full"
+            variant="ghost"
+            size="icon"
+            className="rounded-none"
             aria-label="One fewer model"
             disabled={pending || maxLoaded <= 1}
             onClick={() => setMax(maxLoaded - 1)}
@@ -155,14 +151,14 @@ function RouterLimits() {
           </Button>
           <output
             aria-live="polite"
-            className="w-7 text-center font-medium font-mono tabular-nums"
+            className="w-9 text-center font-semibold tabular-nums"
           >
             {maxLoaded}
           </output>
           <Button
-            variant="outline"
-            size="icon-sm"
-            className="rounded-full"
+            variant="ghost"
+            size="icon"
+            className="rounded-none"
             aria-label="One more model"
             disabled={pending || maxLoaded >= MAX_LOADED_LIMIT}
             onClick={() => setMax(maxLoaded + 1)}
@@ -170,9 +166,13 @@ function RouterLimits() {
             <PlusIcon />
           </Button>
         </fieldset>
-      </SettingRow>
+        <span>models loaded</span>
+      </div>
       <MemoryCapField key={capMib} capMib={capMib} />
-    </>
+      <p className="basis-full text-muted-foreground text-xs">
+        At the limit, the least recently used model is unloaded first.
+      </p>
+    </div>
   );
 }
 
@@ -199,12 +199,11 @@ function MemoryCapField({ capMib }: { capMib: number }) {
   };
 
   return (
-    <SettingRow
-      label="GPU memory cap"
-      htmlFor={id}
-      hint="Blank means no cap. Needs an NVIDIA GPU for now."
-    >
-      <div className="flex items-center gap-2">
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2.5 text-sm">
+        <label htmlFor={id} className="font-medium">
+          GPU memory cap
+        </label>
         <Input
           id={id}
           inputMode="decimal"
@@ -212,22 +211,23 @@ function MemoryCapField({ capMib }: { capMib: number }) {
           placeholder="None"
           disabled={pending}
           aria-invalid={problem !== null}
-          aria-describedby={problem ? `${id}-note` : undefined}
-          className="h-7 w-20 text-right font-mono tabular-nums"
+          aria-describedby={`${id}-note`}
+          className="h-8 w-20 text-right tabular-nums"
           onChange={(event) => setText(event.target.value)}
           onBlur={commit}
           onKeyDown={(event) => {
             if (event.key === "Enter") commit();
           }}
         />
-        <span className="text-muted-foreground text-xs">GB</span>
+        <span>GB</span>
       </div>
-      {problem ? (
-        <span id={`${id}-note`} className="text-destructive text-xs">
-          {problem}
-        </span>
-      ) : null}
-    </SettingRow>
+      <span
+        id={`${id}-note`}
+        className={`text-xs ${problem ? "text-destructive" : "text-muted-foreground"}`}
+      >
+        {problem ?? "Blank means no cap. Needs an NVIDIA GPU for now."}
+      </span>
+    </div>
   );
 }
 
@@ -243,14 +243,8 @@ function SingleModelPicker() {
   const chosen = control.target?.complete ? control.target.id : null;
 
   return (
-    <SettingRow
-      label="Model"
-      hint={
-        live
-          ? "Picking another model restarts the server."
-          : "Used the next time the server starts."
-      }
-    >
+    <div className="flex flex-wrap items-center gap-2.5 text-sm">
+      <span className="font-medium">Model</span>
       <Select
         value={chosen}
         items={items}
@@ -263,7 +257,7 @@ function SingleModelPicker() {
           else setLast(id);
         }}
       >
-        <SelectTrigger aria-label="Model to serve" className="h-7 w-44">
+        <SelectTrigger aria-label="Model to serve" className="h-8 min-w-64">
           <SelectValue
             placeholder={
               models.length === 0 ? "No models installed" : "Pick a model"
@@ -286,6 +280,11 @@ function SingleModelPicker() {
           ))}
         </SelectContent>
       </Select>
-    </SettingRow>
+      <span className="text-muted-foreground text-xs">
+        {live
+          ? "Picking another model restarts the server."
+          : "Used the next time the server starts."}
+      </span>
+    </div>
   );
 }

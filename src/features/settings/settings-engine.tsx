@@ -1,7 +1,7 @@
 import { isMac } from "@/lib/platform";
 import { SettingsCard, SettingsRow } from "./settings-layout";
 
-export const BUILD = isMac
+const BUILD = isMac
   ? {
       name: "Metal",
       note: "Bundled with Dockyard. Runs on the Apple GPU.",

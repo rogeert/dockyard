@@ -4,7 +4,6 @@ export type ShortcutAction =
   | { kind: "go"; section: Section }
   | { kind: "toggleMode" }
   | { kind: "logs" }
-  | { kind: "palette" }
   | { kind: "startServer" }
   | { kind: "stopServer" };
 
@@ -18,23 +17,24 @@ export type KeyPress = {
 
 /** Keys as written in the UI. "Mod" is Cmd on macOS and Ctrl elsewhere. */
 export const SHORTCUTS = {
-  library: ["Mod", "1"],
-  discover: ["Mod", "2"],
-  server: ["Mod", "3"],
+  home: ["Mod", "1"],
+  models: ["Mod", "2"],
+  discover: ["Mod", "3"],
   downloads: ["Mod", "4"],
+  server: ["Mod", "5"],
   settings: ["Mod", ","],
   toggleMode: ["Mod", "Shift", "L"],
   logs: ["Mod", "J"],
-  palette: ["Mod", "K"],
   startServer: ["Mod", "Enter"],
   stopServer: ["Mod", "."],
 } as const;
 
 const SECTION_KEYS: Record<string, Section> = {
-  "1": "library",
-  "2": "discover",
-  "3": "server",
+  "1": "home",
+  "2": "models",
+  "3": "discover",
   "4": "downloads",
+  "5": "server",
   ",": "settings",
 };
 
@@ -54,7 +54,6 @@ export function matchShortcut(
     return press.key.toLowerCase() === "l" ? { kind: "toggleMode" } : null;
   }
   if (press.key.toLowerCase() === "j") return { kind: "logs" };
-  if (press.key.toLowerCase() === "k") return { kind: "palette" };
   if (press.key === "Enter") return { kind: "startServer" };
   if (press.key === ".") return { kind: "stopServer" };
   const section = SECTION_KEYS[press.key];

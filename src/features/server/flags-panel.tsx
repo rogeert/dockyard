@@ -18,12 +18,7 @@ import {
 import { useSettings } from "@/queries/settings";
 import { useServer } from "@/state/server";
 import { CodeBlock } from "./code-block";
-import {
-  SectionCard,
-  SectionHeading,
-  SettingField,
-  SettingRow,
-} from "./section-card";
+import { SectionCard, SectionHeading } from "./section-card";
 import { useSaveSettings, useStartNow } from "./server-actions";
 
 type Draft = {
@@ -140,11 +135,11 @@ function FlagsForm({ settings }: { settings: Settings }) {
   };
 
   return (
-    <SectionCard label="Launch options">
-      <SectionHeading note="Apply on restart. A model's own settings win.">
-        Launch options
+    <SectionCard label="Launch flags" className="gap-4">
+      <SectionHeading note="A model's own settings win over these.">
+        Defaults for every model
       </SectionHeading>
-      <div className="grid grid-cols-2 gap-x-2.5 gap-y-2">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <TextFlag
           label="Context size"
           flag="--ctx-size"
@@ -194,21 +189,21 @@ function FlagsForm({ settings }: { settings: Settings }) {
         placeholder="--jinja --cache-reuse 256"
         onChange={(extraArgs) => change({ extraArgs })}
       />
-      <div className="flex items-center gap-2">
-        <span className="flex-1 font-semibold text-[11.5px] text-muted-foreground">
-          Command preview
-        </span>
-        <CopyButton text={command} label="Copy the command" />
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-2.5">
+          <span className="flex-1 font-medium text-sm">
+            Command Dockyard runs
+          </span>
+          <CopyButton text={command} label="Copy the command" />
+        </div>
+        <CodeBlock label="Command Dockyard runs">{command}</CodeBlock>
       </div>
-      <CodeBlock label="Command Dockyard runs" className="text-[10.5px]">
-        {command}
-      </CodeBlock>
       {error ? (
-        <p role="alert" className="text-destructive text-xs">
+        <p role="alert" className="text-destructive text-sm">
           {error}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
         {dirty ? (
           <span className="mr-auto text-muted-foreground text-xs">
             Unsaved changes
@@ -216,15 +211,15 @@ function FlagsForm({ settings }: { settings: Settings }) {
         ) : null}
         <Button
           variant="ghost"
-          size="sm"
+          size="lg"
           disabled={!dirty || pending}
           onClick={() => setDraft(toDraft(saved))}
         >
-          Reset
+          Reset changes
         </Button>
         <Button
           variant={running ? "outline" : "default"}
-          size="sm"
+          size="lg"
           disabled={!dirty || !valid || pending}
           onClick={() => apply(false)}
         >
@@ -232,7 +227,7 @@ function FlagsForm({ settings }: { settings: Settings }) {
         </Button>
         {running ? (
           <Button
-            size="sm"
+            size="lg"
             disabled={!valid || pending}
             onClick={() => apply(true)}
           >
@@ -265,30 +260,32 @@ function TextFlag({
 }) {
   const id = useId();
   return (
-    <SettingField
-      label={label}
-      htmlFor={id}
-      className={mono ? "col-span-2" : undefined}
-    >
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label
+        htmlFor={id}
+        className="flex items-baseline gap-2 font-medium text-sm"
+      >
+        {label}
+        <span className="truncate font-mono font-normal text-[11px] text-muted-foreground">
+          {flag}
+        </span>
+      </label>
       <Input
         id={id}
         value={value}
         placeholder={placeholder}
-        title={`${flag}. ${hint}`}
         aria-invalid={problem !== undefined}
-        aria-describedby={`${id}-hint ${id}-problem`}
-        className="h-7 font-mono"
+        aria-describedby={`${id}-hint`}
+        className={mono ? "font-mono" : undefined}
         onChange={(event) => onChange(event.target.value)}
       />
-      <span id={`${id}-hint`} className="sr-only">
-        {flag}. {hint}
+      <span
+        id={`${id}-hint`}
+        className={`text-xs ${problem ? "text-destructive" : "text-muted-foreground"}`}
+      >
+        {problem ?? hint}
       </span>
-      {problem ? (
-        <span id={`${id}-problem`} className="text-destructive text-xs">
-          {problem}
-        </span>
-      ) : null}
-    </SettingField>
+    </div>
   );
 }
 
@@ -301,14 +298,18 @@ function FlashField({
 }) {
   const labelId = useId();
   return (
-    <SettingRow
-      label={<span id={labelId}>Flash attention</span>}
-      hint="Auto turns it on when the GPU supports it."
-    >
+    <div className="flex flex-wrap items-center gap-3">
+      <span id={labelId} className="font-medium text-sm">
+        Flash attention
+        <span className="ml-2 font-mono font-normal text-[11px] text-muted-foreground">
+          --flash-attn
+        </span>
+      </span>
       <ToggleGroup
         aria-labelledby={labelId}
+        variant="outline"
+        size="sm"
         spacing={0}
-        className="rounded-lg bg-rail p-0.5"
         value={[value]}
         onValueChange={(values) => {
           const next = values[0];
@@ -319,12 +320,15 @@ function FlashField({
           <ToggleGroupItem
             key={option}
             value={option}
-            className="h-6 rounded-md px-3 font-medium text-[12.5px] capitalize aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:ring-1 aria-pressed:ring-line-strong"
+            className="px-3 capitalize aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
           >
             {option}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-    </SettingRow>
+      <span className="text-muted-foreground text-xs">
+        Auto turns it on when the GPU supports it.
+      </span>
+    </div>
   );
 }

@@ -72,7 +72,6 @@ pub fn run() {
             commands::recommended_models,
             commands::search_models,
             commands::repo_files,
-            commands::model_scores,
             commands::downloads_connect,
             commands::start_download,
             commands::resume_partial,

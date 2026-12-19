@@ -16,6 +16,7 @@ import {
   startBlocker,
 } from "@/domain/server";
 import type { ServeMode } from "@/domain/settings";
+import { getSettings } from "@/lib/tauri/settings";
 import { useNow } from "@/lib/use-now";
 import { useModelScan } from "@/queries/models";
 import {
@@ -25,7 +26,7 @@ import {
   useStartServer,
   useStopServer,
 } from "@/queries/server";
-import { usePatchSettings, useSettings } from "@/queries/settings";
+import { useSettings, useUpdateSettings } from "@/queries/settings";
 import { useServer, useServerPrefs } from "@/state/server";
 
 /** The serve mode chosen in settings; one model until settings load. */
@@ -88,7 +89,7 @@ export function ServerStatusBadge({ status }: { status: ServerStatus }) {
   return (
     <span
       role="status"
-      className={`inline-flex h-5 items-center gap-1.5 rounded-full px-2 font-medium text-[11.5px] ${tone}`}
+      className={`inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 font-medium text-xs ${tone}`}
     >
       <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       {STATUS_LABELS[status.state]}
@@ -194,7 +195,7 @@ const MODE_LABELS: Record<ServeMode, string> = {
  */
 export function ServeModeSwitch({ className }: { className?: string }) {
   const settings = useSettings();
-  const update = usePatchSettings();
+  const update = useUpdateSettings();
   const mode = settings.data?.server.mode ?? "single";
   return (
     <ToggleGroup
@@ -205,14 +206,18 @@ export function ServeModeSwitch({ className }: { className?: string }) {
       className={className}
       value={[mode]}
       disabled={!settings.data || update.isPending}
-      onValueChange={(values) => {
+      onValueChange={async (values) => {
         const next = values[0];
         if (next !== "single" && next !== "router") return;
         if (next === mode) return;
-        update.mutate((current) => ({
+        // Read settings afresh: another window may have changed them, and
+        // a stale copy would write the old values back.
+        const current = await getSettings().catch(() => null);
+        if (!current) return;
+        update.mutate({
           ...current,
           server: { ...current.server, mode: next },
-        }));
+        });
       }}
     >
       {(["single", "router"] as const).map((value) => (

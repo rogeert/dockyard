@@ -1,13 +1,20 @@
 import {
+  CompassIcon,
   CopyIcon,
   DownloadIcon,
+  HouseIcon,
+  LayersIcon,
+  type LucideIcon,
   MinusIcon,
-  SettingsIcon,
+  MoonIcon,
+  ServerIcon,
+  SlidersHorizontalIcon,
   SquareIcon,
+  SunIcon,
   XIcon,
 } from "lucide-react";
 import { createContext, type ReactNode, use, useEffect, useState } from "react";
-import { Shortcut } from "@/components/shortcut";
+import { Kbd } from "@/components/ui/kbd";
 import {
   Tooltip,
   TooltipContent,
@@ -15,8 +22,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { resolveMode, toggledMode } from "@/domain/appearance";
-import { SECTION_TITLES, type Section } from "@/domain/sections";
-import { matchShortcut, SHORTCUTS } from "@/domain/shortcuts";
+import type { Section } from "@/domain/sections";
+import { formatShortcut, matchShortcut, SHORTCUTS } from "@/domain/shortcuts";
 import { applyAppearance } from "@/lib/apply-appearance";
 import { isMac } from "@/lib/platform";
 import {
@@ -45,34 +52,44 @@ export function useAppShell(): AppShellContextValue {
   return context;
 }
 
-/** The tabs in the middle of the title bar. */
-export const TABS: Section[] = ["library", "discover", "server"];
+export type NavItem = {
+  section: Section;
+  label: string;
+  icon: LucideIcon;
+};
 
-export type ShellCommand = "start" | "stop" | "palette";
+export const NAV: NavItem[] = [
+  { section: "home", label: "Home", icon: HouseIcon },
+  { section: "models", label: "Models", icon: LayersIcon },
+  { section: "discover", label: "Discover", icon: CompassIcon },
+  { section: "downloads", label: "Downloads", icon: DownloadIcon },
+  { section: "server", label: "Server", icon: ServerIcon },
+];
 
 /**
  * Owns navigation, appearance and the global shortcuts. The caller arranges
- * the title bar, the page with its inspector, and the dock inside it.
- * `onCommand` receives the shortcuts that need hooks the shell does not own.
+ * the title bar, the sidebar and the page panels inside it.
+ * `onServerShortcut` receives Start and Stop, which need the server's hooks.
  */
 export function AppShell({
   children,
-  onCommand,
+  onServerShortcut,
 }: {
   children: ReactNode;
-  onCommand?: (command: ShellCommand) => void;
+  onServerShortcut?: (action: "start" | "stop") => void;
 }) {
   const section = useLayout((s) => s.section);
   const showSection = useLayout((s) => s.showSection);
   const mode = useAppearance((s) => s.mode);
   const accent = useAppearance((s) => s.accent);
+  const palette = useAppearance((s) => s.palette);
   const setMode = useAppearance((s) => s.setMode);
   const shownMode = resolveMode(mode, useSystemDark());
   const toggleMode = () => setMode(toggledMode(shownMode));
 
   useEffect(() => {
-    applyAppearance(shownMode, accent);
-  }, [shownMode, accent]);
+    applyAppearance(shownMode, accent, palette);
+  }, [shownMode, accent, palette]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -87,13 +104,10 @@ export function AppShell({
           useLayout.getState().showLogs();
           return;
         case "startServer":
-          onCommand?.("start");
+          onServerShortcut?.("start");
           return;
         case "stopServer":
-          onCommand?.("stop");
-          return;
-        case "palette":
-          onCommand?.("palette");
+          onServerShortcut?.("stop");
           return;
         case "toggleMode": {
           // Read the latest mode here so the listener is bound once.
@@ -107,12 +121,12 @@ export function AppShell({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onCommand]);
+  }, [onServerShortcut]);
 
   return (
     <AppShellContext value={{ section, showSection, shownMode, toggleMode }}>
       <TooltipProvider delay={400}>
-        <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
+        <div className="flex h-screen flex-col overflow-hidden bg-chrome text-foreground">
           {children}
         </div>
       </TooltipProvider>
@@ -120,106 +134,61 @@ export function AppShell({
   );
 }
 
-/** The mark: a play button in a rounded tile, in the accent. */
-export function DockyardMark({ className }: { className?: string }) {
+export function DockyardMark({
+  className,
+  onChrome = true,
+}: {
+  className?: string;
+  onChrome?: boolean;
+}) {
+  const strong = onChrome ? "fill-chrome-strong" : "fill-foreground";
+  const muted = onChrome ? "fill-chrome-muted" : "fill-muted-foreground";
   return (
     <svg
-      viewBox="0 0 20 20"
+      width="20"
+      height="20"
+      viewBox="0 0 28 28"
       aria-hidden="true"
-      className={`size-[18px] ${className ?? ""}`}
+      className={className}
     >
-      <rect
-        x="1"
-        y="1"
-        width="18"
-        height="18"
-        rx="5"
-        className="fill-primary"
-      />
-      <path d="M8 6.5v7l5.5-3.5z" className="fill-primary-foreground" />
+      <path d="M4 18h20l-3 6H7z" className="fill-primary" />
+      <rect x="7" y="10" width="6" height="6" rx="1" className={strong} />
+      <rect x="15" y="10" width="6" height="6" rx="1" className={muted} />
+      <rect x="11" y="3" width="6" height="6" rx="1" className={muted} />
     </svg>
   );
 }
 
 /**
- * Replaces the native title bar: the mark on the left, the page tabs in the
- * middle, Downloads and Settings on the right. Empty areas drag the window
- * and a double click maximises it. macOS keeps its own traffic lights.
+ * Replaces the native title bar. Empty areas drag the window and a double
+ * click maximises it. macOS keeps its own traffic-light buttons on the left,
+ * so the bar leaves room for them; elsewhere it draws its own controls.
+ * Anything passed as children sits on the right, before the controls.
  */
-export function AppShellTitleBar({ downloads }: { downloads: number }) {
-  const { section, showSection } = useAppShell();
+export function AppShellTitleBar({ children }: { children?: ReactNode }) {
   return (
     <header
       data-tauri-drag-region
-      className="flex h-10 shrink-0 select-none items-center border-b bg-background"
+      className={`flex h-12 shrink-0 select-none items-center gap-2 bg-chrome text-[13px] ${
+        isMac ? "pl-[80px]" : "pl-[18px]"
+      }`}
     >
-      <div
-        data-tauri-drag-region
-        className={`flex w-[300px] items-center gap-[9px] ${isMac ? "pl-[80px]" : "pl-3.5"}`}
-      >
-        <DockyardMark className="pointer-events-none" />
-        <span className="pointer-events-none font-bold">Dockyard</span>
-      </div>
-      <nav
-        aria-label="Pages"
-        data-tauri-drag-region
-        className="flex flex-1 justify-center gap-0.5"
-      >
-        {TABS.map((tab) => (
-          <Tooltip key={tab}>
-            <TooltipTrigger
-              onClick={() => showSection(tab)}
-              aria-current={section === tab ? "page" : undefined}
-              className="rounded-[7px] px-3.5 py-1.5 font-medium text-foreground-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-rail aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
-            >
-              {SECTION_TITLES[tab]}
-            </TooltipTrigger>
-            <TooltipContent side="bottom">
-              {SECTION_TITLES[tab]}
-              <Shortcut keys={SHORTCUTS[tab]} />
-            </TooltipContent>
-          </Tooltip>
-        ))}
-      </nav>
-      <div
-        data-tauri-drag-region
-        className="flex w-[300px] items-center justify-end"
-      >
-        <button
-          type="button"
-          onClick={() => showSection("downloads")}
-          aria-current={section === "downloads" ? "page" : undefined}
-          className="inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2 font-medium text-foreground-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-rail aria-[current=page]:text-foreground"
-        >
-          <DownloadIcon className="size-4" strokeWidth={1.7} />
-          Downloads
-          {downloads > 0 ? (
-            <span className="tabular-nums">{downloads}</span>
-          ) : null}
-        </button>
-        <Tooltip>
-          <TooltipTrigger
-            onClick={() => showSection("settings")}
-            aria-label="Settings"
-            aria-current={section === "settings" ? "page" : undefined}
-            className="flex h-10 w-11 items-center justify-center text-foreground-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:text-primary"
-          >
-            <SettingsIcon className="size-4" strokeWidth={1.7} />
-          </TooltipTrigger>
-          <TooltipContent side="bottom">
-            Settings
-            <Shortcut keys={SHORTCUTS.settings} />
-          </TooltipContent>
-        </Tooltip>
-        {isMac || !hasNativeWindow ? (
+      <span className="pointer-events-none flex items-center">
+        <DockyardMark />
+      </span>
+      <span className="pointer-events-none font-bold text-chrome-strong">
+        Dockyard
+      </span>
+      <div data-tauri-drag-region className="h-full flex-1" />
+      {children}
+      {isMac || !hasNativeWindow ? (
+        <span className="w-3" />
+      ) : (
+        <>
           <span className="w-2" />
-        ) : (
-          <>
-            <span className="mx-0.5 h-4 w-px bg-border" />
-            <WindowControls />
-          </>
-        )}
-      </div>
+          <WindowControls />
+        </>
+      )}
     </header>
   );
 }
@@ -228,7 +197,7 @@ function WindowControls() {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => watchMaximized(setMaximized), []);
   const button =
-    "flex h-10 w-11 items-center justify-center text-foreground-2 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent";
+    "flex h-full w-[46px] items-center justify-center text-chrome-muted outline-none transition-colors hover:bg-chrome-raised hover:text-chrome-strong focus-visible:bg-chrome-raised focus-visible:text-chrome-strong";
   return (
     <div className="flex h-full">
       <button
@@ -237,7 +206,7 @@ function WindowControls() {
         className={button}
         onClick={() => minimizeWindow()}
       >
-        <MinusIcon className="size-3.5" strokeWidth={1.4} />
+        <MinusIcon className="size-4" strokeWidth={1.6} />
       </button>
       <button
         type="button"
@@ -246,9 +215,9 @@ function WindowControls() {
         onClick={() => toggleMaximizeWindow()}
       >
         {maximized ? (
-          <CopyIcon className="size-3 -scale-x-100" strokeWidth={1.4} />
+          <CopyIcon className="size-3.5 -scale-x-100" strokeWidth={1.6} />
         ) : (
-          <SquareIcon className="size-3" strokeWidth={1.4} />
+          <SquareIcon className="size-3.5" strokeWidth={1.6} />
         )}
       </button>
       <Tooltip>
@@ -257,7 +226,7 @@ function WindowControls() {
           className={`${button} hover:bg-window-close hover:text-white focus-visible:bg-window-close focus-visible:text-white`}
           onClick={() => closeWindow()}
         >
-          <XIcon className="size-3.5" strokeWidth={1.4} />
+          <XIcon className="size-4" strokeWidth={1.6} />
         </TooltipTrigger>
         <TooltipContent side="bottom">
           Dockyard keeps running in the tray
@@ -267,12 +236,133 @@ function WindowControls() {
   );
 }
 
-/** Where the page goes: between the title bar and the dock. */
-export function AppShellMain({ children }: { children: ReactNode }) {
-  return <main className="flex min-h-0 flex-1">{children}</main>;
+/** The row under the title bar: the sidebar and the page panels. */
+export function AppShellBody({ children }: { children: ReactNode }) {
+  return <div className="flex min-h-0 flex-1 bg-chrome">{children}</div>;
 }
 
-/** The page's own area, beside an optional inspector. */
+/** The dark sidebar: navigation on top, then whatever the caller adds. */
+export function AppShellSidebar({ children }: { children: ReactNode }) {
+  return (
+    <nav
+      aria-label="Sections"
+      className="flex w-52 shrink-0 flex-col gap-px overflow-hidden px-2.5 pt-1.5 pb-2.5 text-[13px] text-chrome-foreground"
+    >
+      {children}
+    </nav>
+  );
+}
+
+const rowClass =
+  "flex h-7 w-full shrink-0 items-center gap-2.5 rounded-[7px] px-2 text-left font-medium text-[#c8c8ce] outline-none transition-colors hover:bg-chrome-raised hover:text-white focus-visible:ring-2 focus-visible:ring-primary aria-[current=page]:bg-[#2c2c31] aria-[current=page]:text-white";
+
+/** One navigation row, with its shortcut in a tooltip and an optional count. */
+export function AppShellNavRow({
+  item,
+  count,
+}: {
+  item: NavItem;
+  count?: number;
+}) {
+  const { section, showSection } = useAppShell();
+  const current = item.section === section;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        onClick={() => showSection(item.section)}
+        aria-current={current ? "page" : undefined}
+        className={rowClass}
+      >
+        <item.icon
+          className={`size-[15px] ${current ? "text-primary" : "text-chrome-muted"}`}
+          strokeWidth={1.9}
+        />
+        <span className="flex-1">{item.label}</span>
+        {count ? (
+          <span className="font-medium text-[11px] text-chrome-muted tabular-nums">
+            {count}
+          </span>
+        ) : null}
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        {item.label}
+        <Kbd>{formatShortcut(SHORTCUTS[item.section], isMac)}</Kbd>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A small heading inside the sidebar, with an optional note on the right. */
+export function AppShellSidebarHeading({
+  children,
+  note,
+}: {
+  children: ReactNode;
+  note?: ReactNode;
+}) {
+  return (
+    <div className="flex justify-between px-2 pt-4 pb-1 font-semibold text-[11px] text-chrome-muted">
+      <span>{children}</span>
+      {note ? <span className="font-medium">{note}</span> : null}
+    </div>
+  );
+}
+
+/** Settings and the light or dark toggle, along the sidebar's bottom. */
+export function AppShellSidebarFooter() {
+  const { section, showSection, shownMode, toggleMode } = useAppShell();
+  const modeLabel =
+    shownMode === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  return (
+    <div className="flex gap-1">
+      <Tooltip>
+        <TooltipTrigger
+          onClick={() => showSection("settings")}
+          aria-current={section === "settings" ? "page" : undefined}
+          className={`${rowClass} w-auto flex-1`}
+        >
+          <SlidersHorizontalIcon
+            className={`size-[15px] ${section === "settings" ? "text-primary" : "text-chrome-muted"}`}
+            strokeWidth={1.9}
+          />
+          <span className="flex-1">Settings</span>
+        </TooltipTrigger>
+        <TooltipContent side="right">
+          Settings
+          <Kbd>{formatShortcut(SHORTCUTS.settings, isMac)}</Kbd>
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          onClick={toggleMode}
+          aria-label={modeLabel}
+          className="flex size-7 items-center justify-center rounded-full bg-chrome-raised text-[#b4b4ba] outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {shownMode === "dark" ? (
+            <SunIcon className="size-4" strokeWidth={1.7} />
+          ) : (
+            <MoonIcon className="size-4" strokeWidth={1.7} />
+          )}
+        </TooltipTrigger>
+        <TooltipContent side="right">
+          {modeLabel}
+          <Kbd>{formatShortcut(SHORTCUTS.toggleMode, isMac)}</Kbd>
+        </TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}
+
+/** Where the page panels float, inset from the chrome. */
+export function AppShellMain({ children }: { children: ReactNode }) {
+  return (
+    <main className="relative flex min-w-0 flex-1 gap-2 pr-2 pb-2">
+      {children}
+    </main>
+  );
+}
+
+/** One floating, rounded page panel. */
 export function AppShellPanel({
   children,
   className,
@@ -285,55 +375,9 @@ export function AppShellPanel({
   return (
     <section
       aria-label={label}
-      className={`flex min-h-0 min-w-0 flex-col ${className ?? "flex-1"}`}
+      className={`flex min-w-0 flex-col overflow-hidden rounded-[14px] bg-background ${className ?? "flex-1"}`}
     >
       {children}
     </section>
-  );
-}
-
-/**
- * The inspector on the right: details of whatever is selected on the page,
- * on its own slightly different surface.
- */
-export function AppShellInspector({
-  children,
-  label,
-}: {
-  children: ReactNode;
-  label: string;
-}) {
-  return (
-    <aside
-      aria-label={label}
-      className="flex w-[340px] shrink-0 flex-col gap-3.5 overflow-y-auto border-l bg-pane px-5 py-[18px]"
-    >
-      {children}
-    </aside>
-  );
-}
-
-/**
- * A page's header row: the title, an optional muted line, and actions on
- * the right.
- */
-export function AppShellToolbar({
-  title,
-  note,
-  children,
-}: {
-  title: ReactNode;
-  note?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-6 pt-5 pb-3">
-      <h1 className="font-bold text-[22px] tracking-tight">{title}</h1>
-      {note ? (
-        <span className="truncate text-muted-foreground">{note}</span>
-      ) : null}
-      <span className="ml-auto" />
-      {children}
-    </div>
   );
 }

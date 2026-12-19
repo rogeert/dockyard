@@ -1,8 +1,9 @@
 export const SECTIONS = [
-  "library",
+  "home",
+  "models",
   "discover",
-  "server",
   "downloads",
+  "server",
   "settings",
 ] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -12,10 +13,11 @@ export function isSection(value: unknown): value is Section {
 }
 
 export const SECTION_TITLES: Record<Section, string> = {
-  library: "Library",
+  home: "Home",
+  models: "Models",
   discover: "Discover",
-  server: "Server",
   downloads: "Downloads",
+  server: "Server",
   settings: "Settings",
 };
 
@@ -23,8 +25,8 @@ export const SERVER_TABS = ["overview", "endpoint", "flags", "logs"] as const;
 export type ServerTab = (typeof SERVER_TABS)[number];
 
 export const SERVER_TAB_LABELS: Record<ServerTab, string> = {
-  overview: "Overview",
-  endpoint: "Connection",
+  overview: "Models and mode",
+  endpoint: "Endpoint",
   flags: "Launch flags",
   logs: "Logs",
 };

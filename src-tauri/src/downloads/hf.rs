@@ -294,105 +294,6 @@ pub async fn repo_files(repo: &str) -> AppResult<RepoInfo> {
     })
 }
 
-/// A benchmark result someone published on Hugging Face for a model.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct ReportedScore {
-    /// The benchmark's dataset, such as "Idavidrein/gpqa".
-    pub benchmark: String,
-    pub task: Option<String>,
-    pub value: f64,
-    /// Whether Hugging Face verified the result; most are not.
-    pub verified: bool,
-    pub source: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelScores {
-    /// The original model the GGUF repository was made from, whose scores
-    /// these are; the repository itself when it has none.
-    pub model: String,
-    pub scores: Vec<ReportedScore>,
-}
-
-/// Reported benchmark scores for a GGUF repository, read from the model it
-/// was quantised from (GGUF repositories carry none of their own).
-pub async fn model_scores(repo: &str) -> AppResult<ModelScores> {
-    if !valid_repo(repo) {
-        return Err(AppError::InvalidInput(format!(
-            "{repo} is not a repository name."
-        )));
-    }
-    let info: serde_json::Value = get_json(&format!("{API}/{repo}"), &[("expand[]", "baseModels")])
-        .await?
-        .0;
-    let base = info
-        .get("baseModels")
-        .and_then(|b| b.get("models"))
-        .and_then(serde_json::Value::as_array)
-        .and_then(|models| models.first())
-        .and_then(|m| m.get("id"))
-        .and_then(serde_json::Value::as_str)
-        .filter(|id| valid_repo(id))
-        .unwrap_or(repo)
-        .to_owned();
-    let body: serde_json::Value =
-        get_json(&format!("{API}/{base}"), &[("expand[]", "evalResults")])
-            .await?
-            .0;
-    Ok(ModelScores {
-        scores: parse_scores(&body),
-        model: base,
-    })
-}
-
-fn parse_scores(body: &serde_json::Value) -> Vec<ReportedScore> {
-    let Some(list) = body
-        .get("evalResults")
-        .and_then(serde_json::Value::as_array)
-    else {
-        return Vec::new();
-    };
-    list.iter()
-        .take(200)
-        .filter_map(|entry| {
-            let data = entry.get("data")?;
-            let dataset = data.get("dataset")?;
-            let benchmark = short(
-                dataset
-                    .get("id")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_owned),
-                120,
-            )?;
-            let value = data.get("value")?.as_f64().filter(|v| v.is_finite())?;
-            Some(ReportedScore {
-                benchmark,
-                task: short(
-                    dataset
-                        .get("task_id")
-                        .and_then(|v| v.as_str())
-                        .map(str::to_owned),
-                    80,
-                ),
-                value,
-                verified: entry
-                    .get("verified")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false),
-                source: short(
-                    data.get("source")
-                        .and_then(|s| s.get("name"))
-                        .and_then(|v| v.as_str())
-                        .map(str::to_owned),
-                    160,
-                ),
-            })
-        })
-        .collect()
-}
-
 const MAX_PAGES: usize = 20;
 /// Larger answers than this are not a model listing.
 const MAX_BODY: usize = 20 * 1024 * 1024;
@@ -505,22 +406,6 @@ mod tests {
         let list = recommended();
         assert!(!list.is_empty());
         assert!(list.iter().all(|r| valid_repo(&r.repo)));
-    }
-
-    #[test]
-    fn reads_reported_scores_and_skips_broken_ones() {
-        let body = serde_json::json!({"evalResults": [
-            {"verified": false, "data": {"dataset": {"id": "a/gpqa", "task_id": "diamond"}, "value": 62.5, "source": {"name": "Authors"}}},
-            {"data": {"dataset": {"id": "b/x"}, "value": "high"}},
-            {"data": {"value": 3.0}}
-        ]});
-        let scores = parse_scores(&body);
-        assert_eq!(scores.len(), 1);
-        assert_eq!(scores[0].benchmark, "a/gpqa");
-        assert_eq!(scores[0].task.as_deref(), Some("diamond"));
-        assert_eq!(scores[0].value, 62.5);
-        assert_eq!(scores[0].source.as_deref(), Some("Authors"));
-        assert!(parse_scores(&serde_json::json!({})).is_empty());
     }
 
     #[test]

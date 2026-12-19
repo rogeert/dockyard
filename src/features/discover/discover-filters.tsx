@@ -1,13 +1,3 @@
-import { SearchIcon } from "lucide-react";
-import type { Ref } from "react";
-import { Shortcut } from "@/components/shortcut";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   type DiscoverFilter,
@@ -15,47 +5,17 @@ import {
   KIND_LABELS,
   MODEL_KINDS,
 } from "@/domain/discover";
-import { DISCOVER_KEYS } from "@/domain/discover-keys";
 
-/** The toolbar's search field; "/" focuses it from anywhere on the page. */
-export function SearchField({
-  value,
-  onChange,
-  ref,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  ref: Ref<HTMLInputElement>;
-}) {
-  return (
-    <label className="flex h-[34px] w-[330px] max-w-full shrink-0 items-center gap-2 rounded-lg border border-line-strong bg-card pr-2 pl-2.5 text-muted-foreground focus-within:border-primary focus-within:ring-3 focus-within:ring-accent-soft">
-      <SearchIcon className="size-[15px] shrink-0" />
-      <input
-        ref={ref}
-        type="search"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="Search GGUF models on Hugging Face"
-        aria-label="Search Hugging Face"
-        aria-keyshortcuts="/"
-        className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
-      />
-      <Shortcut keys={DISCOVER_KEYS.search} />
-    </label>
-  );
-}
-
-const SEGMENTS: { value: DiscoverFilter; label: string }[] = [
-  { value: "all", label: "All" },
+const CHIPS: { value: DiscoverFilter; label: string }[] = [
+  { value: "fits", label: "Fits my GPU" },
   ...MODEL_KINDS.map((kind) => ({
     value: kind as DiscoverFilter,
     label: KIND_LABELS[kind],
   })),
-  { value: "fits", label: "Fits my GPU" },
 ];
 
-/** The kind filters as a segmented control; one is always on. */
-export function KindSegments({
+/** Filter chips; pressing the active chip clears the filter. */
+export function FilterChips({
   value,
   onChange,
 }: {
@@ -65,22 +25,21 @@ export function KindSegments({
   return (
     <ToggleGroup
       aria-label="Filter"
-      spacing={0.5}
-      className="min-w-0 flex-wrap"
-      value={[value]}
+      spacing={1.5}
+      className="flex-wrap"
+      value={value === "all" ? [] : [value]}
       onValueChange={(values) => {
-        const next = SEGMENTS.find((segment) => segment.value === values[0]);
-        // Pressing the active segment would clear it; keep it on instead.
-        if (next) onChange(next.value);
+        const next = CHIPS.find((chip) => chip.value === values[0]);
+        onChange(next?.value ?? "all");
       }}
     >
-      {SEGMENTS.map((segment) => (
+      {CHIPS.map((chip) => (
         <ToggleGroupItem
-          key={segment.value}
-          value={segment.value}
-          className="h-8 min-w-0 rounded-[7px] px-3.5 font-medium text-[13px] text-foreground-2 aria-pressed:bg-rail aria-pressed:font-semibold aria-pressed:text-foreground"
+          key={chip.value}
+          value={chip.value}
+          className="h-[26px] min-w-0 rounded-full border px-2.5 text-xs aria-pressed:border-primary aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
         >
-          {segment.label}
+          {chip.label}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -93,12 +52,8 @@ const SORTS: { value: DiscoverSort; label: string }[] = [
   { value: "newest", label: "Newest" },
 ];
 
-function isSort(value: unknown): value is DiscoverSort {
-  return SORTS.some((sort) => sort.value === value);
-}
-
-/** Sort order, as a shadcn select. */
-export function SortSelect({
+/** Segmented sort control; one option is always on. */
+export function SortControl({
   value,
   onChange,
 }: {
@@ -106,31 +61,26 @@ export function SortSelect({
   onChange: (value: DiscoverSort) => void;
 }) {
   return (
-    <Select
-      value={value}
-      onValueChange={(next) => {
-        if (isSort(next)) onChange(next);
+    <ToggleGroup
+      aria-label="Sort"
+      variant="outline"
+      spacing={0}
+      className="w-full"
+      value={[value]}
+      onValueChange={(values) => {
+        const next = SORTS.find((sort) => sort.value === values[0]);
+        if (next) onChange(next.value);
       }}
     >
-      <SelectTrigger
-        size="sm"
-        aria-label="Sort"
-        className="h-[30px] gap-2 rounded-lg border-line-strong bg-card px-3 font-semibold text-[13px]"
-      >
-        <span className="font-normal text-muted-foreground text-xs">Sort</span>
-        <SelectValue>
-          {(current: string) =>
-            SORTS.find((sort) => sort.value === current)?.label
-          }
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} align="start">
-        {SORTS.map((sort) => (
-          <SelectItem key={sort.value} value={sort.value}>
-            {sort.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      {SORTS.map((sort) => (
+        <ToggleGroupItem
+          key={sort.value}
+          value={sort.value}
+          className="h-[26px] flex-1 px-1.5 text-[11.5px] aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+        >
+          {sort.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }

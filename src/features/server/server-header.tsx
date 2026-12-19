@@ -1,71 +1,31 @@
-import { RotateCwIcon, SquareIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import {
   ServerStartStop,
   ServerStatusBadge,
   ServerUptime,
   useServerControl,
 } from "@/components/server-controls";
-import { Shortcut } from "@/components/shortcut";
 import { Button } from "@/components/ui/button";
 import { isPortInUse } from "@/domain/logs";
 import { MAX_PORT } from "@/domain/settings";
-import { SHORTCUTS } from "@/domain/shortcuts";
 import { useServer } from "@/state/server";
 import { useSaveSettings, useStartNow } from "./server-actions";
 
-/** The server's state as a pill, with how long it has been up. */
-export function ServerStatePill() {
+/** The page title, the server's state and the one button that changes it. */
+export function ServerHeader() {
   const status = useServer((s) => s.status);
-  return (
-    <span className="flex items-center gap-2">
-      <ServerStatusBadge status={status} />
-      <ServerUptime status={status} />
-    </span>
-  );
-}
-
-/** Restart and Stop while the server runs; Start (or its reason not to) otherwise. */
-export function ServerActions() {
-  const control = useServerControl();
-  const live =
-    control.status.state === "running" || control.status.state === "starting";
-  if (!live) return <ServerStartStop control={control} size="sm" />;
-  return (
-    <>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={control.pending || control.blocker !== null}
-        onClick={control.start}
-      >
-        <RotateCwIcon />
-        Restart
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-keyshortcuts="Control+. Meta+."
-        // Stop stays available during a pending switch: Rust cancels it.
-        onClick={control.stop}
-      >
-        <SquareIcon className="text-destructive" />
-        Stop
-        <Shortcut keys={SHORTCUTS.stopServer} />
-      </Button>
-    </>
-  );
-}
-
-/** What went wrong with the last start or stop, and why the server crashed. */
-export function ServerAlerts() {
   const control = useServerControl();
   return (
     <>
+      <div className="flex items-center gap-2.5">
+        <h1 className="font-extrabold text-3xl tracking-tight">Server</h1>
+        <ServerStatusBadge status={status} />
+        <ServerUptime status={status} />
+        <span className="flex-1" />
+        <ServerStartStop control={control} size="lg" />
+      </div>
       {control.error ? (
-        <p
-          role="alert"
-          className="border-b px-6 py-2 text-destructive text-[13px]"
-        >
+        <p role="alert" className="text-destructive text-sm">
           {control.error}
         </p>
       ) : null}
@@ -89,7 +49,7 @@ function ServerCrashAlert() {
   return (
     <div
       role="alert"
-      className="flex items-center gap-3 border-b bg-destructive-soft px-6 py-3 text-[13px]"
+      className="flex items-center gap-3 rounded-[10px] border border-destructive/30 bg-destructive-soft px-3.5 py-3 text-sm"
     >
       <TriangleAlertIcon
         aria-hidden="true"
@@ -107,7 +67,7 @@ function ServerCrashAlert() {
       {canMove ? (
         <Button
           variant="outline"
-          size="sm"
+          size="lg"
           disabled={pending || control.pending}
           onClick={async () => {
             const saved = await save((current) => ({
@@ -121,7 +81,7 @@ function ServerCrashAlert() {
         </Button>
       ) : null}
       <Button
-        size="sm"
+        size="lg"
         disabled={control.pending || control.blocker !== null}
         onClick={control.start}
       >

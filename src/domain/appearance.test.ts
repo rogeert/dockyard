@@ -27,9 +27,9 @@ describe("appearance", () => {
   it("recognises known values only", () => {
     expect(isMode("system")).toBe(true);
     expect(isMode("sepia")).toBe(false);
-    expect(isAccent("amber")).toBe(true);
+    expect(isAccent("moss")).toBe(true);
     expect(isAccent("harbour")).toBe(false);
-    expect(isSection("library")).toBe(true);
+    expect(isSection("home")).toBe(true);
     expect(isSection("server")).toBe(true);
     expect(isSection("chat")).toBe(false);
   });
@@ -39,7 +39,7 @@ describe("shortcuts", () => {
   it("uses Ctrl off macOS and Cmd on macOS", () => {
     expect(matchShortcut(press("2", { ctrlKey: true }), false)).toEqual({
       kind: "go",
-      section: "discover",
+      section: "models",
     });
     expect(matchShortcut(press("2", { ctrlKey: true }), true)).toBeNull();
     expect(matchShortcut(press(",", { metaKey: true }), true)).toEqual({
@@ -87,7 +87,7 @@ describe("shortcuts", () => {
     expect(matchShortcut(press(".", { ctrlKey: true }), false)).toEqual({
       kind: "stopServer",
     });
-    expect(matchShortcut(press("3", { ctrlKey: true }), false)).toEqual({
+    expect(matchShortcut(press("5", { ctrlKey: true }), false)).toEqual({
       kind: "go",
       section: "server",
     });
@@ -96,6 +96,6 @@ describe("shortcuts", () => {
   it("formats per platform", () => {
     expect(formatShortcut(SHORTCUTS.toggleMode, true)).toBe("⌘⇧L");
     expect(formatShortcut(SHORTCUTS.toggleMode, false)).toBe("Ctrl Shift L");
-    expect(formatShortcut(SHORTCUTS.library, false)).toBe("Ctrl 1");
+    expect(formatShortcut(SHORTCUTS.home, false)).toBe("Ctrl 1");
   });
 });

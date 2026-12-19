@@ -2,18 +2,18 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/domain/bytes";
 import { totalSize } from "@/domain/models";
-import { pickFolder } from "@/lib/tauri/settings";
+import { getSettings, pickFolder } from "@/lib/tauri/settings";
 import { useModelScan, useOpenModelsFolder } from "@/queries/models";
-import { usePatchSettings, useSettings } from "@/queries/settings";
+import { useSettings, useUpdateSettings } from "@/queries/settings";
 import { SettingsCard, SettingsRow } from "./settings-layout";
 
-const BUTTON = "h-7 rounded-md px-3";
+const BUTTON = "h-[34px] rounded-md px-3.5";
 
 export function SettingsStorage() {
   const settings = useSettings();
   const scan = useModelScan();
   const open = useOpenModelsFolder();
-  const update = usePatchSettings();
+  const update = useUpdateSettings();
   const [pickError, setPickError] = useState<string | null>(null);
 
   const folder = scan.data?.root ?? settings.data?.modelsDir ?? null;
@@ -28,7 +28,10 @@ export function SettingsStorage() {
     try {
       const picked = await pickFolder(folder ?? undefined);
       if (!picked) return;
-      update.mutate((current) => ({ ...current, modelsDir: picked }));
+      // Read settings afresh: the Server page may have changed them, and a
+      // stale copy would write the old values back.
+      const current = await getSettings();
+      update.mutate({ ...current, modelsDir: picked });
     } catch (error) {
       setPickError(
         error instanceof Error ? error.message : "The folder could not be set.",

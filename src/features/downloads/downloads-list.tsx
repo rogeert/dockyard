@@ -5,11 +5,9 @@ import {
   DownloadIcon,
   type LucideIcon,
   PauseIcon,
-  PlayIcon,
   ShieldCheckIcon,
 } from "lucide-react";
 import { createContext, type ReactNode, use } from "react";
-import { Shortcut } from "@/components/shortcut";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -23,8 +21,6 @@ import {
   modelIdForDownload,
 } from "@/domain/download-view";
 import type { DownloadInfo } from "@/domain/downloads";
-import { SHORTCUTS } from "@/domain/shortcuts";
-import { AppShellToolbar } from "@/features/shell/app-shell";
 import { useDownloadAction } from "@/queries/downloads";
 import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
@@ -63,15 +59,20 @@ export function DownloadsList({ children }: { children: ReactNode }) {
   );
 }
 
-const BUTTON = "h-8 rounded-lg px-3";
+const BUTTON = "h-[34px] rounded-md px-3.5";
 
-/** The page toolbar: the summary and the actions on every download at once. */
-export function DownloadsToolbar() {
+/** Title, the summary and the actions on every download at once. */
+export function DownloadsHeader() {
   const { downloads, run } = useList();
   const bulk = bulkAction(downloads);
   const finished = finishedIds(downloads);
   return (
-    <AppShellToolbar title="Downloads" note={downloadsSummary(downloads)}>
+    <header className="flex items-center gap-2.5">
+      <h1 className="font-extrabold text-3xl tracking-tight">Downloads</h1>
+      <span className="text-muted-foreground">
+        {downloadsSummary(downloads)}
+      </span>
+      <span className="flex-1" />
       {bulk ? (
         <Button
           variant="outline"
@@ -80,7 +81,6 @@ export function DownloadsToolbar() {
             for (const id of bulk.ids) run(id, bulk.kind);
           }}
         >
-          {bulk.kind === "pause" ? <PauseIcon /> : <PlayIcon />}
           {bulk.kind === "pause" ? "Pause all" : "Resume all"}
         </Button>
       ) : null}
@@ -95,7 +95,7 @@ export function DownloadsToolbar() {
           Clear finished
         </Button>
       ) : null}
-    </AppShellToolbar>
+    </header>
   );
 }
 
@@ -116,9 +116,9 @@ const TEXT_TONES: Record<DownloadTone, string> = {
   success: "text-success",
 };
 
-const PILL_TONES: Record<DownloadTone, string> = {
-  default: "bg-accent-soft text-accent-text",
-  muted: "bg-rail text-foreground-2",
+const TILE_TONES: Record<DownloadTone, string> = {
+  default: "bg-pane text-accent-text",
+  muted: "bg-pane text-muted-foreground",
   warning: "bg-warning-soft text-warning",
   danger: "bg-destructive-soft text-destructive",
   success: "bg-success-soft text-success",
@@ -140,7 +140,7 @@ export function DownloadsCard() {
     <>
       <ul
         aria-label="Downloads"
-        className="m-0 flex list-none flex-col gap-2 p-0"
+        className="m-0 list-none overflow-hidden rounded-[10px] border bg-background p-0"
       >
         {downloads.map((download) => (
           <DownloadItem key={download.id} download={download} />
@@ -176,41 +176,39 @@ function DownloadItem({ download }: { download: DownloadInfo }) {
         const id = modelIdForDownload(scan.data?.models ?? [], download);
         // Fall back to the list when the scan has not caught up yet.
         if (id) useLayout.getState().showModel(id);
-        else useLayout.getState().showSection("library");
+        else useLayout.getState().showSection("models");
       }
     }
   };
 
-  const done = download.state.state === "done";
   return (
-    <li className="flex items-center gap-3.5 rounded-xl border bg-card px-4 py-3.5">
-      <Icon
+    <li className="flex items-center gap-3.5 border-b px-4 py-3 last:border-b-0">
+      <span
         aria-hidden="true"
-        className={`size-[18px] shrink-0 ${TEXT_TONES[view.tone]}`}
-        strokeWidth={1.75}
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <div className="flex items-center gap-2">
+        className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg ${TILE_TONES[view.tone]}`}
+      >
+        <Icon className="size-[18px]" strokeWidth={1.8} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
+        <div className="flex items-baseline gap-2">
+          <span className="truncate font-semibold">{view.name}</span>
+          {view.quant ? (
+            <span className="font-mono text-muted-foreground text-xs">
+              {view.quant}
+            </span>
+          ) : null}
+          <span className="flex-1" />
           <span
-            className="truncate font-medium font-mono text-xs"
-            title={`${download.repo}/${download.file}`}
+            className={`whitespace-nowrap text-[13px] tabular-nums ${TEXT_TONES[view.tone]}`}
           >
-            {view.name}
-            {view.quant ? `-${view.quant}` : ""}
-          </span>
-          <span
-            className={`inline-flex h-5 shrink-0 items-center rounded-full px-2 font-medium text-[11.5px] tabular-nums ${PILL_TONES[view.tone]}`}
-          >
-            {done ? "SHA-256 verified" : view.status}
+            {view.status}
           </span>
         </div>
-        {done ? null : (
-          <Progress
-            value={view.percent}
-            aria-label={label}
-            className={`gap-0 ${BAR_TONES[view.tone]} [&_[data-slot=progress-track]]:h-1.5`}
-          />
-        )}
+        <Progress
+          value={view.percent}
+          aria-label={label}
+          className={`gap-0 ${BAR_TONES[view.tone]} [&_[data-slot=progress-track]]:h-1.5`}
+        />
         <div className="flex gap-2 text-muted-foreground text-xs">
           <span
             className="min-w-0 flex-1 truncate font-mono"
@@ -219,19 +217,18 @@ function DownloadItem({ download }: { download: DownloadInfo }) {
             {view.file}
           </span>
           <span
-            className={`truncate tabular-nums ${view.tone === "danger" ? "text-destructive" : ""}`}
-            title={view.detail}
+            className={`tabular-nums ${view.tone === "danger" ? "text-destructive" : ""}`}
           >
             {view.detail}
           </span>
         </div>
       </div>
-      <div className="flex shrink-0 justify-end gap-1.5">
+      <div className="flex w-44 shrink-0 justify-end gap-1.5">
         {view.actions.map((kind) => (
           <Button
             key={kind}
             variant="outline"
-            className="h-8 rounded-lg px-3"
+            className="h-7 rounded-md px-2.5 text-xs"
             aria-label={`${ACTION_LABELS[kind]} ${label}`}
             onClick={() => act(kind)}
           >
@@ -249,7 +246,7 @@ const ACTION_LABELS: Record<DownloadActionKind, string> = {
   retry: "Retry",
   cancel: "Cancel",
   remove: "Remove",
-  open: "Open in Library",
+  open: "Open in Models",
 };
 
 /** Where files go and how they are checked. */
@@ -264,7 +261,7 @@ export function DownloadsFootnote() {
       {dir ? <span className="font-mono">{dir}</span> : "your models folder"}.
       Paused downloads pick up where they stopped, even after Dockyard restarts.
       Every file is checked against its SHA-256 from Hugging Face before it
-      appears in your Library.
+      appears in Models.
     </p>
   );
 }
@@ -274,13 +271,13 @@ export function DownloadsEmpty() {
   const { downloads } = useList();
   if (downloads.length > 0) return null;
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-center">
-      <DownloadIcon
-        className="size-6 text-muted-foreground"
-        strokeWidth={1.5}
-        aria-hidden="true"
-      />
-      <h2 className="font-bold text-base">Nothing downloading</h2>
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+      <span className="inline-flex size-14 items-center justify-center rounded-[14px] bg-accent-soft text-accent-text">
+        <DownloadIcon className="size-7" strokeWidth={1.6} aria-hidden="true" />
+      </span>
+      <h2 className="font-extrabold text-[21px] tracking-tight">
+        Nothing downloading
+      </h2>
       <p className="max-w-[46ch] text-muted-foreground leading-relaxed">
         Pick a model and a size in Discover. Progress, pauses and checksum
         results show up here.
@@ -290,7 +287,6 @@ export function DownloadsEmpty() {
         onClick={() => useLayout.getState().showSection("discover")}
       >
         Browse models
-        <Shortcut keys={SHORTCUTS.discover} />
       </Button>
     </div>
   );

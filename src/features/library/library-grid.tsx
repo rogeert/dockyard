@@ -55,9 +55,11 @@ export function LibraryGrid() {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    // Keys typed in a tile's own play button are its business.
+    // Keys typed in a tile's own play button are its business: only the
+    // tile itself (its first button) moves the selection or deletes.
     if (!(event.target instanceof HTMLElement)) return;
-    if (!event.target.closest("[data-model-id]")) return;
+    const tile = event.target.closest("[data-model-id]");
+    if (!tile || tile.querySelector("button") !== event.target) return;
     const at = selected ? visible.indexOf(selected) : -1;
     const columns = columnsOf(event.currentTarget);
     if (event.key === "ArrowRight") move(at + 1);

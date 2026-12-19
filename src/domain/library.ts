@@ -10,7 +10,6 @@ import {
   type PartialFile,
 } from "./models";
 import {
-  isBusy,
   isRouter,
   type RequestTiming,
   type RouterModel,
@@ -107,12 +106,22 @@ export function playPlan(input: {
   }
   if (up) {
     // One model runs: this one stops it, another one replaces it.
-    if (servedModelId(status) === model.id) {
-      return status.state === "starting"
+    if (status.state === "starting") {
+      return servedModelId(status) === model.id
         ? { kind: "busy", label: `Starting ${title}` }
-        : { kind: "stop", label: `Stop ${title}`, command: "stop-server" };
+        : { kind: "busy", label: "Server is starting" };
     }
-    return startPlan(input, "single", title);
+    if (servedModelId(status) === model.id) {
+      return { kind: "stop", label: `Stop ${title}`, command: "stop-server" };
+    }
+    // Say so: apps using the served model lose it.
+    const served = status.model.mode === "single" ? status.model.name : "";
+    return startPlan(
+      input,
+      "single",
+      title,
+      served ? `Replace ${served} with ${title}` : undefined,
+    );
   }
   if (status.state === "stopping") {
     return { kind: "busy", label: "Server is stopping" };
@@ -124,10 +133,11 @@ function startPlan(
   input: Parameters<typeof playPlan>[0],
   mode: ServeMode,
   title: string,
+  label?: string,
 ): PlayPlan {
   const blocker = startBlocker({
     binaryAvailable: input.binaryAvailable,
-    status: isBusy(input.status) ? { state: "stopped" } : input.status,
+    status: input.status,
     mode,
     model: input.model,
     installed: input.installed,
@@ -145,7 +155,11 @@ function startPlan(
         label: "Start the server for all models",
         command: "start-router",
       }
-    : { kind: "play", label: `Serve ${title}`, command: "start-single" };
+    : {
+        kind: "play",
+        label: label ?? `Serve ${title}`,
+        command: "start-single",
+      };
 }
 
 export type Fit = {

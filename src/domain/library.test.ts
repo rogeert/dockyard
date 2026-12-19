@@ -106,7 +106,16 @@ describe("playPlan", () => {
     expect(playPlan({ ...base, status: running("other") })).toMatchObject({
       kind: "play",
       command: "start-single",
+      label: "Replace x with m",
     });
+  });
+  it("waits while a single model is starting", () => {
+    const status: ServerStatus = {
+      state: "starting",
+      model: { mode: "single", id: "other", name: "x", host: "h", port: 1 },
+      sinceMs: 0,
+    };
+    expect(playPlan({ ...base, status }).kind).toBe("busy");
   });
   it("loads and unloads in router mode", () => {
     const status = running("router");

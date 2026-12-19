@@ -12,7 +12,9 @@ import { formatBytes } from "@/domain/bytes";
 import { partialName } from "@/domain/library";
 import { isHeld } from "@/domain/model-status";
 import { modelTitle } from "@/domain/models";
+import { isRouter } from "@/domain/server";
 import { useDeleteModel, useDeletePartial } from "@/queries/models";
+import { useServer } from "@/state/server";
 import { useLibrary } from "./library";
 
 /** Confirms a delete, saying exactly what goes and how much space it frees. */
@@ -37,6 +39,10 @@ export function LibraryDeleteDialog() {
         : 0;
   const fileCount = pending?.kind === "model" ? pending.model.files.length : 1;
   const held = pending?.kind === "model" && isHeld(statusOf(pending.model));
+  // The router unloads a model before it is deleted; a server that serves
+  // only this model has to be stopped first.
+  const router = isRouter(useServer((s) => s.status));
+  const blockedByServer = held && !router;
 
   const confirm = async () => {
     if (!pending) return;
@@ -74,7 +80,12 @@ export function LibraryDeleteDialog() {
             This deletes {fileCount} {fileCount === 1 ? "file" : "files"} from
             your models folder and frees {formatBytes(size)}. They are deleted,
             not moved to the trash.
-            {held ? " The model is loaded, so it is unloaded first." : ""}
+            {held && router
+              ? " The model is loaded, so it is unloaded first."
+              : ""}
+            {blockedByServer
+              ? " The server is serving this model: stop the server before removing it."
+              : ""}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error ? (
@@ -84,7 +95,11 @@ export function LibraryDeleteDialog() {
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <Button variant="destructive" onClick={confirm} disabled={busy}>
+          <Button
+            variant="destructive"
+            onClick={confirm}
+            disabled={busy || blockedByServer}
+          >
             {busy ? "Removing…" : `Remove, free ${formatBytes(size)}`}
           </Button>
         </AlertDialogFooter>

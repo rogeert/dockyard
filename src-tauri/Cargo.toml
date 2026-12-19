@@ -1,6 +1,6 @@
 [package]
 name = "dockyard"
-version = "0.1.0"
+version = "0.2.0"
 description = "Manage GGUF models and run llama-server"
 authors = ["rogeert"]
 edition = "2024"

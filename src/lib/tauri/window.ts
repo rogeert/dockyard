@@ -90,3 +90,27 @@ export function watchVisibility(
     unlisten?.();
   };
 }
+
+/**
+ * Calls back when the tray panel asks the main window to show a section.
+ * Returns a stop function.
+ */
+export function watchNavigate(
+  onSection: (section: string) => void,
+): () => void {
+  if (!hasNativeWindow) return () => {};
+  let stopped = false;
+  let unlisten: (() => void) | null = null;
+  getCurrentWindow()
+    .listen<unknown>("navigate", ({ payload }) => {
+      if (typeof payload === "string") onSection(payload);
+    })
+    .then((stop) => {
+      if (stopped) stop();
+      else unlisten = stop;
+    });
+  return () => {
+    stopped = true;
+    unlisten?.();
+  };
+}

@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { AppError } from "@/domain/app-error";
 import { toAppError } from "@/domain/app-error";
@@ -7,6 +12,7 @@ import type {
   Recommended,
   RepoInfo,
   SearchHit,
+  SearchSort,
 } from "@/domain/downloads";
 import {
   cancelDownload,
@@ -72,11 +78,11 @@ export function useRecommended() {
   });
 }
 
-export function useModelSearch(query: string) {
+export function useModelSearch(query: string, sort: SearchSort) {
   const trimmed = query.trim();
   return useQuery<SearchHit[], AppError>({
-    queryKey: queryKeys.search(trimmed),
-    queryFn: () => searchModels(trimmed),
+    queryKey: [...queryKeys.search(trimmed), sort],
+    queryFn: () => searchModels(trimmed, sort),
     enabled: trimmed.length >= 2,
     staleTime: 5 * 60_000,
     retry: false,
@@ -91,6 +97,29 @@ export function useRepoFiles(repo: string | null) {
     staleTime: 10 * 60_000,
     retry: false,
   });
+}
+
+/**
+ * Repository details for a list of rows, sharing the cache with
+ * `useRepoFiles`. With `fetch` false it only reads what is already cached, so
+ * a long list of search hits does not call Hugging Face once per row.
+ */
+export function useRepoInfos(repos: readonly string[], fetch: boolean) {
+  const results = useQueries({
+    queries: repos.map((repo) => ({
+      queryKey: queryKeys.repo(repo),
+      queryFn: () => repoFiles(repo),
+      enabled: fetch,
+      staleTime: 10 * 60_000,
+      retry: false,
+    })),
+  });
+  const infos = new Map<string, RepoInfo>();
+  results.forEach((result, index) => {
+    const repo = repos[index];
+    if (repo !== undefined && result.data) infos.set(repo, result.data);
+  });
+  return infos;
 }
 
 export function useStartDownload() {

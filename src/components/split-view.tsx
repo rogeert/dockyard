@@ -58,3 +58,42 @@ export function SplitViewDetail({ children }: { children: ReactNode }) {
     </section>
   );
 }
+
+/**
+ * An empty or error state that takes the place of a whole split view (or of
+ * the detail panel), centred in its own floating panel.
+ */
+export function SplitViewCentered({
+  icon,
+  title,
+  description,
+  children,
+}: {
+  icon?: ReactNode;
+  title: string;
+  description: ReactNode;
+  /** Buttons, quiet one first and the main action last. */
+  children?: ReactNode;
+}) {
+  return (
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center overflow-auto rounded-[14px] bg-background px-7 py-6 text-center">
+      <div className="flex max-w-[440px] flex-col items-center gap-3">
+        {icon ? (
+          <span
+            aria-hidden="true"
+            className="flex size-14 items-center justify-center rounded-full bg-pane text-muted-foreground [&_svg]:size-7"
+          >
+            {icon}
+          </span>
+        ) : null}
+        <h2 className="font-extrabold text-[21px] tracking-tight">{title}</h2>
+        <p className="text-muted-foreground leading-relaxed">{description}</p>
+        {children ? (
+          <div className="mt-1.5 flex flex-wrap justify-center gap-2">
+            {children}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}

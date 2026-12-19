@@ -611,8 +611,13 @@ pub fn system_disconnect(webview: tauri::Webview, state: State<'_, AppState>) {
 
 /// From the tray panel: bring the main window forward.
 #[tauri::command]
-pub fn show_main_window(app: AppHandle) {
+pub fn show_main_window(app: AppHandle, section: Option<String>) {
     crate::tray::show_main(&app);
+    // The main window checks the name; anything it does not know is ignored.
+    if let Some(section) = section.filter(|s| s.len() <= 32) {
+        use tauri::Emitter;
+        let _ = app.emit_to("main", "navigate", section);
+    }
 }
 
 #[tauri::command]

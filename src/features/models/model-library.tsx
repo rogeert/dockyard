@@ -1,9 +1,12 @@
 import {
   AlertTriangleIcon,
+  CheckIcon,
   FolderOpenIcon,
+  MemoryStickIcon,
   PackageIcon,
+  PlayIcon,
   SearchIcon,
-  Trash2Icon,
+  XIcon,
 } from "lucide-react";
 import {
   createContext,
@@ -11,17 +14,14 @@ import {
   type ReactNode,
   type RefObject,
   use,
+  useEffect,
   useRef,
   useState,
 } from "react";
 import { CopyButton } from "@/components/copy-button";
+import { useServeMode, useServerControl } from "@/components/server-controls";
 import {
-  ModelLoadButton,
-  ServerStartStop,
-  useServeMode,
-  useServerControl,
-} from "@/components/server-controls";
-import {
+  SplitViewCentered,
   SplitViewDetail,
   SplitViewList,
   SplitViewListBody,
@@ -36,16 +36,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import {
@@ -55,15 +46,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { UnavailableAction } from "@/components/unavailable-action";
 import { formatBytes } from "@/domain/bytes";
+import {
+  isHeld,
+  type ModelStatus,
+  modelNote,
+  modelStatus,
+  noteTone,
+} from "@/domain/model-status";
 import {
   apiName,
   arrangeModels,
@@ -80,6 +72,7 @@ import {
   SORTS,
   totalSize,
 } from "@/domain/models";
+import { isBusy, isRouter, servedModelId } from "@/domain/server";
 import { isMac } from "@/lib/platform";
 import { useResumePartial } from "@/queries/downloads";
 import {
@@ -88,7 +81,19 @@ import {
   useOpenModelsFolder,
   useRevealModel,
 } from "@/queries/models";
+import { useModelAction } from "@/queries/server";
+import { useLayout } from "@/state/layout";
 import { useServer } from "@/state/server";
+
+const FILTERS = ["all", "loaded"] as const;
+type ModelFilter = (typeof FILTERS)[number];
+const FILTER_LABELS: Record<ModelFilter, string> = {
+  all: "All",
+  loaded: "Loaded",
+};
+
+const BUTTON = "h-[34px] rounded-md px-3.5";
+const FIND_KEYS = isMac ? "⌘F" : "Ctrl F";
 
 type DeleteTarget =
   | { kind: "model"; model: LocalModel }
@@ -103,6 +108,9 @@ type ModelLibraryContextValue = {
   setQuery: (query: string) => void;
   sort: ModelSort;
   setSort: (sort: ModelSort) => void;
+  filter: ModelFilter;
+  setFilter: (filter: ModelFilter) => void;
+  statusOf: (model: LocalModel) => ModelStatus;
   pending: DeleteTarget | null;
   askDelete: (target: DeleteTarget) => void;
   closeDelete: () => void;
@@ -132,14 +140,35 @@ export function ModelLibrary({
   scan: ScanResult;
   children: ReactNode;
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const layoutModelId = useLayout((s) => s.modelId);
+  const serverStatus = useServer((s) => s.status);
+  const routerModels = useServer((s) => s.models);
+  const [selectedId, setSelectedId] = useState<string | null>(layoutModelId);
+  const [seenLayoutId, setSeenLayoutId] = useState(layoutModelId);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<ModelSort>("name");
+  const [filter, setFilter] = useState<ModelFilter>("all");
   const [pending, setPending] = useState<DeleteTarget | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const visible = arrangeModels(scan.models, query, sort);
+  // Another screen asked to open a model here (showModel).
+  if (layoutModelId !== seenLayoutId) {
+    setSeenLayoutId(layoutModelId);
+    if (layoutModelId) {
+      setSelectedId(layoutModelId);
+      setFilter("all");
+      setQuery("");
+    }
+  }
+
+  const statusOf = (model: LocalModel) =>
+    modelStatus(model, serverStatus, routerModels);
+  const arranged = arrangeModels(scan.models, query, sort);
+  const visible =
+    filter === "loaded"
+      ? arranged.filter((model) => isHeld(statusOf(model)))
+      : arranged;
   // Keep the picked model while it is listed; otherwise show the first one.
   const selected =
     visible.find((model) => model.id === selectedId) ?? visible[0] ?? null;
@@ -155,6 +184,9 @@ export function ModelLibrary({
         setQuery,
         sort,
         setSort,
+        filter,
+        setFilter,
+        statusOf,
         pending,
         askDelete: setPending,
         closeDelete: () => setPending(null),
@@ -168,6 +200,21 @@ export function ModelLibrary({
   );
 }
 
+const DOT_TONES: Record<ModelStatus["kind"], string> = {
+  loaded: "bg-success",
+  loading: "bg-warning",
+  asleep: "bg-warning",
+  idle: "bg-muted-foreground/40",
+  incomplete: "bg-warning",
+  unreadable: "bg-warning",
+};
+
+const NOTE_TONES = {
+  success: "text-success",
+  warning: "text-warning",
+  muted: "",
+} as const;
+
 export function ModelLibraryList({ children }: { children?: ReactNode }) {
   const {
     scan,
@@ -178,11 +225,30 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
     setQuery,
     sort,
     setSort,
+    filter,
+    setFilter,
+    statusOf,
     askDelete,
     notice,
     listRef: list,
   } = useModelLibrary();
+  const open = useOpenModelsFolder();
+  const search = useRef<HTMLInputElement>(null);
   const count = scan.models.length;
+
+  // Ctrl or Cmd F jumps to the filter while this list is on screen.
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      const mod = isMac ? event.metaKey : event.ctrlKey;
+      if (mod && !event.shiftKey && !event.altKey && event.key === "f") {
+        event.preventDefault();
+        search.current?.focus();
+        search.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const move = (index: number) => {
     const next = visible[Math.max(0, Math.min(visible.length - 1, index))];
@@ -210,50 +276,77 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
 
   return (
     <SplitViewList label="Models">
-      <SplitViewListHeader
-        title="Models"
-        count={`${count} ${count === 1 ? "model" : "models"}, ${formatBytes(totalSize(scan.models))}`}
-      >
+      <SplitViewListHeader title="Models" count={count}>
         <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-[15px] -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={search}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter by name, folder or quantisation"
+            placeholder="Filter models"
             aria-label="Filter models"
-            className="bg-background pl-8"
+            aria-keyshortcuts={isMac ? "Meta+F" : "Control+F"}
+            className="h-[34px] bg-pane pr-14 pl-8"
           />
+          <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-[11px] text-muted-foreground">
+            {FIND_KEYS}
+          </kbd>
         </div>
-        <Select
-          value={sort}
-          items={SORT_LABELS}
-          onValueChange={(value) => {
-            if (isModelSort(value)) setSort(value);
-          }}
-        >
-          <SelectTrigger
-            size="sm"
-            aria-label="Sort"
-            className="w-full bg-background"
+        <div className="flex items-center gap-2">
+          <ToggleGroup
+            aria-label="Show"
+            spacing={1}
+            value={[filter]}
+            onValueChange={(values) => {
+              const next = FILTERS.find((value) => value === values[0]);
+              if (next) setFilter(next);
+            }}
+            className="flex-1"
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {SORTS.map((value) => (
-              <SelectItem key={value} value={value}>
-                {SORT_LABELS[value]}
-              </SelectItem>
+            {FILTERS.map((value) => (
+              <ToggleGroupItem
+                key={value}
+                value={value}
+                variant="outline"
+                className="h-[26px] min-w-0 rounded-full px-3 text-xs aria-pressed:border-primary aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+              >
+                {FILTER_LABELS[value]}
+              </ToggleGroupItem>
             ))}
-          </SelectContent>
-        </Select>
+          </ToggleGroup>
+          <Select
+            value={sort}
+            items={SORT_LABELS}
+            onValueChange={(value) => {
+              if (isModelSort(value)) setSort(value);
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label="Sort"
+              className="h-[26px] text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SORTS.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {SORT_LABELS[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <p aria-live="polite" className="text-success text-xs empty:hidden">
           {notice}
         </p>
       </SplitViewListHeader>
       <SplitViewListBody>
         {visible.length === 0 && count > 0 ? (
-          <p className="px-4 py-6 text-center text-muted-foreground text-sm">
-            No models match “{query}”.
+          <p className="px-4 py-[18px] text-muted-foreground leading-normal">
+            {query
+              ? `No models match “${query}”.`
+              : "No model is loaded. Start the server and load one to see it here."}
           </p>
         ) : null}
         <div
@@ -266,6 +359,7 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
         >
           {visible.map((model) => {
             const isSelected = model.id === selected?.id;
+            const state = statusOf(model);
             return (
               <button
                 key={model.id}
@@ -275,9 +369,13 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
                 tabIndex={isSelected ? 0 : -1}
                 data-model-id={model.id}
                 onClick={() => select(model.id)}
-                className="flex w-full flex-col gap-1 border-b px-4 py-[11px] text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft"
+                className="flex w-full flex-col gap-1 border-b px-4 py-[11px] text-left outline-none [contain-intrinsic-size:auto_58px] [content-visibility:auto] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft"
               >
                 <span className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={`size-[7px] shrink-0 rounded-full ${DOT_TONES[state.kind]}`}
+                  />
                   <span className="min-w-0 flex-1 truncate font-semibold">
                     {modelTitle(model)}
                   </span>
@@ -285,9 +383,13 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
                     {formatBytes(model.size)}
                   </span>
                 </span>
-                <span className="flex gap-2 text-muted-foreground text-xs">
+                <span className="flex gap-2 pl-[15px] text-muted-foreground text-xs">
                   <span className="font-mono">{modelQuant(model) ?? "—"}</span>
-                  <ModelNote model={model} />
+                  <span
+                    className={`min-w-0 truncate ${NOTE_TONES[noteTone(state)]}`}
+                  >
+                    {modelNote(model, state)}
+                  </span>
                 </span>
               </button>
             );
@@ -295,19 +397,22 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
         </div>
         {children}
       </SplitViewListBody>
+      <div className="flex items-center gap-2 border-t px-4 py-2.5 text-muted-foreground text-xs">
+        <span className="min-w-0 flex-1 truncate" title={scan.root}>
+          {count} {count === 1 ? "model" : "models"} ·{" "}
+          {formatBytes(totalSize(scan.models))} in {scan.root}
+        </span>
+        <Button
+          variant="outline"
+          size="xs"
+          className="h-7 shrink-0 rounded-md"
+          onClick={() => open.mutate()}
+        >
+          Open folder
+        </Button>
+      </div>
     </SplitViewList>
   );
-}
-
-function ModelNote({ model }: { model: LocalModel }) {
-  if (!model.complete) {
-    return <span className="text-warning">Missing parts</span>;
-  }
-  if (model.headerError) {
-    return <span className="text-warning">Unreadable header</span>;
-  }
-  if (model.shardTotal) return <span>{model.shardTotal} parts</span>;
-  return <span className="truncate">{model.folder}</span>;
 }
 
 /** Partial downloads left in the folder, each with a way to discard it. */
@@ -357,27 +462,67 @@ export function ModelLibraryPartials() {
   );
 }
 
+const PILL = "rounded-md px-2 py-[3px] font-semibold text-xs";
+
+function StatusPill({
+  model,
+  state,
+}: {
+  model: LocalModel;
+  state: ModelStatus;
+}) {
+  switch (state.kind) {
+    case "loaded":
+      return (
+        <span className={`${PILL} bg-success-soft text-success`}>Loaded</span>
+      );
+    case "loading":
+      return (
+        <span className={`${PILL} bg-warning-soft text-warning`}>Loading…</span>
+      );
+    case "asleep":
+      return (
+        <span className={`${PILL} bg-warning-soft text-warning`}>Asleep</span>
+      );
+    case "incomplete":
+      return (
+        <span className={`${PILL} bg-destructive-soft text-destructive`}>
+          {model.shardTotal
+            ? `${model.files.length} of ${model.shardTotal} parts`
+            : "Missing parts"}
+        </span>
+      );
+    case "unreadable":
+      return (
+        <span className={`${PILL} bg-warning-soft text-warning`}>
+          Unreadable
+        </span>
+      );
+    case "idle":
+      return null;
+  }
+}
+
+const CHIP =
+  "rounded-md bg-accent-soft px-2 py-[3px] font-semibold text-accent-text text-xs";
+
 export function ModelLibraryDetail() {
-  const { scan, selected, askDelete } = useModelLibrary();
+  const { scan, selected, askDelete, statusOf } = useModelLibrary();
   const reveal = useRevealModel();
 
   if (!selected) {
     return (
-      <SplitViewDetail>
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>Nothing selected</EmptyTitle>
-            <EmptyDescription>
-              Pick a model to see its files and details.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      </SplitViewDetail>
+      <SplitViewCentered
+        title="Nothing selected"
+        description="Pick a model to see its files and details."
+      />
     );
   }
 
   const model = selected;
+  const state = statusOf(model);
   const quant = modelQuant(model);
+  const gpuMemory = state.kind === "loaded" ? state.gpuMemory : null;
   const facts: { label: string; value: string; tone?: "warning" }[] = [
     { label: "Size", value: formatBytes(model.size) },
     {
@@ -387,62 +532,50 @@ export function ModelLibraryDetail() {
         : "Unknown",
     },
     {
-      label: "Architecture",
-      value: model.gguf?.architecture ?? "Unknown",
+      label: "GPU memory",
+      value: gpuMemory === null ? "—" : formatBytes(gpuMemory),
     },
     { label: "Checksum", value: "Not checked", tone: "warning" },
   ];
+  const origin = [
+    model.folder,
+    model.gguf?.architecture,
+    `changed ${formatAge(model.modified, Date.now())}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <SplitViewDetail>
-      <div className="flex flex-col gap-5 px-7 py-6">
-        <div className="flex flex-col gap-4">
-          <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex flex-col gap-[18px] px-7 py-[22px]">
+        <div className="flex items-start gap-2.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2">
               {quant ? (
-                <Badge variant="outline" className="rounded-sm font-mono">
-                  {quant}
-                </Badge>
+                <span className={`${CHIP} font-mono`}>{quant}</span>
               ) : null}
               {model.gguf?.sizeLabel ? (
-                <Badge variant="outline" className="rounded-sm">
-                  {model.gguf.sizeLabel}
-                </Badge>
+                <span className={CHIP}>{model.gguf.sizeLabel}</span>
               ) : null}
-              {model.complete ? null : (
-                <Badge variant="destructive" className="rounded-sm">
-                  {model.files.length} of {model.shardTotal} parts
-                </Badge>
-              )}
+              <StatusPill model={model} state={state} />
             </div>
-            <h2 className="break-words font-bold text-[28px] leading-tight">
+            <h2 className="break-words font-extrabold text-[27px] leading-tight tracking-tight">
               {modelTitle(model)}
             </h2>
-            <span className="truncate text-muted-foreground text-sm">
-              {model.folder ? `${model.folder}, ` : ""}changed{" "}
-              {formatAge(model.modified, Date.now())}
+            <span className="truncate text-muted-foreground" title={origin}>
+              {origin}
             </span>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <ModelServeButton model={model} />
-            <Button
-              variant="outline"
-              onClick={() => reveal.mutate(model.id)}
-              disabled={reveal.isPending}
-            >
-              <FolderOpenIcon />
-              Show in folder
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => askDelete({ kind: "model", model })}
-              className="text-destructive"
-            >
-              <Trash2Icon />
-              Delete
-              <Kbd className="ml-1">{isMac ? "⌫" : "Del"}</Kbd>
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            className={BUTTON}
+            onClick={() => askDelete({ kind: "model", model })}
+            aria-keyshortcuts="Delete"
+          >
+            Delete
+            <Kbd className="ml-1">{isMac ? "⌫" : "Del"}</Kbd>
+          </Button>
+          <ModelPrimaryAction model={model} />
         </div>
 
         {reveal.error ? (
@@ -457,54 +590,60 @@ export function ModelLibraryDetail() {
           </p>
         ) : null}
 
-        <dl className="grid grid-cols-4 overflow-hidden rounded-md border">
+        <ModelApiName model={model} />
+
+        <dl className="grid grid-cols-4 overflow-hidden rounded-[10px] border">
           {facts.map((fact, index) => (
             <div
               key={fact.label}
-              className={`flex flex-col gap-1 px-4 py-3.5 ${index < facts.length - 1 ? "border-r" : ""}`}
+              className={`flex min-w-0 flex-col gap-1 px-4 py-3.5 ${index < facts.length - 1 ? "border-r" : ""}`}
             >
               <dt className="text-muted-foreground text-xs">{fact.label}</dt>
               <dd
-                className={`font-heading font-semibold text-lg ${fact.tone === "warning" ? "text-warning" : ""}`}
+                className={`truncate font-semibold text-lg ${fact.tone === "warning" ? "text-warning" : ""}`}
               >
                 {fact.value}
               </dd>
             </div>
           ))}
         </dl>
-        <ModelApiName model={model} />
-        <p className="-mt-2 text-muted-foreground text-xs">
-          Dockyard checks SHA-256 for the files it downloads. Files added by
-          hand have nothing to check against.
-        </p>
 
         <section className="flex flex-col gap-2">
-          <h3 className="font-semibold text-sm">Files</h3>
-          <div className="overflow-hidden rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="text-right">Size</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {model.files.map((file) => (
-                  <TableRow key={file.path}>
-                    <TableCell className="font-mono text-xs">
-                      {file.path}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatBytes(file.size)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <span className="text-muted-foreground text-xs">
-            In <span className="font-mono">{scan.root}</span>
-          </span>
+          <h3 className="font-bold text-sm">
+            {model.files.length === 1 ? "File" : "Files"}
+          </h3>
+          {model.files.map((file) => (
+            <div
+              key={file.path}
+              className="flex items-center gap-3 rounded-md border px-3 py-[9px]"
+            >
+              <span
+                className="min-w-0 flex-1 truncate font-mono text-xs"
+                title={file.path}
+              >
+                {file.path}
+              </span>
+              <span className="tabular-nums">{formatBytes(file.size)}</span>
+              <span className="w-[110px] text-muted-foreground text-xs">
+                Not checked
+              </span>
+              <Button
+                variant="outline"
+                size="xs"
+                className="h-7 rounded-md"
+                onClick={() => reveal.mutate(model.id)}
+                disabled={reveal.isPending}
+              >
+                <FolderOpenIcon />
+                Show in folder
+              </Button>
+            </div>
+          ))}
+          <p className="text-muted-foreground text-xs">
+            Dockyard checks SHA-256 for the files it downloads. Files added by
+            hand have nothing to check against. In{" "}
+            <span className="font-mono">{scan.root}</span>.
+          </p>
         </section>
       </div>
     </SplitViewDetail>
@@ -513,7 +652,8 @@ export function ModelLibraryDetail() {
 
 /** Confirms a delete, saying exactly what goes and how much space it frees. */
 export function ModelLibraryDeleteDialog() {
-  const { pending, closeDelete, setNotice, listRef } = useModelLibrary();
+  const { pending, closeDelete, setNotice, listRef, statusOf } =
+    useModelLibrary();
   const deleteModel = useDeleteModel();
   const deletePartial = useDeletePartial();
   const busy = deleteModel.isPending || deletePartial.isPending;
@@ -532,6 +672,7 @@ export function ModelLibraryDeleteDialog() {
         ? pending.partial.size
         : 0;
   const fileCount = pending?.kind === "model" ? pending.model.files.length : 1;
+  const held = pending?.kind === "model" && isHeld(statusOf(pending.model));
 
   const confirm = async () => {
     if (!pending) return;
@@ -560,15 +701,16 @@ export function ModelLibraryDeleteDialog() {
     >
       <AlertDialogContent finalFocus={listRef}>
         <AlertDialogHeader>
-          <AlertDialogTitle>
+          <AlertDialogTitle className="font-extrabold tracking-tight">
             {pending?.kind === "partial"
               ? "Discard this partial download?"
               : `Delete ${name}?`}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            This frees {formatBytes(size)} by deleting {fileCount}{" "}
-            {fileCount === 1 ? "file" : "files"} from your models folder. They
-            are deleted, not moved to the trash.
+            This deletes {fileCount} {fileCount === 1 ? "file" : "files"} from
+            your models folder and frees {formatBytes(size)}. They are deleted,
+            not moved to the trash.
+            {held ? " The model is loaded, so it is unloaded first." : ""}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error ? (
@@ -579,7 +721,7 @@ export function ModelLibraryDeleteDialog() {
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
           <Button variant="destructive" onClick={confirm} disabled={busy}>
-            {busy ? "Deleting…" : `Delete and free ${formatBytes(size)}`}
+            {busy ? "Deleting…" : `Delete, free ${formatBytes(size)}`}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -592,43 +734,168 @@ export function ModelLibraryEmpty({ onDiscover }: { onDiscover: () => void }) {
   const { scan } = useModelLibrary();
   const open = useOpenModelsFolder();
   return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <PackageIcon />
-        </EmptyMedia>
-        <EmptyTitle>No models yet</EmptyTitle>
-        <EmptyDescription>
+    <SplitViewCentered
+      icon={<PackageIcon />}
+      title="No models yet"
+      description={
+        <>
           GGUF files in <span className="font-mono text-xs">{scan.root}</span>{" "}
           show up here, including ones you copy in yourself.
-        </EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent>
-        <div className="flex gap-2">
-          <Button onClick={onDiscover}>Discover models</Button>
-          <Button variant="outline" onClick={() => open.mutate()}>
-            Open folder
-          </Button>
-        </div>
-      </EmptyContent>
-    </Empty>
+        </>
+      }
+    >
+      <Button className={BUTTON} onClick={onDiscover}>
+        Discover models
+      </Button>
+      <Button
+        variant="outline"
+        className={BUTTON}
+        onClick={() => open.mutate()}
+      >
+        Open folder
+      </Button>
+    </SplitViewCentered>
   );
 }
 
 /**
- * One model: starts, switches to or stops serving it. All models: loads or
- * unloads it in the running server.
+ * Router mode: loads or unloads the model in the running server. Single mode:
+ * starts or switches the server to this model.
  */
-function ModelServeButton({ model }: { model: LocalModel }) {
+function ModelPrimaryAction({ model }: { model: LocalModel }) {
   const mode = useServeMode();
+  return mode === "router" ? (
+    <ModelLoadAction model={model} />
+  ) : (
+    <ModelServeAction model={model} />
+  );
+}
+
+function ModelLoadAction({ model }: { model: LocalModel }) {
+  const status = useServer((s) => s.status);
+  const routerModels = useServer((s) => s.models);
+  const action = useModelAction();
+  const entry = routerModels.find((m) => m.id === model.id);
+  const busy =
+    action.isPending && action.variables?.id === model.id
+      ? action.variables.action
+      : null;
+
+  if (!(status.state === "running" && isRouter(status))) {
+    return (
+      <UnavailableAction
+        reason="Start the server for all models to load this one."
+        className={BUTTON}
+      >
+        <MemoryStickIcon />
+        Load now
+      </UnavailableAction>
+    );
+  }
+  if (!entry) {
+    return (
+      <UnavailableAction
+        reason="The server does not list this model yet."
+        className={BUTTON}
+      >
+        <MemoryStickIcon />
+        Load now
+      </UnavailableAction>
+    );
+  }
+  const loaded =
+    entry.state === "loaded" ||
+    entry.state === "loading" ||
+    entry.state === "sleeping";
+  const loading = busy === "load" || entry.state === "loading";
+  return (
+    <span className="flex flex-col items-end gap-1">
+      <Button
+        variant={loaded ? "outline" : "default"}
+        className={BUTTON}
+        disabled={busy !== null || entry.state === "loading"}
+        onClick={() =>
+          action.mutate({ id: model.id, action: loaded ? "unload" : "load" })
+        }
+      >
+        {loaded ? <XIcon /> : <MemoryStickIcon />}
+        {busy === "unload"
+          ? "Unloading…"
+          : loading
+            ? "Loading…"
+            : loaded
+              ? "Unload"
+              : "Load now"}
+      </Button>
+      {action.error && action.variables?.id === model.id ? (
+        <span role="alert" className="text-destructive text-xs">
+          {action.error.message}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function ModelServeAction({ model }: { model: LocalModel }) {
   const control = useServerControl(model.id);
-  if (mode === "router") return <ModelLoadButton model={model} />;
-  return <ServerStartStop control={control} />;
+  const { status, blocker } = control;
+  const serving = servedModelId(status) === model.id;
+
+  let button: ReactNode;
+  if (serving && status.state === "running") {
+    button = (
+      <Button variant="outline" className={BUTTON} disabled>
+        <CheckIcon />
+        Serving now
+      </Button>
+    );
+  } else if (serving && status.state === "starting") {
+    button = (
+      <Button variant="outline" className={BUTTON} disabled>
+        Starting…
+      </Button>
+    );
+  } else if (isBusy(status)) {
+    button = (
+      <Button variant="outline" className={BUTTON} disabled>
+        {status.state === "starting" ? "Starting…" : "Stopping…"}
+      </Button>
+    );
+  } else if (blocker) {
+    button = (
+      <UnavailableAction reason={blocker} className={BUTTON}>
+        <PlayIcon />
+        Serve this model
+      </UnavailableAction>
+    );
+  } else {
+    button = (
+      <Button
+        className={BUTTON}
+        onClick={control.start}
+        disabled={control.pending}
+      >
+        <PlayIcon />
+        Serve this model
+      </Button>
+    );
+  }
+  return (
+    <span className="flex flex-col items-end gap-1">
+      {button}
+      {control.error ? (
+        <span role="alert" className="max-w-56 text-destructive text-xs">
+          {control.error}
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 /** The name apps send in the request's model field to use this model. */
 function ModelApiName({ model }: { model: LocalModel }) {
   const { scan } = useModelLibrary();
+  const mode = useServeMode();
   const routed = useServer((s) => s.models.find((m) => m.id === model.id));
   const name =
     routed?.alias ??
@@ -637,10 +904,19 @@ function ModelApiName({ model }: { model: LocalModel }) {
       scan.models.filter((m) => m.complete),
     );
   return (
-    <p className="flex items-center gap-2 text-sm">
-      <span className="text-muted-foreground">Name for apps</span>
-      <span className="font-mono text-xs">{name}</span>
+    <div className="flex items-center gap-2.5 rounded-[10px] border bg-pane px-3.5 py-2.5">
+      <span className="text-muted-foreground text-[13px]">
+        Apps ask for it as
+      </span>
+      <code className="rounded-md border bg-background px-2 py-[3px] font-mono text-[13px]">
+        {name}
+      </code>
       <CopyButton text={name} label="Copy the model name" />
-    </p>
+      <span className="flex-1 text-muted-foreground text-xs">
+        {mode === "router"
+          ? "Apps send this in the request's model field."
+          : "One model at a time: the server answers with it whatever name apps send."}
+      </span>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useServerControl } from "@/components/server-controls";
 import { isActive } from "@/domain/downloads";
-import type { Section } from "@/domain/sections";
+import { isSection, type Section } from "@/domain/sections";
 import { DiscoverScreen } from "@/features/discover/discover-screen";
 import { DownloadsScreen } from "@/features/downloads/downloads-screen";
 import { HomeScreen } from "@/features/home/home-screen";
@@ -23,6 +23,7 @@ import {
   SidebarServerCard,
   TitleBarServerPill,
 } from "@/features/shell/sidebar-server";
+import { watchNavigate } from "@/lib/tauri/window";
 import { useDownloadsConnection } from "@/queries/downloads";
 import { useModelScan, useModelsWatcher } from "@/queries/models";
 import { useServerConnection } from "@/queries/server";
@@ -61,6 +62,13 @@ export function App() {
   useDownloadsConnection();
   useModelsWatcher();
   const section = useLayout((s) => s.section);
+  useEffect(
+    () =>
+      watchNavigate((next) => {
+        if (isSection(next)) useLayout.getState().showSection(next);
+      }),
+    [],
+  );
   const counts = useNavCounts();
   const control = useServerControl();
   // The shortcut listener is bound once; it reads the latest control here.

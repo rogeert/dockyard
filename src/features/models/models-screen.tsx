@@ -1,20 +1,13 @@
 import { FolderXIcon } from "lucide-react";
 import {
   SplitView,
+  SplitViewCentered,
   SplitViewDetail,
   SplitViewList,
   SplitViewListBody,
   SplitViewListHeader,
 } from "@/components/split-view";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useModelScan } from "@/queries/models";
 import { useSettings, useUpdateSettings } from "@/queries/settings";
@@ -85,31 +78,29 @@ function ModelsUnavailable({ message }: { message: string }) {
   const update = useUpdateSettings();
   const showSection = useLayout((s) => s.showSection);
   return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <FolderXIcon />
-        </EmptyMedia>
-        <EmptyTitle>The models folder is not available</EmptyTitle>
-        <EmptyDescription>{update.error?.message ?? message}</EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent>
-        <div className="flex gap-2">
-          {settings.data ? (
-            <Button
-              onClick={() => {
-                if (settings.data) update.mutate(settings.data);
-              }}
-              disabled={update.isPending}
-            >
-              Create this folder
-            </Button>
-          ) : null}
-          <Button variant="outline" onClick={() => showSection("settings")}>
-            Choose another folder
-          </Button>
-        </div>
-      </EmptyContent>
-    </Empty>
+    <SplitViewCentered
+      icon={<FolderXIcon className="text-destructive" />}
+      title="The models folder is not available"
+      description={update.error?.message ?? message}
+    >
+      <Button
+        variant="outline"
+        className="h-[34px] rounded-md px-3.5"
+        onClick={() => showSection("settings")}
+      >
+        Choose another folder
+      </Button>
+      {settings.data ? (
+        <Button
+          className="h-[34px] rounded-md px-3.5"
+          onClick={() => {
+            if (settings.data) update.mutate(settings.data);
+          }}
+          disabled={update.isPending}
+        >
+          Create this folder
+        </Button>
+      ) : null}
+    </SplitViewCentered>
   );
 }

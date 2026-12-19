@@ -1,6 +1,7 @@
 use crate::error::{AppError, AppResult};
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
@@ -92,7 +93,11 @@ pub fn save(file: &Path, settings: &Settings) -> AppResult<()> {
     let json = serde_json::to_vec_pretty(settings)
         .map_err(|e| AppError::Settings(format!("Settings could not be saved: {e}.")))?;
     let tmp = file.with_extension("json.tmp");
-    fs::write(&tmp, json).map_err(save_error)?;
+    // Flush to disk before the rename, or a power cut can leave an empty file.
+    let mut out = fs::File::create(&tmp).map_err(save_error)?;
+    out.write_all(&json).map_err(save_error)?;
+    out.sync_all().map_err(save_error)?;
+    drop(out);
     fs::rename(&tmp, file).map_err(save_error)
 }
 

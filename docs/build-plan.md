@@ -48,6 +48,7 @@ Goal: see what is on disk and reclaim space.
   - Delete with a confirmation that states the space freed. Keyboard: Delete key on the focused row, Cmd/Ctrl+Backspace on macOS conventions.
   - Empty state (no folder, empty folder), loading, scan error.
   - "Start server with this model" action (wired in phase 2).
+- Carried over from the phase 0 review: open files without following symlinks (or re-check after opening) to close the gap between `resolve` and use; reject `:`, Windows reserved names (`CON`, `NUL`) and trailing dots or spaces in file names from manifests and Hugging Face; delete a symlink itself, never its target; refuse to change the models folder while a download or the server is running.
 - **Done when:** a folder with single files, shards and stray `.part` files lists correctly, deletes never leave the folder (tested with symlinks and `..`), and the list stays smooth with 500 fake entries.
 
 ## Phase 2: Server

@@ -75,6 +75,13 @@ impl ModelsDir {
         let canonical = match fs::canonicalize(&joined) {
             Ok(path) => path,
             Err(_) => {
+                // A dangling symlink also fails to canonicalise, but writing
+                // through it would create its target outside the folder. Only
+                // an entry that truly does not exist may be treated as new.
+                match fs::symlink_metadata(&joined) {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    _ => return Err(outside()),
+                }
                 // Not there yet: canonicalise the parent and add the name back.
                 let name = joined.file_name().ok_or_else(outside)?;
                 let parent = joined.parent().ok_or_else(outside)?;
@@ -94,6 +101,22 @@ impl ModelsDir {
         } else {
             Err(outside())
         }
+    }
+}
+
+/// `fs::canonicalize` on Windows returns `\\?\C:\...`, which people do not
+/// recognise and some programs reject. Use this form for anything shown or
+/// stored; comparisons keep using the canonical form.
+pub fn display_path(path: PathBuf) -> PathBuf {
+    let Some(text) = path.to_str() else {
+        return path;
+    };
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        path
     }
 }
 
@@ -152,6 +175,33 @@ mod tests {
         std::os::unix::fs::symlink(elsewhere.path(), dir.path().join("link")).unwrap();
         let models = ModelsDir::open(dir.path()).unwrap();
         assert!(models.resolve(Path::new("link/secret")).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_dangling_symlinks() {
+        let dir = tempdir().unwrap();
+        let elsewhere = tempdir().unwrap();
+        std::os::unix::fs::symlink(elsewhere.path().join("new"), dir.path().join("x.part"))
+            .unwrap();
+        let models = ModelsDir::open(dir.path()).unwrap();
+        assert!(models.resolve(Path::new("x.part")).is_err());
+    }
+
+    #[test]
+    fn display_path_drops_the_verbatim_prefix() {
+        assert_eq!(
+            display_path(PathBuf::from(r"\\?\C:\Users\me\models")),
+            PathBuf::from(r"C:\Users\me\models")
+        );
+        assert_eq!(
+            display_path(PathBuf::from(r"\\?\UNC\server\share\m")),
+            PathBuf::from(r"\\server\share\m")
+        );
+        assert_eq!(
+            display_path(PathBuf::from("/home/me/models")),
+            PathBuf::from("/home/me/models")
+        );
     }
 
     #[cfg(windows)]

@@ -1,5 +1,5 @@
 use crate::error::{AppError, AppResult};
-use crate::paths::ModelsDir;
+use crate::paths::{ModelsDir, display_path};
 use crate::settings::{self, Settings};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -38,11 +38,23 @@ pub fn get_settings(state: State<'_, AppState>) -> AppResult<Settings> {
 #[tauri::command]
 pub fn update_settings(state: State<'_, AppState>, mut settings: Settings) -> AppResult<Settings> {
     settings.validate()?;
-    // Store the canonical path so later checks compare like with like.
-    settings.models_dir = ModelsDir::create(&settings.models_dir)?
-        .root()
-        .to_path_buf();
+    // Hold the lock throughout so two saves cannot interleave.
     let mut current = state.lock()?;
+    // Store the resolved folder without Windows' `\\?\` prefix; ModelsDir
+    // canonicalises again whenever it checks a path.
+    settings.models_dir = display_path(
+        ModelsDir::create(&settings.models_dir)?
+            .root()
+            .to_path_buf(),
+    );
+    if current.is_err() {
+        // The file on disk failed to load. Keep a copy rather than silently
+        // replacing the person's only record of their old settings.
+        let _ = std::fs::copy(
+            &state.settings_file,
+            state.settings_file.with_extension("json.bak"),
+        );
+    }
     settings::save(&state.settings_file, &settings)?;
     *current = Ok(settings.clone());
     Ok(settings)

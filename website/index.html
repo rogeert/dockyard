@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dockyard: run local models without babysitting a terminal</title>
+<meta name="description" content="Dockyard downloads GGUF models, keeps your models folder tidy and runs llama.cpp's server with one click, for your editor, scripts and apps on localhost.">
+<meta property="og:title" content="Dockyard">
+<meta property="og:description" content="Download GGUF models and serve them locally with llama.cpp, from a quiet desktop app.">
+<meta name="theme-color" content="#151517">
+<link rel="icon" href="icon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+  <a class="brand" href="#top">
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#ff7a3d"/><path d="M10 8l8 5-8 5z" fill="#1a0d05"/></svg>
+    Dockyard
+  </a>
+  <nav class="nav" aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#endpoint">Endpoint</a>
+    <a href="#download">Download</a>
+    <a href="https://github.com/rogeert/dockyard">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section id="top" class="wrap hero">
+    <div class="hero-text">
+      <h1>Run local models without babysitting a terminal.</h1>
+      <p class="lead">Dockyard downloads GGUF models, keeps your models folder tidy and runs llama.cpp's server with one click. Your editor, scripts and apps talk to it on localhost.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#download" data-primary>Download Dockyard</a>
+        <a class="btn btn-ghost" href="https://github.com/rogeert/dockyard">View the source</a>
+      </div>
+      <p class="small mono">No accounts, no telemetry. Windows, macOS, Linux.</p>
+    </div>
+
+    <div class="window" aria-hidden="true">
+      <div class="window-bar">
+        <span class="dot"></span>Dockyard
+        <span class="state"><span class="dot ok"></span>Running, all models</span>
+      </div>
+      <div class="window-body">
+        <div class="side">
+          <div class="side-row">Home</div>
+          <div class="side-row on">Models</div>
+          <div class="side-row">Discover</div>
+          <div class="side-row">Downloads</div>
+          <div class="side-row">Server</div>
+          <div class="side-head">Loaded now</div>
+          <div class="side-row"><span class="dot"></span>Qwen3 8B</div>
+          <div class="side-row"><span class="dot"></span>Gemma 3 4B</div>
+        </div>
+        <div class="page">
+          <div class="page-head"><b>Models</b><span>6 installed, 31.4 GB</span></div>
+          <div class="model"><span class="name">Qwen3 8B Instruct</span><span class="quant mono">Q4_K_M</span><span class="size mono">4.9 GB</span></div>
+          <div class="model"><span class="name">Gemma 3 4B</span><span class="quant mono">Q5_K_M</span><span class="size mono">2.8 GB</span></div>
+          <div class="model"><span class="name">Llama 3.1 8B Instruct</span><span class="quant mono">Q4_K_M</span><span class="size mono">4.6 GB</span></div>
+          <div class="model"><span class="name">Mistral Small 24B</span><span class="quant mono">IQ4_XS</span><span class="size mono">12.8 GB</span></div>
+          <div class="model"><span class="name">nomic-embed-text v1.5</span><span class="quant mono">F16</span><span class="size mono">274 MB</span></div>
+          <div class="stats">
+            <div class="stat">GPU memory<b>9.8 GB</b></div>
+            <div class="stat">Speed<b>42 tok/s</b></div>
+            <div class="stat">Requests<b>128</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="wrap features">
+    <h2>Everything between "I want that model" and "my app can use it".</h2>
+    <div class="grid">
+      <div class="card"><h3>Find a model that fits</h3><p>Search Hugging Face for GGUF files. Dockyard shows which sizes fit your GPU before you download anything.</p></div>
+      <div class="card"><h3>Downloads you can trust</h3><p>Multi-gigabyte files stream with progress and speed, pause and resume after a restart, and are checked against their SHA-256.</p></div>
+      <div class="card"><h3>A tidy models folder</h3><p>See every model, its files and its size. Remove one and Dockyard tells you how much space you get back.</p></div>
+      <div class="card"><h3>One click to serve</h3><p>Start llama-server with your model and flags, follow its log, and stop it to free RAM and VRAM straight away.</p></div>
+      <div class="card"><h3>Every model on demand</h3><p>Apps ask for any installed model by name. Dockyard loads it, keeps the most used ones in memory and stays under your GPU memory cap.</p></div>
+      <div class="card"><h3>Lives in the tray</h3><p>Close the window and Dockyard keeps serving. The tray panel has Start, Stop, the loaded model and live usage.</p></div>
+    </div>
+  </section>
+
+  <section id="endpoint" class="band">
+    <div class="wrap endpoint">
+      <div class="endpoint-text">
+        <h2>No chat window, on purpose.</h2>
+        <p>Dockyard gives you an OpenAI-compatible endpoint on your own machine. Point your editor, agent or script at it and keep using the tools you already like.</p>
+      </div>
+<pre class="code mono"><code>curl http://127.0.0.1:8080/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model": "qwen3-8b",
+       "messages": [{"role": "user", "content": "Hi"}]}'</code></pre>
+    </div>
+  </section>
+
+  <section id="download" class="wrap download">
+    <h2>Download Dockyard</h2>
+    <div class="grid">
+      <a class="card" href="https://github.com/rogeert/dockyard/releases/latest" data-os="windows"><h3>Windows</h3><p>64-bit installer. Uses your GPU through Vulkan.</p><span class="go">Get the installer</span></a>
+      <a class="card" href="https://github.com/rogeert/dockyard/releases/latest" data-os="mac"><h3>macOS</h3><p>Apple silicon. Uses the GPU through Metal.</p><span class="go">Get the .dmg</span></a>
+      <a class="card" href="https://github.com/rogeert/dockyard/releases/latest" data-os="linux"><h3>Linux</h3><p>64-bit .deb, .rpm or AppImage. Uses your GPU through Vulkan.</p><span class="go">Get a package</span></a>
+    </div>
+    <p class="note">Every release lists its changes on GitHub. Dockyard includes llama.cpp's llama-server.</p>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <span class="first">Dockyard</span>
+  <a href="https://github.com/rogeert/dockyard">Source on GitHub</a>
+  <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a>
+</footer>
+
+<script>
+  // Name the visitor's platform on the main button; the page works without it.
+  (() => {
+    var ua = navigator.userAgent;
+    var name = /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : null;
+    var button = document.querySelector("[data-primary]");
+    if (name && button) button.textContent = `Download for ${name}`;
+  })();
+</script>
+</body>
+</html>

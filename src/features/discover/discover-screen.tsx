@@ -374,8 +374,9 @@ function RepoDetail({
           ) : (
             <div className="flex items-center gap-3">
               <span className="flex-1 text-muted-foreground text-sm">
-                Saved to your models folder. The SHA-256 is checked before the
-                file is used.
+                {files.data?.gated
+                  ? "This model needs its licence accepted on Hugging Face and a sign-in, which Dockyard does not support yet."
+                  : "Saved to your models folder. The SHA-256 is checked before the file is used."}
               </span>
               <Button
                 onClick={() =>
@@ -384,7 +385,7 @@ function RepoDetail({
                     files: choice.files.map((f) => f.path),
                   })
                 }
-                disabled={start.isPending}
+                disabled={start.isPending || files.data?.gated === true}
               >
                 <DownloadIcon />
                 Download {formatBytes(choice.size)}

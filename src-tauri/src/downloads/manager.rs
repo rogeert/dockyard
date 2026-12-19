@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::Notify;
 
 const PARALLEL: usize = 2;
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
@@ -54,6 +55,8 @@ pub enum DownloadState {
 pub struct DownloadInfo {
     pub id: u64,
     pub repo: String,
+    /// The repository commit the files and checksums come from.
+    pub revision: String,
     /// The first file's name, which names the model and its quantisation.
     pub file: String,
     /// Where the files go, relative to the models folder.
@@ -74,7 +77,25 @@ pub enum DownloadEvent {
 #[serde(rename_all = "camelCase")]
 pub struct PartNote {
     pub repo: String,
+    /// Notes from before revisions were pinned read as `main`.
+    #[serde(default = "main_revision")]
+    pub revision: String,
     pub files: Vec<RepoFile>,
+}
+
+fn main_revision() -> String {
+    "main".into()
+}
+
+fn valid_revision(revision: &str) -> bool {
+    revision == "main" || (revision.len() == 40 && revision.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+fn is_active(state: &DownloadState) -> bool {
+    matches!(
+        state,
+        DownloadState::Queued | DownloadState::Running { .. } | DownloadState::Verifying
+    )
 }
 
 const RUN: u8 = 0;
@@ -84,13 +105,16 @@ const CANCEL: u8 = 2;
 struct Job {
     info: DownloadInfo,
     control: Arc<AtomicU8>,
+    /// Wakes a waiting download when Pause or Cancel is pressed.
+    wake: Arc<Notify>,
+    /// The models folder this download writes to, fixed when it was added.
+    models_dir: PathBuf,
 }
 
 struct Inner {
     jobs: Vec<Job>,
     next_id: u64,
     subscribers: Vec<(String, Channel<DownloadEvent>)>,
-    models_dir: Option<PathBuf>,
 }
 
 #[derive(Clone)]
@@ -113,7 +137,6 @@ impl DownloadManager {
                 jobs: Vec::new(),
                 next_id: 1,
                 subscribers: Vec::new(),
-                models_dir: None,
             })),
             base_url: "https://huggingface.co".into(),
         }
@@ -135,24 +158,28 @@ impl DownloadManager {
     /// Whether a download is writing to this path (relative, `/`-separated).
     pub fn is_busy(&self, rel: &str) -> bool {
         self.lock().jobs.iter().any(|job| {
-            matches!(
-                job.info.state,
-                DownloadState::Queued | DownloadState::Running { .. } | DownloadState::Verifying
-            ) && job.info.files.iter().any(|f| {
-                let path = format!("{}/{}", job.info.folder, f.path);
-                rel == path || rel == format!("{path}.part")
-            })
+            is_active(&job.info.state)
+                && job.info.files.iter().any(|f| {
+                    let path = format!("{}/{}", job.info.folder, f.path);
+                    rel == path || rel == format!("{path}.part")
+                })
         })
     }
 
     /// Whether any download is active, which keeps the models folder fixed.
     pub fn any_active(&self) -> bool {
-        self.lock().jobs.iter().any(|job| {
-            matches!(
-                job.info.state,
-                DownloadState::Queued | DownloadState::Running { .. } | DownloadState::Verifying
-            )
-        })
+        self.lock()
+            .jobs
+            .iter()
+            .any(|job| is_active(&job.info.state))
+    }
+
+    /// Drops paused, failed and finished downloads from the list, for a new
+    /// models folder: they belong to the old one. Their files stay there.
+    pub fn forget_inactive(&self) {
+        let mut inner = self.lock();
+        inner.jobs.retain(|job| is_active(&job.info.state));
+        broadcast(&mut inner);
     }
 
     /// Queues the chosen files of a repository. The sizes and checksums come
@@ -171,7 +198,7 @@ impl DownloadManager {
                     })
             })
             .collect::<AppResult<_>>()?;
-        self.enqueue(models_dir, repo, files)
+        self.enqueue(models_dir, repo, &info.revision, files)
     }
 
     /// Queues a download again from the note beside a partial file.
@@ -186,53 +213,58 @@ impl DownloadManager {
                     "Dockyard does not know where this partial download came from, so it can only be discarded.".into(),
                 )
             })?;
-        if !hf::valid_repo(&note.repo) || note.files.iter().any(|f| !hf::valid_file_path(&f.path)) {
+        if !hf::valid_repo(&note.repo)
+            || !valid_revision(&note.revision)
+            || note.files.iter().any(|f| !hf::valid_file_path(&f.path))
+        {
             return Err(AppError::InvalidInput(
                 "The download note is not valid.".into(),
             ));
         }
-        self.enqueue(models_dir, &note.repo.clone(), note.files)
+        self.enqueue(
+            models_dir,
+            &note.repo.clone(),
+            &note.revision.clone(),
+            note.files,
+        )
     }
 
-    fn enqueue(&self, models_dir: PathBuf, repo: &str, files: Vec<RepoFile>) -> AppResult<u64> {
+    fn enqueue(
+        &self,
+        models_dir: PathBuf,
+        repo: &str,
+        revision: &str,
+        files: Vec<RepoFile>,
+    ) -> AppResult<u64> {
         let first = files
             .first()
             .ok_or_else(|| AppError::InvalidInput("Choose at least one file.".into()))?;
-        let file = first
-            .path
-            .rsplit('/')
-            .next()
-            .unwrap_or(&first.path)
-            .to_owned();
+        let key = first.path.clone();
+        let file = key.rsplit('/').next().unwrap_or(&key).to_owned();
         let mut inner = self.lock();
-        if let Some(job) = inner
+        let same = |job: &Job| job.info.repo == repo && job.info.files[0].path == key;
+        if inner
             .jobs
             .iter()
-            .find(|job| job.info.repo == repo && job.info.file == file)
+            .any(|job| same(job) && is_active(&job.info.state))
         {
-            let id = job.info.id;
-            if matches!(
-                job.info.state,
-                DownloadState::Queued | DownloadState::Running { .. } | DownloadState::Verifying
-            ) {
-                return Err(AppError::InvalidInput(
-                    "That model is already downloading.".into(),
-                ));
-            }
-            // The same download paused or failed earlier: carry on with it.
-            drop(inner);
-            self.resume(id);
-            return Ok(id);
+            return Err(AppError::InvalidInput(
+                "That model is already downloading.".into(),
+            ));
         }
+        // An earlier paused, failed or finished entry for the same files is
+        // replaced: the new one carries the latest listing and resumes from
+        // the partial file on disk if the revision still matches.
+        inner.jobs.retain(|job| !same(job));
         let id = inner.next_id;
         inner.next_id += 1;
-        inner.models_dir = Some(models_dir);
         let total = files.iter().map(|f| f.size).sum();
         // Downloads land in <owner>/<repo>/, like Hugging Face's own layout.
         inner.jobs.push(Job {
             info: DownloadInfo {
                 id,
                 repo: repo.to_owned(),
+                revision: revision.to_owned(),
                 file,
                 folder: repo.to_owned(),
                 files,
@@ -240,6 +272,8 @@ impl DownloadManager {
                 state: DownloadState::Queued,
             },
             control: Arc::new(AtomicU8::new(RUN)),
+            wake: Arc::new(Notify::new()),
+            models_dir,
         });
         broadcast(&mut inner);
         drop(inner);
@@ -258,15 +292,24 @@ impl DownloadManager {
     fn signal(&self, id: u64, value: u8) {
         let mut inner = self.lock();
         if let Some(job) = inner.jobs.iter_mut().find(|job| job.info.id == id) {
-            if job.info.state == DownloadState::Queued {
-                // Not started yet: change it here.
-                job.info.state = if value == PAUSE {
-                    DownloadState::Paused { received: 0 }
-                } else {
-                    DownloadState::Cancelled { received: 0 }
-                };
-            } else {
-                job.control.store(value, Ordering::SeqCst);
+            match (&job.info.state, value) {
+                // Not running: change it here, nothing would read the flag.
+                (DownloadState::Queued, PAUSE) => {
+                    job.info.state = DownloadState::Paused { received: 0 };
+                }
+                (DownloadState::Queued, _) => {
+                    job.info.state = DownloadState::Cancelled { received: 0 };
+                }
+                (DownloadState::Paused { received }, CANCEL) => {
+                    job.info.state = DownloadState::Cancelled {
+                        received: *received,
+                    };
+                }
+                (state, _) if is_active(state) => {
+                    job.control.store(value, Ordering::SeqCst);
+                    job.wake.notify_one();
+                }
+                _ => {}
             }
         }
         broadcast(&mut inner);
@@ -294,15 +337,9 @@ impl DownloadManager {
     /// files stay where they are.
     pub fn clear(&self, id: u64) {
         let mut inner = self.lock();
-        inner.jobs.retain(|job| {
-            job.info.id != id
-                || matches!(
-                    job.info.state,
-                    DownloadState::Queued
-                        | DownloadState::Running { .. }
-                        | DownloadState::Verifying
-                )
-        });
+        inner
+            .jobs
+            .retain(|job| job.info.id != id || is_active(&job.info.state));
         broadcast(&mut inner);
     }
 
@@ -319,9 +356,6 @@ impl DownloadManager {
                 )
             })
             .count();
-        let Some(models_dir) = inner.models_dir.clone() else {
-            return;
-        };
         let mut started = Vec::new();
         for job in inner.jobs.iter_mut() {
             if running + started.len() >= PARALLEL {
@@ -332,7 +366,12 @@ impl DownloadManager {
                     received: 0,
                     bytes_per_second: 0,
                 };
-                started.push((job.info.clone(), job.control.clone()));
+                started.push((
+                    job.info.clone(),
+                    job.control.clone(),
+                    job.wake.clone(),
+                    job.models_dir.clone(),
+                ));
             }
         }
         if started.is_empty() {
@@ -340,11 +379,10 @@ impl DownloadManager {
         }
         broadcast(&mut inner);
         drop(inner);
-        for (info, control) in started {
+        for (info, control, wake, dir) in started {
             let manager = self.clone();
-            let dir = models_dir.clone();
             tauri::async_runtime::spawn(async move {
-                let outcome = manager.run(&dir, &info, &control).await;
+                let outcome = manager.run(&dir, &info, &control, &wake).await;
                 manager.finish(info.id, outcome);
                 manager.pump();
             });
@@ -372,10 +410,14 @@ impl DownloadManager {
         models_dir: &Path,
         info: &DownloadInfo,
         control: &AtomicU8,
+        wake: &Notify,
     ) -> Result<DownloadState, (String, u64)> {
         let fail = |message: String| (message, 0);
         let models = ModelsDir::existing(models_dir).map_err(|e| fail(e.to_string()))?;
-        if !hf::valid_repo(&info.repo) || info.files.iter().any(|f| !hf::valid_file_path(&f.path)) {
+        if !hf::valid_repo(&info.repo)
+            || !valid_revision(&info.revision)
+            || info.files.iter().any(|f| !hf::valid_file_path(&f.path))
+        {
             return Err(fail(
                 "The download names files Dockyard will not write.".into(),
             ));
@@ -396,10 +438,20 @@ impl DownloadManager {
                 .resolve(Path::new(&format!("{rel}.part")))
                 .ok()
                 .and_then(|p| std::fs::metadata(p).ok())
-                .map_or(0, |m| m.len().min(file.size));
+                // A part longer than the file will be started over.
+                .map_or(0, |m| if m.len() > file.size { 0 } else { m.len() });
             done_before += part_len;
             needed += file.size - part_len;
         }
+        // Other downloads still to come share the same disk.
+        let others: u64 = self
+            .lock()
+            .jobs
+            .iter()
+            .filter(|job| job.info.id != info.id && is_active(&job.info.state))
+            .map(|job| job.info.total.saturating_sub(received_of(&job.info.state)))
+            .sum();
+        let needed = needed + others;
         if let Some(free) = space::available(models.root())
             && free < needed + SPARE_BYTES
         {
@@ -414,7 +466,7 @@ impl DownloadManager {
         for file in &info.files {
             let rel = format!("{}/{}", info.folder, file.path);
             match self
-                .fetch_file(&models, info, file, &rel, control, &mut progress)
+                .fetch_file(&models, info, file, &rel, control, wake, &mut progress)
                 .await
             {
                 Ok(FileOutcome::Done) => {}
@@ -434,6 +486,10 @@ impl DownloadManager {
         Ok(DownloadState::Done)
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is a distinct input of one file transfer"
+    )]
     async fn fetch_file(
         &self,
         models: &ModelsDir,
@@ -441,11 +497,12 @@ impl DownloadManager {
         file: &RepoFile,
         rel: &str,
         control: &AtomicU8,
+        wake: &Notify,
         progress: &mut Progress<'_>,
     ) -> Result<FileOutcome, String> {
         let parent = Path::new(rel).parent().unwrap_or(Path::new(""));
-        std::fs::create_dir_all(models.root().join(parent))
-            .map_err(|e| format!("The folder for {rel} could not be created: {e}."))?;
+        ensure_dir(models, parent)
+            .map_err(|e| format!("The folder for {rel} could not be created: {e}"))?;
         let dest = models.resolve(Path::new(rel)).map_err(|e| e.to_string())?;
         if std::fs::metadata(&dest).is_ok_and(|m| m.len() == file.size) {
             return Ok(FileOutcome::Done);
@@ -456,20 +513,21 @@ impl DownloadManager {
         let note = models
             .resolve(Path::new(&format!("{rel}.part.json")))
             .map_err(|e| e.to_string())?;
-        let note_body = serde_json::to_vec_pretty(&PartNote {
-            repo: info.repo.clone(),
-            files: info.files.clone(),
-        })
-        .map_err(|e| e.to_string())?;
-        std::fs::write(&note, note_body)
-            .map_err(|e| format!("{rel} could not be prepared: {e}."))?;
+        // A partial file from another revision cannot be continued.
+        let earlier: Option<PartNote> = std::fs::read(&note)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let same_revision = earlier.is_none_or(|n| n.revision == info.revision);
 
         // Hash what is already on disk, then continue from there.
         let mut hasher = Sha256::new();
         let mut have = 0u64;
-        if let Ok(mut existing) = tokio::fs::File::open(&part).await {
+        if same_revision && let Ok(mut existing) = tokio::fs::File::open(&part).await {
             let mut buf = vec![0u8; 1 << 20];
             loop {
+                if control.load(Ordering::SeqCst) != RUN {
+                    return Ok(stopped(control));
+                }
                 let n = existing.read(&mut buf).await.map_err(|e| e.to_string())?;
                 if n == 0 {
                     break;
@@ -484,7 +542,10 @@ impl DownloadManager {
             have = 0;
         }
 
-        let url = format!("{}/{}/resolve/main/{}", self.base_url, info.repo, file.path);
+        let url = format!(
+            "{}/{}/resolve/{}/{}",
+            self.base_url, info.repo, info.revision, file.path
+        );
         let mut request = hf::client().get(&url);
         if have > 0 && have < file.size {
             request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
@@ -492,10 +553,11 @@ impl DownloadManager {
         let response = if have == file.size {
             None
         } else {
-            let response = request
-                .send()
-                .await
-                .map_err(|e| format!("The download could not start: {e}."))?;
+            let response = tokio::select! {
+                response = request.send() => response
+                    .map_err(|e| format!("The download could not start: {e}."))?,
+                () = wake.notified() => return Ok(stopped(control)),
+            };
             match response.status().as_u16() {
                 200 | 206 => Some(response),
                 401 | 403 => {
@@ -506,6 +568,15 @@ impl DownloadManager {
         };
 
         if let Some(response) = response {
+            // Only now is there something worth noting for a later resume.
+            let note_body = serde_json::to_vec_pretty(&PartNote {
+                repo: info.repo.clone(),
+                revision: info.revision.clone(),
+                files: info.files.clone(),
+            })
+            .map_err(|e| e.to_string())?;
+            std::fs::write(&note, note_body)
+                .map_err(|e| format!("{rel} could not be prepared: {e}."))?;
             let resumed = response.status().as_u16() == 206;
             if !resumed && have > 0 {
                 // The server ignored the range: start the file over.
@@ -522,18 +593,17 @@ impl DownloadManager {
                 .await
                 .map_err(|e| format!("{rel}.part could not be opened: {e}."))?;
             let mut stream = response.bytes_stream();
-            while let Some(chunk) = stream.next().await {
-                match control.load(Ordering::SeqCst) {
-                    PAUSE => {
-                        out.flush().await.ok();
-                        return Ok(FileOutcome::Paused);
-                    }
-                    CANCEL => {
-                        out.flush().await.ok();
-                        return Ok(FileOutcome::Cancelled);
-                    }
-                    _ => {}
+            loop {
+                if control.load(Ordering::SeqCst) != RUN {
+                    out.flush().await.ok();
+                    return Ok(stopped(control));
                 }
+                // Wait for data or for Pause/Cancel, whichever comes first.
+                let chunk = tokio::select! {
+                    chunk = stream.next() => chunk,
+                    () = wake.notified() => continue,
+                };
+                let Some(chunk) = chunk else { break };
                 let chunk = chunk.map_err(|e| {
                     format!("The connection dropped: {e}. Resume to continue where it stopped.")
                 })?;
@@ -575,9 +645,42 @@ impl DownloadManager {
         std::fs::rename(&part, &dest)
             .map_err(|e| format!("{rel} could not be put in place: {e}."))?;
         let _ = std::fs::remove_file(&note);
-        progress.flush();
         Ok(FileOutcome::Done)
     }
+}
+
+/// What a Pause or Cancel flag means for the current file.
+fn stopped(control: &AtomicU8) -> FileOutcome {
+    if control.load(Ordering::SeqCst) == CANCEL {
+        FileOutcome::Cancelled
+    } else {
+        FileOutcome::Paused
+    }
+}
+
+fn received_of(state: &DownloadState) -> u64 {
+    match state {
+        DownloadState::Running { received, .. }
+        | DownloadState::Paused { received }
+        | DownloadState::Failed { received, .. }
+        | DownloadState::Cancelled { received } => *received,
+        DownloadState::Queued => 0,
+        DownloadState::Verifying | DownloadState::Done => u64::MAX,
+    }
+}
+
+/// Creates `dir` below the models folder one level at a time, checking each
+/// level, so a link inside the folder cannot lead the creation outside it.
+fn ensure_dir(models: &ModelsDir, dir: &Path) -> Result<(), String> {
+    let mut current = PathBuf::new();
+    for part in dir.components() {
+        current.push(part);
+        let path = models.resolve(&current).map_err(|e| e.to_string())?;
+        if !path.is_dir() {
+            std::fs::create_dir(&path).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 enum FileOutcome {
@@ -665,6 +768,14 @@ mod tests {
     /// Serves `body` for each request, honouring `Range: bytes=N-`, and
     /// returns the requests it answered.
     fn serve(body: Vec<u8>, requests: usize) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        serve_with(body, requests, true)
+    }
+
+    fn serve_with(
+        body: Vec<u8>,
+        requests: usize,
+        honour_range: bool,
+    ) -> (String, std::thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let handle = std::thread::spawn(move || {
@@ -682,6 +793,7 @@ mod tests {
                             .map(str::to_owned)
                     })
                     .and_then(|r| r.trim_end_matches('-').parse::<usize>().ok());
+                let start = start.filter(|_| honour_range);
                 let (status, slice) = match start {
                     Some(from) => ("206 Partial Content", &body[from..]),
                     None => ("200 OK", &body[..]),
@@ -717,6 +829,7 @@ mod tests {
         DownloadInfo {
             id: 1,
             repo: "org/repo".into(),
+            revision: "main".into(),
             file: files[0].path.clone(),
             folder: "org/repo".into(),
             total: files.iter().map(|f| f.size).sum(),
@@ -731,7 +844,8 @@ mod tests {
         info: &DownloadInfo,
     ) -> Result<DownloadState, (String, u64)> {
         let control = AtomicU8::new(RUN);
-        tauri::async_runtime::block_on(manager.run(dir, info, &control))
+        let wake = Notify::new();
+        tauri::async_runtime::block_on(manager.run(dir, info, &control, &wake))
     }
 
     #[test]
@@ -821,5 +935,96 @@ mod tests {
             ),
             Ok(DownloadState::Done)
         );
+    }
+
+    #[test]
+    fn starts_over_when_the_server_ignores_the_range() {
+        let body: Vec<u8> = (0..50_000u32).map(|i| (i % 7) as u8).collect();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("org/repo")).unwrap();
+        // A partial file with the wrong bytes: only a full restart can pass.
+        std::fs::write(dir.path().join("org/repo/m.gguf.part"), vec![9u8; 20_000]).unwrap();
+        let (base, server) = serve_with(body.clone(), 1, false);
+        let file = RepoFile {
+            path: "m.gguf".into(),
+            size: body.len() as u64,
+            sha256: sha(&body),
+        };
+        assert_eq!(
+            run(&manager(base), dir.path(), &info(vec![file])),
+            Ok(DownloadState::Done)
+        );
+        server.join().unwrap();
+        assert_eq!(
+            std::fs::read(dir.path().join("org/repo/m.gguf")).unwrap(),
+            body
+        );
+    }
+
+    #[test]
+    fn a_partial_file_longer_than_the_real_one_is_replaced() {
+        let body = vec![3u8; 10_000];
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("org/repo")).unwrap();
+        std::fs::write(dir.path().join("org/repo/m.gguf.part"), vec![3u8; 15_000]).unwrap();
+        let (base, server) = serve(body.clone(), 1);
+        let file = RepoFile {
+            path: "m.gguf".into(),
+            size: body.len() as u64,
+            sha256: sha(&body),
+        };
+        assert_eq!(
+            run(&manager(base), dir.path(), &info(vec![file])),
+            Ok(DownloadState::Done)
+        );
+        let requests = server.join().unwrap();
+        assert!(!requests[0].to_lowercase().contains("range:"));
+    }
+
+    #[test]
+    fn pause_keeps_the_partial_file() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("org/repo")).unwrap();
+        std::fs::write(dir.path().join("org/repo/m.gguf.part"), vec![1u8; 4_000]).unwrap();
+        let file = RepoFile {
+            path: "m.gguf".into(),
+            size: 10_000,
+            sha256: "0".repeat(64),
+        };
+        let control = AtomicU8::new(PAUSE);
+        let wake = Notify::new();
+        let outcome = tauri::async_runtime::block_on(manager("http://127.0.0.1:9".into()).run(
+            dir.path(),
+            &info(vec![file]),
+            &control,
+            &wake,
+        ));
+        assert!(
+            matches!(outcome, Ok(DownloadState::Paused { .. })),
+            "{outcome:?}"
+        );
+        assert!(dir.path().join("org/repo/m.gguf.part").exists());
+    }
+
+    #[test]
+    fn a_new_request_replaces_a_finished_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = DownloadManager::new();
+        let files = vec![RepoFile {
+            path: "m.gguf".into(),
+            size: 1,
+            sha256: "0".repeat(64),
+        }];
+        let first = manager
+            .enqueue(dir.path().into(), "org/repo", "main", files.clone())
+            .unwrap();
+        manager.update(first, DownloadState::Done);
+        let second = manager
+            .enqueue(dir.path().into(), "org/repo", "main", files)
+            .unwrap();
+        assert_ne!(first, second);
+        let inner = manager.lock();
+        assert_eq!(inner.jobs.len(), 1);
+        assert_eq!(inner.jobs[0].info.id, second);
     }
 }

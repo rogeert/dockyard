@@ -56,6 +56,10 @@ pub fn delete_partial(models: &ModelsDir, path: &str) -> AppResult<DeleteResult>
         size: partial.size,
     };
     let result = delete_files(models, std::slice::from_ref(&file))?;
+    // The note that says where the download came from goes with it.
+    if let Ok(note) = models.resolve_entry(Path::new(&format!("{}.json", file.path))) {
+        let _ = fs::remove_file(note);
+    }
     remove_empty_folder(models, &folder);
     Ok(result)
 }

@@ -238,8 +238,9 @@ export function downloadFor(
 ): DownloadInfo | null {
   const first = option.files[0];
   if (!first) return null;
+  // Keyed by the full path: quant folders often reuse the same file name.
   return (
-    downloads.find((d) => d.repo === repo && d.file === baseName(first.path)) ??
+    downloads.find((d) => d.repo === repo && d.files[0]?.path === first.path) ??
     null
   );
 }

@@ -51,8 +51,15 @@ export function useDownloadsConnection(): void {
         );
       }
     };
-    connectDownloads(apply, setError)
-      .then(apply)
+    let sawEvent = false;
+    connectDownloads((downloads) => {
+      sawEvent = true;
+      apply(downloads);
+    }, setError)
+      // The reply can arrive after a newer event; keep the newer list.
+      .then((downloads) => {
+        if (!sawEvent) apply(downloads);
+      })
       .catch((error: unknown) => setError(toAppError(error).message));
   }, [queryClient]);
 }

@@ -107,6 +107,9 @@ pub struct RepoFile {
 #[serde(rename_all = "camelCase")]
 pub struct RepoInfo {
     pub repo: String,
+    /// The commit the listing describes. Downloads fetch from this exact
+    /// revision, so the checksums always match even if files change upstream.
+    pub revision: String,
     pub gated: bool,
     pub files: Vec<RepoFile>,
 }
@@ -115,6 +118,7 @@ pub struct RepoInfo {
 struct RawInfo {
     #[serde(default)]
     gated: serde_json::Value,
+    sha: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -139,27 +143,28 @@ pub async fn repo_files(repo: &str) -> AppResult<RepoInfo> {
             "{repo} is not a repository name."
         )));
     }
-    let info: RawInfo = client()
-        .get(format!("{API}/{repo}"))
-        .send()
-        .await
-        .map_err(network)?
-        .error_for_status()
-        .map_err(not_found)?
-        .json()
-        .await
-        .map_err(network)?;
-    let entries: Vec<RawEntry> = client()
-        .get(format!("{API}/{repo}/tree/main"))
-        .query(&[("recursive", "true")])
-        .send()
-        .await
-        .map_err(network)?
-        .error_for_status()
-        .map_err(not_found)?
-        .json()
-        .await
-        .map_err(network)?;
+    let info: RawInfo = get_json(&format!("{API}/{repo}"), &[]).await?.0;
+    let revision = info
+        .sha
+        .filter(|sha| sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()))
+        .ok_or_else(|| {
+            AppError::Network("Hugging Face did not say which revision to download.".into())
+        })?;
+    // The listing comes in pages; follow them, within reason.
+    let mut entries: Vec<RawEntry> = Vec::new();
+    let mut url = format!("{API}/{repo}/tree/{revision}");
+    let mut query: &[(&str, &str)] = &[("recursive", "true")];
+    for _ in 0..MAX_PAGES {
+        let (page, next): (Vec<RawEntry>, Option<String>) = get_json(&url, query).await?;
+        entries.extend(page);
+        match next {
+            Some(next) if next.starts_with("https://huggingface.co/") => {
+                url = next;
+                query = &[];
+            }
+            _ => break,
+        }
+    }
     let files = entries
         .into_iter()
         .filter(|e| e.kind == "file")
@@ -177,12 +182,67 @@ pub async fn repo_files(repo: &str) -> AppResult<RepoInfo> {
         .collect();
     Ok(RepoInfo {
         repo: repo.to_owned(),
+        revision,
         // The API says false, "auto" or "manual".
         gated: !matches!(
             info.gated,
             serde_json::Value::Bool(false) | serde_json::Value::Null
         ),
         files,
+    })
+}
+
+const MAX_PAGES: usize = 20;
+/// Larger answers than this are not a model listing.
+const MAX_BODY: usize = 20 * 1024 * 1024;
+
+/// Fetches JSON with a size limit, returning the `Link: rel="next"` page too.
+async fn get_json<T: serde::de::DeserializeOwned>(
+    url: &str,
+    query: &[(&str, &str)],
+) -> AppResult<(T, Option<String>)> {
+    let response = client()
+        .get(url)
+        .query(query)
+        .send()
+        .await
+        .map_err(network)?
+        .error_for_status()
+        .map_err(not_found)?;
+    let next = response
+        .headers()
+        .get(reqwest::header::LINK)
+        .and_then(|v| v.to_str().ok())
+        .and_then(next_link);
+    if response
+        .content_length()
+        .is_some_and(|n| n > MAX_BODY as u64)
+    {
+        return Err(AppError::Network(
+            "Hugging Face sent an unexpectedly large answer.".into(),
+        ));
+    }
+    let bytes = response.bytes().await.map_err(network)?;
+    if bytes.len() > MAX_BODY {
+        return Err(AppError::Network(
+            "Hugging Face sent an unexpectedly large answer.".into(),
+        ));
+    }
+    let value = serde_json::from_slice(&bytes)
+        .map_err(|e| AppError::Network(format!("Hugging Face sent something unexpected: {e}.")))?;
+    Ok((value, next))
+}
+
+/// The `rel="next"` URL of a `Link` header.
+fn next_link(header: &str) -> Option<String> {
+    header.split(',').find_map(|part| {
+        let (url, params) = part.split_once(';')?;
+        params.contains("rel=\"next\"").then(|| {
+            url.trim()
+                .trim_start_matches('<')
+                .trim_end_matches('>')
+                .to_owned()
+        })
     })
 }
 
@@ -244,6 +304,16 @@ mod tests {
         let list = recommended();
         assert!(!list.is_empty());
         assert!(list.iter().all(|r| valid_repo(&r.repo)));
+    }
+
+    #[test]
+    fn reads_the_next_page_link() {
+        assert_eq!(
+            next_link(r#"<https://huggingface.co/api/models/a/b/tree/x?cursor=abc>; rel="next""#)
+                .as_deref(),
+            Some("https://huggingface.co/api/models/a/b/tree/x?cursor=abc")
+        );
+        assert_eq!(next_link(r#"<https://x>; rel="prev""#), None);
     }
 
     #[test]

@@ -89,6 +89,11 @@ pub fn update_settings(
                 .into(),
         ));
     }
+    if folder_changes {
+        // Paused downloads belong to the old folder; they can resume from
+        // there via Models if the person switches back.
+        state.downloads.forget_inactive();
+    }
     // Store the resolved folder without Windows' `\\?\` prefix; ModelsDir
     // canonicalises again whenever it checks a path.
     settings.models_dir = display_path(

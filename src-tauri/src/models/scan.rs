@@ -1,7 +1,7 @@
 use super::gguf::{self, GgufInfo};
 use crate::error::{AppError, AppResult};
 use crate::paths::ModelsDir;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -11,7 +11,7 @@ use std::time::UNIX_EPOCH;
 /// `publisher/repo/file.gguf`, shallow enough to stay quick on a big drive.
 const MAX_DEPTH: usize = 6;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelFile {
     /// Relative to the models folder, with `/` separators on every platform.
@@ -193,7 +193,11 @@ fn walk(
 ) -> std::io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let Ok(entry) = entry else { continue };
-        let name = entry.file_name().to_string_lossy().into_owned();
+        // A name that is not valid Unicode cannot be shown or deleted
+        // reliably through the webview, so it is left alone.
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
         if name.starts_with('.') {
             continue;
         }

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { AppError } from "@/domain/app-error";
-import type { DeleteResult, ScanResult } from "@/domain/models";
+import type { DeleteResult, LocalModel, ScanResult } from "@/domain/models";
 import {
   deleteModel,
   deletePartial,
@@ -26,7 +26,11 @@ export function useModelsWatcher(): void {
   useEffect(
     () =>
       onModelsChanged(() => {
-        queryClient.invalidateQueries({ queryKey: queryKeys.models });
+        // Join a scan already running rather than starting another.
+        queryClient.invalidateQueries(
+          { queryKey: queryKeys.models },
+          { cancelRefetch: false },
+        );
       }),
     [queryClient],
   );
@@ -34,8 +38,8 @@ export function useModelsWatcher(): void {
 
 export function useDeleteModel() {
   const queryClient = useQueryClient();
-  return useMutation<DeleteResult, AppError, string>({
-    mutationFn: deleteModel,
+  return useMutation<DeleteResult, AppError, LocalModel>({
+    mutationFn: (model) => deleteModel(model.id, model.files),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.models }),
   });

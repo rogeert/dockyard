@@ -1,9 +1,9 @@
 use crate::error::{AppError, AppResult};
-use crate::models::{self, DeleteResult, ModelsWatcher, ScanResult};
+use crate::models::{self, DeleteResult, ModelFile, ModelsWatcher, ScanResult};
 use crate::paths::{ModelsDir, display_path};
 use crate::settings::{self, Settings};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, State};
 
 pub struct AppState {
@@ -13,6 +13,9 @@ pub struct AppState {
     settings: Mutex<AppResult<Settings>>,
     /// Watches the current models folder; replaced when the folder changes.
     watcher: Mutex<Option<ModelsWatcher>>,
+    /// One scan or delete at a time: a burst of watcher events must not start
+    /// overlapping walks of a large folder.
+    disk: Arc<Mutex<()>>,
 }
 
 impl AppState {
@@ -22,6 +25,7 @@ impl AppState {
             settings_file,
             settings: Mutex::new(settings),
             watcher: Mutex::new(None),
+            disk: Arc::new(Mutex::new(())),
         }
     }
 
@@ -87,38 +91,53 @@ pub fn update_settings(
     Ok(settings)
 }
 
-/// Runs blocking file work off the main thread.
+/// Runs file work off the main thread, one job at a time.
 async fn blocking<T: Send + 'static>(
+    state: &AppState,
     work: impl FnOnce() -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|e| AppError::Io(format!("The task stopped unexpectedly: {e}.")))?
+    let disk = Arc::clone(&state.disk);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _turn = disk.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        work()
+    })
+    .await
+    .map_err(|e| AppError::Io(format!("The task stopped unexpectedly: {e}.")))?
 }
 
 #[tauri::command]
 pub async fn scan_models(state: State<'_, AppState>) -> AppResult<ScanResult> {
     let dir = state.models_dir()?;
-    blocking(move || models::scan(&ModelsDir::existing(&dir)?)).await
+    blocking(&state, move || models::scan(&ModelsDir::existing(&dir)?)).await
 }
 
 #[tauri::command]
-pub async fn delete_model(state: State<'_, AppState>, id: String) -> AppResult<DeleteResult> {
+pub async fn delete_model(
+    state: State<'_, AppState>,
+    id: String,
+    files: Vec<ModelFile>,
+) -> AppResult<DeleteResult> {
     let dir = state.models_dir()?;
-    blocking(move || models::delete_model(&ModelsDir::existing(&dir)?, &id)).await
+    blocking(&state, move || {
+        models::delete_model(&ModelsDir::existing(&dir)?, &id, &files)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn delete_partial(state: State<'_, AppState>, path: String) -> AppResult<DeleteResult> {
     let dir = state.models_dir()?;
-    blocking(move || models::delete_partial(&ModelsDir::existing(&dir)?, &path)).await
+    blocking(&state, move || {
+        models::delete_partial(&ModelsDir::existing(&dir)?, &path)
+    })
+    .await
 }
 
 /// Shows a model's first file in the system file manager.
 #[tauri::command]
 pub async fn reveal_model(state: State<'_, AppState>, id: String) -> AppResult<()> {
     let dir = state.models_dir()?;
-    blocking(move || {
+    blocking(&state, move || {
         let models = ModelsDir::existing(&dir)?;
         let found = models::scan(&models)?
             .models
@@ -140,7 +159,7 @@ pub async fn reveal_model(state: State<'_, AppState>, id: String) -> AppResult<(
 #[tauri::command]
 pub async fn open_models_folder(state: State<'_, AppState>) -> AppResult<()> {
     let dir = state.models_dir()?;
-    blocking(move || {
+    blocking(&state, move || {
         let models = ModelsDir::existing(&dir)?;
         tauri_plugin_opener::open_path(display_path(models.root().to_path_buf()), None::<&str>)
             .map_err(|e| AppError::Io(format!("The file manager could not be opened: {e}.")))

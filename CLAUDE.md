@@ -2,7 +2,7 @@
 
 A local desktop utility for managing GGUF models and controlling a bundled `llama-server` (llama.cpp) sidecar. It is not a chat app: there is no conversational UI and no chat history.
 
-**Status:** scaffold only. Tauri 2, React, shadcn/ui, Zustand and TanStack Query are set up with an empty shell of three sections (Browse, Local models, Server). The sections below describe the plan. Update this file when a decision changes or a planned item ships.
+**Status:** following `docs/build-plan.md`. Built: phase 0 (settings, models folder guard, typed IPC), the C1 Classic rail shell with a custom title bar, and phase 1 (scan, inspect and delete local models). Home, Discover and the server dock show empty states until their phases land. Next: phase 2, the `llama-server` sidecar. Update this line when a phase ships.
 
 ## Product
 

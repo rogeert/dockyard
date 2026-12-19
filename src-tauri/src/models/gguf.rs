@@ -55,6 +55,11 @@ pub fn read_info_from<R: BufRead + Seek>(mut r: R) -> io::Result<GgufInfo> {
 
     for _ in 0..kv_count {
         let key = read_string(&mut r, MAX_KEY)?;
+        // The tokenizer comes after the model's own metadata and can hold
+        // hundreds of thousands of entries; nothing past it is needed.
+        if key.starts_with("tokenizer.") {
+            break;
+        }
         let value_type = read_u32(&mut r)?;
         match key.as_str() {
             "general.architecture" if value_type == T_STRING => {
@@ -95,6 +100,14 @@ pub fn read_info_from<R: BufRead + Seek>(mut r: R) -> io::Result<GgufInfo> {
                 break;
             }
         }
+    }
+    if info.context_length.is_none()
+        && let Some(arch) = &info.architecture
+    {
+        info.context_length = context_lengths
+            .iter()
+            .find(|(a, _)| a == arch)
+            .map(|(_, n)| *n);
     }
     Ok(info)
 }
@@ -247,11 +260,12 @@ pub(crate) mod tests {
     fn reads_the_fields_shown_in_the_app() {
         let bytes = Builder::new()
             .string("general.architecture", "llama")
-            .string_array("tokenizer.ggml.tokens", &["a", "bb", "ccc"])
-            .f32_array("tokenizer.ggml.scores", 3)
+            .string_array("general.tags", &["a", "bb", "ccc"])
+            .f32_array("llama.rope.freqs", 3)
             .string("general.name", "Llama 3.2 3B Instruct")
             .u32("general.file_type", 15)
             .u32("llama.context_length", 131_072)
+            .string_array("tokenizer.ggml.tokens", &["x"])
             .build();
         let info = read_info_from(Cursor::new(bytes)).unwrap();
         assert_eq!(info.architecture.as_deref(), Some("llama"));

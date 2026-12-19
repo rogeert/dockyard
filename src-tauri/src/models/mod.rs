@@ -7,5 +7,5 @@ mod scan;
 mod watch;
 
 pub use delete::{DeleteResult, delete_model, delete_partial};
-pub use scan::{ScanResult, scan};
+pub use scan::{ModelFile, ScanResult, scan};
 pub use watch::{ModelsWatcher, watch};

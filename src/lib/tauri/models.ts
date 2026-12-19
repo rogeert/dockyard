@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   type DeleteResult,
   isVoid,
+  type ModelFile,
   parseDeleteResult,
   parseScanResult,
   type ScanResult,
@@ -13,9 +14,15 @@ export function scanModels(): Promise<ScanResult> {
   return call("scan_models", parseScanResult);
 }
 
-/** Deletes every file of the model. Rust looks the files up again itself. */
-export function deleteModel(id: string): Promise<DeleteResult> {
-  return call("delete_model", parseDeleteResult, { id });
+/**
+ * Deletes every file of the model. Rust scans again and refuses if the files
+ * differ from the ones the person confirmed.
+ */
+export function deleteModel(
+  id: string,
+  files: readonly ModelFile[],
+): Promise<DeleteResult> {
+  return call("delete_model", parseDeleteResult, { id, files });
 }
 
 export function deletePartial(path: string): Promise<DeleteResult> {

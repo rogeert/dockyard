@@ -10,6 +10,7 @@ import {
   createContext,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
   use,
   useRef,
   useState,
@@ -99,6 +100,8 @@ type ModelLibraryContextValue = {
   closeDelete: () => void;
   notice: string | null;
   setNotice: (notice: string | null) => void;
+  /** Where focus goes after a dialog closes, since its trigger may be gone. */
+  listRef: RefObject<HTMLDivElement | null>;
 };
 
 const ModelLibraryContext = createContext<ModelLibraryContextValue | null>(
@@ -126,6 +129,7 @@ export function ModelLibrary({
   const [sort, setSort] = useState<ModelSort>("name");
   const [pending, setPending] = useState<DeleteTarget | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const visible = arrangeModels(scan.models, query, sort);
   // Keep the picked model while it is listed; otherwise show the first one.
@@ -148,6 +152,7 @@ export function ModelLibrary({
         closeDelete: () => setPending(null),
         notice,
         setNotice,
+        listRef,
       }}
     >
       {children}
@@ -167,8 +172,8 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
     setSort,
     askDelete,
     notice,
+    listRef: list,
   } = useModelLibrary();
-  const list = useRef<HTMLDivElement>(null);
   const count = scan.models.length;
 
   const move = (index: number) => {
@@ -488,7 +493,7 @@ export function ModelLibraryDetail() {
 
 /** Confirms a delete, saying exactly what goes and how much space it frees. */
 export function ModelLibraryDeleteDialog() {
-  const { pending, closeDelete, setNotice } = useModelLibrary();
+  const { pending, closeDelete, setNotice, listRef } = useModelLibrary();
   const deleteModel = useDeleteModel();
   const deletePartial = useDeletePartial();
   const busy = deleteModel.isPending || deletePartial.isPending;
@@ -513,7 +518,7 @@ export function ModelLibraryDeleteDialog() {
     try {
       const result =
         pending.kind === "model"
-          ? await deleteModel.mutateAsync(pending.model.id)
+          ? await deleteModel.mutateAsync(pending.model)
           : await deletePartial.mutateAsync(pending.partial.path);
       setNotice(`Deleted ${name}. ${formatBytes(result.bytesFreed)} freed.`);
       closeDelete();
@@ -533,7 +538,7 @@ export function ModelLibraryDeleteDialog() {
         }
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent finalFocus={listRef}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             {pending?.kind === "partial"

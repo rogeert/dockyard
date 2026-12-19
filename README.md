@@ -1,11 +1,27 @@
 # Dockyard
 
-A desktop utility for managing GGUF models and running a bundled `llama-server` from llama.cpp. No chat window: Dockyard downloads and organises weights, starts and stops the server, and leaves a local OpenAI-compatible endpoint for your other tools.
+Download GGUF models and run them with llama.cpp's `llama-server`, from a small desktop app that lives in your tray. Your other tools, editors and scripts then talk to a local OpenAI-compatible endpoint. No chat window, no account, no telemetry.
 
-- **Browse and download** public GGUF models from a curated list or Hugging Face, with progress, cancel and integrity checks.
-- **Manage local weights**: see what is in your models folder and how much space it takes, and delete what you no longer use.
-- **Start and stop inference** with your chosen model and flags, follow the server's logs, and free RAM and VRAM when you stop.
-- **Stay out of the way** with an endpoint on `127.0.0.1` and optional tray controls.
+![Dockyard's Home screen: the running server, live CPU, memory and GPU readings, and the models loaded now](website/screenshots/home-dark.webp)
+
+- **Find models** from a recommended list or Hugging Face, and download them with resume and checksum checks.
+- **Keep your disk tidy**: see what each model takes and delete what you no longer use.
+- **Start and stop the server** in one click, and watch its logs and live CPU, memory and GPU use.
+- **Serve every model at once**: clients pick a model by name, and Dockyard loads it on demand.
+
+## Install
+
+Get the latest build for Windows, macOS (Apple silicon) or Linux (AppImage) from [Releases](https://github.com/rogeert/dockyard/releases/latest) or the [website](https://rogeert.github.io/dockyard/). Dockyard updates itself after that.
+
+## Use it
+
+Start the server, then point any OpenAI-compatible client at it:
+
+```sh
+curl http://127.0.0.1:8080/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model": "Qwen3-8B-Q4_K_M", "messages": [{"role": "user", "content": "Hello"}]}'
+```
 
 ## Develop
 

@@ -1,6 +1,6 @@
 import {
-  ArrowLeftIcon,
   CompassIcon,
+  LayoutGridIcon,
   SearchIcon,
   WifiOffIcon,
 } from "lucide-react";
@@ -94,7 +94,8 @@ export function DiscoverScreen() {
   const [filter, setFilter] = useState<DiscoverFilter>("all");
   const [sort, setSort] = useState<DiscoverSort>("fit");
   const [picked, setPicked] = useState<string | null>(null);
-  const [view, setView] = useState<"overview" | "browse">("overview");
+  // Search is the start (owner, 2026-12-19); the overview is one click away.
+  const [view, setView] = useState<"overview" | "browse">("browse");
   // Set when the person typed into the overview's field, so the list's own
   // field takes over the cursor.
   const [focusSearch, setFocusSearch] = useState(false);
@@ -308,8 +309,8 @@ export function DiscoverScreen() {
             className="-mx-2 -mt-1 self-start"
             onClick={showOverview}
           >
-            <ArrowLeftIcon />
-            Back to overview
+            <LayoutGridIcon />
+            Browse picks and categories
           </Button>
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />

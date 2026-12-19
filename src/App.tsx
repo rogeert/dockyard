@@ -19,6 +19,7 @@ import {
   NAV,
 } from "@/features/shell/app-shell";
 import {
+  SidebarDownloads,
   SidebarLoadedNow,
   SidebarServerCard,
   TitleBarServerPill,
@@ -102,6 +103,7 @@ export function App() {
             />
           ))}
           <SidebarLoadedNow />
+          <SidebarDownloads />
           <div className="flex-1" />
           <SidebarServerCard />
           <AppShellSidebarFooter />

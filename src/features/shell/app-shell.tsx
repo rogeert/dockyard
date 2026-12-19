@@ -246,7 +246,7 @@ export function AppShellSidebar({ children }: { children: ReactNode }) {
   return (
     <nav
       aria-label="Sections"
-      className="flex w-52 shrink-0 flex-col gap-px overflow-hidden px-2.5 pt-1.5 pb-2.5 text-[13px] text-chrome-foreground"
+      className="flex w-60 shrink-0 flex-col gap-1 overflow-y-auto px-3 pt-2 pb-3 text-sm text-chrome-foreground"
     >
       {children}
     </nav>
@@ -254,7 +254,11 @@ export function AppShellSidebar({ children }: { children: ReactNode }) {
 }
 
 const rowClass =
-  "flex h-7 w-full shrink-0 items-center gap-2.5 rounded-[7px] px-2 text-left font-medium text-[#c8c8ce] outline-none transition-colors hover:bg-chrome-raised hover:text-white focus-visible:ring-2 focus-visible:ring-primary aria-[current=page]:bg-[#2c2c31] aria-[current=page]:text-white";
+  "group flex h-10 w-full shrink-0 items-center gap-3 rounded-lg pr-2.5 pl-1.5 text-left font-medium text-[#d4d4d8] outline-none transition-colors hover:bg-chrome-raised hover:text-white focus-visible:ring-2 focus-visible:ring-primary aria-[current=page]:bg-chrome-raised aria-[current=page]:text-white";
+
+/** The tile behind a navigation icon; tinted with the accent when current. */
+const iconTile =
+  "flex size-7 shrink-0 items-center justify-center rounded-md bg-chrome-raised-2/60 text-chrome-muted transition-colors group-hover:text-chrome-strong group-aria-[current=page]:bg-primary group-aria-[current=page]:text-primary-foreground";
 
 /** One navigation row, with its shortcut in a tooltip and an optional count. */
 export function AppShellNavRow({
@@ -273,13 +277,12 @@ export function AppShellNavRow({
         aria-current={current ? "page" : undefined}
         className={rowClass}
       >
-        <item.icon
-          className={`size-[15px] ${current ? "text-primary" : "text-chrome-muted"}`}
-          strokeWidth={1.9}
-        />
+        <span className={iconTile}>
+          <item.icon className="size-4" strokeWidth={1.8} />
+        </span>
         <span className="flex-1">{item.label}</span>
         {count ? (
-          <span className="font-medium text-[11px] text-chrome-muted tabular-nums">
+          <span className="min-w-6 rounded-full bg-chrome-raised-2 px-2 py-px text-center font-semibold text-[11px] text-chrome-strong tabular-nums">
             {count}
           </span>
         ) : null}
@@ -301,9 +304,11 @@ export function AppShellSidebarHeading({
   note?: ReactNode;
 }) {
   return (
-    <div className="flex justify-between px-2 pt-4 pb-1 font-semibold text-[11px] text-chrome-muted">
+    <div className="flex items-baseline justify-between px-2 pt-5 pb-1.5 font-semibold text-chrome-muted text-xs">
       <span>{children}</span>
-      {note ? <span className="font-medium">{note}</span> : null}
+      {note ? (
+        <span className="font-medium text-[11px] tabular-nums">{note}</span>
+      ) : null}
     </div>
   );
 }
@@ -314,17 +319,16 @@ export function AppShellSidebarFooter() {
   const modeLabel =
     shownMode === "dark" ? "Switch to light mode" : "Switch to dark mode";
   return (
-    <div className="flex gap-1">
+    <div className="flex items-center gap-1.5 border-chrome-raised border-t pt-2">
       <Tooltip>
         <TooltipTrigger
           onClick={() => showSection("settings")}
           aria-current={section === "settings" ? "page" : undefined}
           className={`${rowClass} w-auto flex-1`}
         >
-          <SlidersHorizontalIcon
-            className={`size-[15px] ${section === "settings" ? "text-primary" : "text-chrome-muted"}`}
-            strokeWidth={1.9}
-          />
+          <span className={iconTile}>
+            <SlidersHorizontalIcon className="size-4" strokeWidth={1.8} />
+          </span>
           <span className="flex-1">Settings</span>
         </TooltipTrigger>
         <TooltipContent side="right">
@@ -336,7 +340,7 @@ export function AppShellSidebarFooter() {
         <TooltipTrigger
           onClick={toggleMode}
           aria-label={modeLabel}
-          className="flex size-7 items-center justify-center rounded-full bg-chrome-raised text-[#b4b4ba] outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-primary"
+          className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-chrome-raised text-[#b4b4ba] outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-primary"
         >
           {shownMode === "dark" ? (
             <SunIcon className="size-4" strokeWidth={1.7} />

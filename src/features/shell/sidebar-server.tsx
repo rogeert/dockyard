@@ -1,4 +1,5 @@
-import { PlayIcon, SquareIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, PlayIcon, SquareIcon } from "lucide-react";
+import { useState } from "react";
 import { useServeMode, useServerControl } from "@/components/server-controls";
 import { Kbd } from "@/components/ui/kbd";
 import {
@@ -7,9 +8,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { formatBytes } from "@/domain/bytes";
+import { isActive, receivedBytes } from "@/domain/downloads";
 import { modelTitle } from "@/domain/models";
 import {
   activeModels,
+  formatDuration,
   isBusy,
   type ServerStatus,
   STATUS_LABELS,
@@ -18,10 +21,13 @@ import {
 import { endpointUrl } from "@/domain/settings";
 import { formatShortcut, SHORTCUTS } from "@/domain/shortcuts";
 import { isMac } from "@/lib/platform";
+import { useNow } from "@/lib/use-now";
 import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
+import { useDownloads } from "@/state/downloads";
 import { useLayout } from "@/state/layout";
 import { useServer } from "@/state/server";
+import { useSystem } from "@/state/system";
 import { AppShellSidebarHeading } from "./app-shell";
 
 /** The colour of the status dot: green running, red crashed, amber busy. */
@@ -68,8 +74,9 @@ export function TitleBarServerPill() {
 }
 
 /**
- * The models in memory right now. In router mode empty slots up to the
- * limit show too, so the limit is visible; one model shows in single mode.
+ * The models in memory right now, as a card: each with the GPU memory it
+ * takes against the card's total, and empty slots up to the router's limit
+ * so the limit is visible.
  */
 export function SidebarLoadedNow() {
   const status = useServer((s) => s.status);
@@ -77,6 +84,7 @@ export function SidebarLoadedNow() {
   const settings = useSettings();
   const scan = useModelScan();
   const showModel = useLayout((s) => s.showModel);
+  const gpuTotal = useSystem((s) => s.history.at(-1)?.gpu?.memoryTotal ?? null);
   const maxLoaded = settings.data?.server.router.maxLoaded ?? 2;
   const titleOf = (id: string, fallback: string) => {
     const model = scan.data?.models.find((m) => m.id === id);
@@ -85,24 +93,28 @@ export function SidebarLoadedNow() {
 
   const running = status.state === "running" || status.state === "starting";
   const router = running && status.model.mode === "router";
-  const rows: { id: string; name: string; note: string; loading: boolean }[] =
-    !running
-      ? []
-      : status.model.mode === "single"
-        ? [
-            {
-              id: status.model.id,
-              name: titleOf(status.model.id, status.model.name),
-              note: "",
-              loading: status.state === "starting",
-            },
-          ]
-        : activeModels(routerModels).map((m) => ({
-            id: m.id,
-            name: titleOf(m.id, m.alias),
-            note: m.gpuMemory === null ? "" : formatBytes(m.gpuMemory),
-            loading: m.state === "loading",
-          }));
+  const rows: {
+    id: string;
+    name: string;
+    memory: number | null;
+    loading: boolean;
+  }[] = !running
+    ? []
+    : status.model.mode === "single"
+      ? [
+          {
+            id: status.model.id,
+            name: titleOf(status.model.id, status.model.name),
+            memory: null,
+            loading: status.state === "starting",
+          },
+        ]
+      : activeModels(routerModels).map((m) => ({
+          id: m.id,
+          name: titleOf(m.id, m.alias),
+          memory: m.gpuMemory,
+          loading: m.state === "loading",
+        }));
   const free = router ? Math.max(0, maxLoaded - rows.length) : 0;
 
   return (
@@ -112,41 +124,120 @@ export function SidebarLoadedNow() {
       >
         Loaded now
       </AppShellSidebarHeading>
-      {rows.map((row) => (
-        <button
-          key={row.id}
-          type="button"
-          onClick={() => showModel(row.id)}
-          className="flex h-[26px] w-full shrink-0 items-center gap-2.5 rounded-[7px] px-2 text-left font-medium outline-none hover:bg-chrome-raised hover:text-white focus-visible:ring-2 focus-visible:ring-primary"
-        >
+      <div className="flex flex-col gap-1 rounded-xl bg-chrome-card p-1.5">
+        {rows.map((row) => (
+          <button
+            key={row.id}
+            type="button"
+            onClick={() => showModel(row.id)}
+            className="flex w-full flex-col gap-1.5 rounded-lg px-2.5 py-2 text-left outline-none hover:bg-chrome-raised focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span className="flex w-full items-center gap-2">
+              <span
+                aria-hidden="true"
+                className={`size-2 shrink-0 rounded-full ${row.loading ? "bg-warning" : "bg-primary"}`}
+              />
+              <span className="min-w-0 flex-1 truncate font-medium text-chrome-strong text-[13px]">
+                {row.name}
+              </span>
+              <span className="text-chrome-muted text-xs tabular-nums">
+                {row.loading
+                  ? "Loading"
+                  : row.memory === null
+                    ? ""
+                    : formatBytes(row.memory)}
+              </span>
+            </span>
+            {row.memory !== null && gpuTotal ? (
+              <span
+                aria-hidden="true"
+                className="h-1 w-full overflow-hidden rounded-full bg-chrome-raised-2"
+              >
+                <span
+                  className="block h-full rounded-full bg-primary"
+                  style={{
+                    width: `${Math.min(100, (row.memory / gpuTotal) * 100)}%`,
+                  }}
+                />
+              </span>
+            ) : null}
+          </button>
+        ))}
+        {Array.from({ length: free }, (_, i) => (
           <span
-            aria-hidden="true"
-            className={`size-2 shrink-0 rounded-full ${row.loading ? "bg-warning" : "bg-primary"}`}
-          />
-          <span className="min-w-0 flex-1 truncate">{row.name}</span>
-          <span className="text-[11px] text-chrome-muted tabular-nums">
-            {row.loading ? "Loading" : row.note}
+            // biome-ignore lint/suspicious/noArrayIndexKey: empty slots have nothing else to tell them apart.
+            key={i}
+            className="flex h-9 items-center gap-2 rounded-lg border border-chrome-raised-2 border-dashed px-2.5 text-chrome-muted text-xs"
+          >
+            Free slot, loads on the next request
           </span>
-        </button>
-      ))}
-      {Array.from({ length: free }, (_, i) => (
-        <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: empty slots have nothing else to tell them apart.
-          key={i}
-          className="flex h-[26px] shrink-0 items-center gap-2.5 px-2 font-medium text-chrome-muted"
-        >
-          <span
-            aria-hidden="true"
-            className="size-2 shrink-0 rounded-full border border-[#6b6b72] border-dashed"
-          />
-          Free slot
-        </span>
-      ))}
-      {rows.length === 0 && free === 0 ? (
-        <span className="flex h-[26px] shrink-0 items-center px-2 font-medium text-chrome-muted">
-          Nothing loaded
-        </span>
-      ) : null}
+        ))}
+        {rows.length === 0 && free === 0 ? (
+          <span className="px-2.5 py-2 text-chrome-muted text-xs leading-relaxed">
+            {running
+              ? "Nothing loaded yet."
+              : "Nothing loaded. Start the server and apps can use your models."}
+          </span>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/** Downloads in progress, so they stay in view from any page. */
+export function SidebarDownloads() {
+  const downloads = useDownloads((s) => s.downloads);
+  const showSection = useLayout((s) => s.showSection);
+  const going = downloads.filter(
+    (d) => isActive(d.state) || d.state.state === "paused",
+  );
+  if (going.length === 0) return null;
+  const shown = going.slice(0, 2);
+  return (
+    <>
+      <AppShellSidebarHeading note={`${going.length}`}>
+        Downloading
+      </AppShellSidebarHeading>
+      <button
+        type="button"
+        onClick={() => showSection("downloads")}
+        className="flex flex-col gap-2.5 rounded-xl bg-chrome-card p-3 text-left outline-none hover:bg-chrome-raised focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        {shown.map((download) => {
+          const received = receivedBytes(download.state, download.total);
+          const share =
+            download.total > 0 ? Math.min(1, received / download.total) : 0;
+          const name = download.file.split("/").at(-1) ?? download.file;
+          return (
+            <span key={download.id} className="flex flex-col gap-1.5">
+              <span className="flex items-center gap-2 text-xs">
+                <span className="min-w-0 flex-1 truncate font-mono text-chrome-strong">
+                  {name}
+                </span>
+                <span className="text-chrome-muted tabular-nums">
+                  {download.state.state === "paused"
+                    ? "Paused"
+                    : `${Math.round(share * 100)}%`}
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                className="h-1 w-full overflow-hidden rounded-full bg-chrome-raised-2"
+              >
+                <span
+                  className="block h-full rounded-full bg-primary"
+                  style={{ width: `${share * 100}%` }}
+                />
+              </span>
+            </span>
+          );
+        })}
+        {going.length > shown.length ? (
+          <span className="text-chrome-muted text-xs">
+            and {going.length - shown.length} more
+          </span>
+        ) : null}
+      </button>
     </>
   );
 }
@@ -167,30 +258,71 @@ export function SidebarServerCard() {
   const installed = useInstalledCount();
   const mode = useServeMode();
   const { status } = control;
+  const running = status.state === "running";
+  const now = useNow(1000, running);
+  const [copied, setCopied] = useState(false);
   const endpoint =
     status.state === "stopped"
       ? settings.data
         ? endpointUrl(settings.data.server)
         : null
       : endpointUrl(status.model);
+  const detail = running
+    ? `${status.model.mode === "router" ? "All models" : "One model"}, up ${formatDuration(now - status.readyMs)}`
+    : status.state === "stopped"
+      ? mode === "router"
+        ? "Will serve all models"
+        : "Will serve one model"
+      : null;
   const button =
-    "inline-flex h-[30px] items-center justify-center gap-1.5 rounded-lg px-2.5 font-semibold text-xs outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60";
+    "inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 font-semibold text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60";
 
   return (
-    <div className="mx-1 mb-1.5 flex flex-col gap-2 rounded-xl bg-chrome-card p-3">
-      <div className="flex items-center gap-2 font-semibold text-chrome-strong">
+    <div className="mt-3 flex flex-col gap-2.5 rounded-xl bg-chrome-card p-3.5">
+      <div className="flex items-center gap-2.5">
         <span
           aria-hidden="true"
-          className={`size-2 shrink-0 rounded-full ${statusDotClass(status)}`}
+          className={`size-2.5 shrink-0 rounded-full ${statusDotClass(status)}`}
         />
-        <span className="min-w-0 truncate">
-          {shortStatus(status, installed)}
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-semibold text-chrome-strong">
+            {shortStatus(status, installed)}
+          </span>
+          {detail ? (
+            <span className="truncate text-chrome-muted text-xs">{detail}</span>
+          ) : null}
         </span>
       </div>
       {endpoint ? (
-        <span className="truncate font-mono text-[#9a9aa0] text-[11px]">
-          {endpoint}
-        </span>
+        <div className="flex items-center gap-1 rounded-lg bg-chrome-raised px-2.5 py-1.5">
+          <span className="min-w-0 flex-1 truncate font-mono text-[#c4c4ca] text-[11.5px]">
+            {endpoint.replace(/^https?:\/\//, "")}
+          </span>
+          <Tooltip>
+            <TooltipTrigger
+              aria-label="Copy the endpoint"
+              onClick={() => {
+                navigator.clipboard
+                  .writeText(endpoint)
+                  .then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  })
+                  .catch(() => {});
+              }}
+              className="flex size-6 shrink-0 items-center justify-center rounded-md text-chrome-muted outline-none hover:text-chrome-strong focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              {copied ? (
+                <CheckIcon className="size-3.5" />
+              ) : (
+                <CopyIcon className="size-3.5" />
+              )}
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              {copied ? "Copied" : "Copy the endpoint"}
+            </TooltipContent>
+          </Tooltip>
+        </div>
       ) : null}
       {status.state === "running" || status.state === "starting" ? (
         <Tooltip>
@@ -198,7 +330,7 @@ export function SidebarServerCard() {
             onClick={control.stop}
             className={`${button} bg-chrome-raised-2 text-chrome-danger hover:bg-[#3e3e45]`}
           >
-            <SquareIcon className="size-3 fill-current" />
+            <SquareIcon className="size-3.5 fill-current" />
             Stop server
           </TooltipTrigger>
           <TooltipContent side="right">
@@ -221,7 +353,7 @@ export function SidebarServerCard() {
             disabled={control.blocker !== null || control.pending}
             className={`${button} bg-primary text-primary-foreground hover:bg-primary/90`}
           >
-            <PlayIcon className="size-3 fill-current" />
+            <PlayIcon className="size-3.5 fill-current" />
             {status.state === "crashed" ? "Start again" : "Start server"}
           </TooltipTrigger>
           <TooltipContent side="right">

@@ -1,4 +1,4 @@
-import { ExternalLinkIcon } from "lucide-react";
+import { ExternalLinkIcon, PowerIcon } from "lucide-react";
 import { createContext, use, useEffect, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import {
@@ -28,7 +28,7 @@ import { endpointUrl } from "@/domain/settings";
 import { readings } from "@/domain/system";
 import { applyAppearance } from "@/lib/apply-appearance";
 import { queryClient } from "@/lib/query-client";
-import { hideTrayPanel, showMainWindow } from "@/lib/tauri/tray";
+import { hideTrayPanel, quitApp, showMainWindow } from "@/lib/tauri/tray";
 import { watchFocus } from "@/lib/tauri/window";
 import { useSystemDark } from "@/lib/use-system-dark";
 import { queryKeys } from "@/queries/keys";
@@ -191,6 +191,15 @@ function TrayHeader() {
         onClick={() => showMainWindow()}
       >
         <ExternalLinkIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        className="size-[30px] rounded-full bg-pane p-0 text-muted-foreground"
+        aria-label="Quit Dockyard"
+        title="Quit Dockyard (stops the server)"
+        onClick={() => quitApp()}
+      >
+        <PowerIcon />
       </Button>
     </header>
   );

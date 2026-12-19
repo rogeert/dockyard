@@ -89,6 +89,7 @@ pub fn run() {
             commands::system_connect,
             commands::system_disconnect,
             commands::show_main_window,
+            commands::quit_app,
             commands::hide_tray_panel,
         ])
         .build(tauri::generate_context!())

@@ -632,6 +632,13 @@ pub fn system_disconnect(webview: tauri::Webview, state: State<'_, AppState>) {
     state.system.disconnect(webview.label());
 }
 
+/// Quits from the tray panel, the same way as the tray menu's Quit: the
+/// exit handler stops the server first.
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
 /// From the tray panel: bring the main window forward.
 #[tauri::command]
 pub fn show_main_window(app: AppHandle, section: Option<String>) {

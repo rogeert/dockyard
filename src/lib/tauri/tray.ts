@@ -10,3 +10,8 @@ export function showMainWindow(section?: Section): Promise<void> {
 export function hideTrayPanel(): Promise<void> {
   return call("hide_tray_panel", isVoid);
 }
+
+/** Quits Dockyard; the server stops with it. */
+export function quitApp(): Promise<void> {
+  return call("quit_app", isVoid);
+}

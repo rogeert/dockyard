@@ -1,15 +1,18 @@
 use crate::error::{AppError, AppResult};
+use crate::models::{self, DeleteResult, ModelsWatcher, ScanResult};
 use crate::paths::{ModelsDir, display_path};
 use crate::settings::{self, Settings};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 pub struct AppState {
     settings_file: PathBuf,
     /// Holds the load error when the settings file is corrupt, so the window
     /// still opens and can show it; saving new settings replaces it.
     settings: Mutex<AppResult<Settings>>,
+    /// Watches the current models folder; replaced when the folder changes.
+    watcher: Mutex<Option<ModelsWatcher>>,
 }
 
 impl AppState {
@@ -18,6 +21,24 @@ impl AppState {
         Self {
             settings_file,
             settings: Mutex::new(settings),
+            watcher: Mutex::new(None),
+        }
+    }
+
+    pub fn models_dir(&self) -> AppResult<PathBuf> {
+        Ok(self.lock()?.clone()?.models_dir)
+    }
+
+    /// Starts watching the models folder, replacing any earlier watcher. A
+    /// folder that does not exist yet is simply not watched.
+    pub fn restart_watcher(&self, app: &AppHandle) {
+        let next = self
+            .models_dir()
+            .ok()
+            .filter(|dir| dir.is_dir())
+            .and_then(|dir| models::watch(app.clone(), &dir).ok());
+        if let Ok(mut watcher) = self.watcher.lock() {
+            *watcher = next;
         }
     }
 
@@ -36,7 +57,11 @@ pub fn get_settings(state: State<'_, AppState>) -> AppResult<Settings> {
 /// Validates and saves new settings. The models folder is created if it does
 /// not exist and must be writable before anything is saved.
 #[tauri::command]
-pub fn update_settings(state: State<'_, AppState>, mut settings: Settings) -> AppResult<Settings> {
+pub fn update_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mut settings: Settings,
+) -> AppResult<Settings> {
     settings.validate()?;
     // Hold the lock throughout so two saves cannot interleave.
     let mut current = state.lock()?;
@@ -57,5 +82,68 @@ pub fn update_settings(state: State<'_, AppState>, mut settings: Settings) -> Ap
     }
     settings::save(&state.settings_file, &settings)?;
     *current = Ok(settings.clone());
+    drop(current);
+    state.restart_watcher(&app);
     Ok(settings)
+}
+
+/// Runs blocking file work off the main thread.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> AppResult<T> + Send + 'static,
+) -> AppResult<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| AppError::Io(format!("The task stopped unexpectedly: {e}.")))?
+}
+
+#[tauri::command]
+pub async fn scan_models(state: State<'_, AppState>) -> AppResult<ScanResult> {
+    let dir = state.models_dir()?;
+    blocking(move || models::scan(&ModelsDir::existing(&dir)?)).await
+}
+
+#[tauri::command]
+pub async fn delete_model(state: State<'_, AppState>, id: String) -> AppResult<DeleteResult> {
+    let dir = state.models_dir()?;
+    blocking(move || models::delete_model(&ModelsDir::existing(&dir)?, &id)).await
+}
+
+#[tauri::command]
+pub async fn delete_partial(state: State<'_, AppState>, path: String) -> AppResult<DeleteResult> {
+    let dir = state.models_dir()?;
+    blocking(move || models::delete_partial(&ModelsDir::existing(&dir)?, &path)).await
+}
+
+/// Shows a model's first file in the system file manager.
+#[tauri::command]
+pub async fn reveal_model(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    let dir = state.models_dir()?;
+    blocking(move || {
+        let models = ModelsDir::existing(&dir)?;
+        let found = models::scan(&models)?
+            .models
+            .into_iter()
+            .any(|m| m.id == id);
+        if !found {
+            return Err(AppError::InvalidInput(
+                "That model is no longer in the models folder.".into(),
+            ));
+        }
+        let path = models.resolve_entry(Path::new(&id))?;
+        tauri_plugin_opener::reveal_item_in_dir(display_path(path))
+            .map_err(|e| AppError::Io(format!("The file manager could not be opened: {e}.")))
+    })
+    .await
+}
+
+/// Opens the models folder in the system file manager.
+#[tauri::command]
+pub async fn open_models_folder(state: State<'_, AppState>) -> AppResult<()> {
+    let dir = state.models_dir()?;
+    blocking(move || {
+        let models = ModelsDir::existing(&dir)?;
+        tauri_plugin_opener::open_path(display_path(models.root().to_path_buf()), None::<&str>)
+            .map_err(|e| AppError::Io(format!("The file manager could not be opened: {e}.")))
+    })
+    .await
 }

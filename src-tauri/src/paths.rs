@@ -40,8 +40,52 @@ impl ModelsDir {
         Self::open(path)
     }
 
+    /// Opens an existing folder for reading without the write probe, which
+    /// would otherwise wake the folder watcher on every scan.
+    pub fn existing(path: &Path) -> AppResult<Self> {
+        let root = fs::canonicalize(path).map_err(|e| {
+            AppError::ModelsFolder(format!(
+                "The models folder {} cannot be opened: {e}.",
+                path.display()
+            ))
+        })?;
+        if !root.is_dir() {
+            return Err(AppError::ModelsFolder(format!(
+                "{} is not a folder.",
+                path.display()
+            )));
+        }
+        Ok(Self { root })
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Resolves an existing entry for deletion without following it: the
+    /// parent folder is canonicalised and checked, the last component is
+    /// kept as it is. Deleting the result removes a symlink itself, never the
+    /// file it points to.
+    pub fn resolve_entry(&self, relative: &Path) -> AppResult<PathBuf> {
+        let outside = || {
+            AppError::OutsideModelsFolder(format!(
+                "{} is outside the models folder.",
+                relative.display()
+            ))
+        };
+        if !relative
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+        {
+            return Err(outside());
+        }
+        let name = relative.file_name().ok_or_else(outside)?;
+        let parent = self.root.join(relative.parent().unwrap_or(Path::new("")));
+        let parent = fs::canonicalize(&parent).map_err(|_| outside())?;
+        if !parent.starts_with(&self.root) {
+            return Err(outside());
+        }
+        Ok(parent.join(name))
     }
 
     /// Resolves a path relative to the models folder and proves it stays
@@ -186,6 +230,21 @@ mod tests {
             .unwrap();
         let models = ModelsDir::open(dir.path()).unwrap();
         assert!(models.resolve(Path::new("x.part")).is_err());
+    }
+
+    #[test]
+    fn resolve_entry_keeps_the_last_component() {
+        let dir = tempdir().unwrap();
+        fs::create_dir(dir.path().join("m")).unwrap();
+        fs::write(dir.path().join("m/a.gguf"), b"x").unwrap();
+        let models = ModelsDir::existing(dir.path()).unwrap();
+        assert_eq!(
+            models.resolve_entry(Path::new("m/a.gguf")).unwrap(),
+            models.root().join("m").join("a.gguf")
+        );
+        for bad in ["", "..", "../x", "m/../../x", "/abs"] {
+            assert!(models.resolve_entry(Path::new(bad)).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

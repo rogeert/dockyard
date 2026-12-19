@@ -21,6 +21,8 @@ export function useUpdateSettings() {
     mutationFn: updateSettings,
     onSuccess: (saved) => {
       queryClient.setQueryData(queryKeys.settings, saved);
+      // The models folder may have changed.
+      queryClient.invalidateQueries({ queryKey: queryKeys.models });
     },
   });
 }

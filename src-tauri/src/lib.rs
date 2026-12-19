@@ -1,5 +1,6 @@
 mod commands;
 mod error;
+mod models;
 mod paths;
 mod settings;
 
@@ -17,12 +18,19 @@ pub fn run() {
             // to home on systems without one.
             let base = paths.document_dir().or_else(|_| paths.home_dir())?;
             let default_models_dir = base.join("Dockyard").join("models");
-            app.manage(commands::AppState::load(settings_file, default_models_dir));
+            let state = commands::AppState::load(settings_file, default_models_dir);
+            state.restart_watcher(app.handle());
+            app.manage(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::update_settings,
+            commands::scan_models,
+            commands::delete_model,
+            commands::delete_partial,
+            commands::reveal_model,
+            commands::open_models_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Dockyard");

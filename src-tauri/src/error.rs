@@ -10,10 +10,6 @@ pub enum AppError {
     /// The models folder is missing, unreadable or not writable.
     ModelsFolder(String),
     /// A path pointed outside the models folder.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "raised by ModelsDir::resolve, used from phase 1")
-    )]
     OutsideModelsFolder(String),
     /// Settings could not be read, parsed or saved.
     Settings(String),

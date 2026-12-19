@@ -7,6 +7,7 @@ export const APP_ERROR_KINDS = [
   "settings",
   "invalidInput",
   "io",
+  "server",
 ] as const;
 
 /** `unknown` covers anything Rust did not send as an `AppError`, such as a
@@ -37,6 +38,10 @@ export function toAppError(error: unknown): AppError {
     typeof error.message === "string"
   ) {
     return new AppError(error.kind, error.message);
+  }
+  // A kind this build does not know still carries a readable message.
+  if (isRecord(error) && typeof error.message === "string") {
+    return new AppError("unknown", error.message);
   }
   if (typeof error === "string") return new AppError("unknown", error);
   if (error instanceof Error) return new AppError("unknown", error.message);

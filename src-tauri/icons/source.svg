@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The Dockyard mark from the title bar, on the dark rail colour, so it reads in light and dark taskbars. -->
+  <rect width="1024" height="1024" rx="224" fill="#1b1c1f"/>
+  <g transform="translate(112 112) scale(28.571)">
+    <path d="M4 18h20l-3 6H7z" fill="#7aa2ff"/>
+    <rect x="7" y="10" width="6" height="6" rx="1" fill="#f1f1f2"/>
+    <rect x="15" y="10" width="6" height="6" rx="1" fill="#a3a6ad"/>
+    <rect x="11" y="3" width="6" height="6" rx="1" fill="#a3a6ad"/>
+  </g>
+</svg>

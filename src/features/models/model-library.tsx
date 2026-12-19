@@ -77,6 +77,7 @@ import {
   totalSize,
 } from "@/domain/models";
 import { isMac } from "@/lib/platform";
+import { useResumePartial } from "@/queries/downloads";
 import {
   useDeleteModel,
   useDeletePartial,
@@ -307,12 +308,18 @@ function ModelNote({ model }: { model: LocalModel }) {
 /** Partial downloads left in the folder, each with a way to discard it. */
 export function ModelLibraryPartials() {
   const { scan, askDelete } = useModelLibrary();
+  const resume = useResumePartial();
   if (scan.partials.length === 0) return null;
   return (
     <section aria-label="Incomplete downloads" className="mt-2 flex flex-col">
       <h2 className="px-4 py-2 font-semibold text-muted-foreground text-xs">
         Incomplete downloads
       </h2>
+      {resume.error ? (
+        <p role="alert" className="px-4 pb-2 text-destructive text-xs">
+          {resume.error.message}
+        </p>
+      ) : null}
       {scan.partials.map((partial) => (
         <div
           key={partial.path}
@@ -324,6 +331,14 @@ export function ModelLibraryPartials() {
           <span className="text-muted-foreground text-xs tabular-nums">
             {formatBytes(partial.size)}
           </span>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => resume.mutate(partial.path)}
+            disabled={resume.isPending}
+          >
+            Resume
+          </Button>
           <Button
             variant="ghost"
             size="xs"

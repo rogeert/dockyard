@@ -1,14 +1,17 @@
 import { ActivityIcon, DownloadIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
+import { DownloadRow } from "@/components/download-row";
 import {
   ServerStartStop,
   ServerStatusBadge,
   ServerUptime,
   useServerControl,
 } from "@/components/server-controls";
+import { Button } from "@/components/ui/button";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -26,6 +29,8 @@ import { modelQuant, modelTitle } from "@/domain/models";
 import { endpointUrl } from "@/domain/settings";
 import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
+import { useDownloads } from "@/state/downloads";
+import { useLayout } from "@/state/layout";
 import { useServer, useServerPrefs } from "@/state/server";
 
 const READINGS = [
@@ -63,17 +68,7 @@ export function HomeScreen() {
           </Empty>
         </Panel>
         <Panel title="Downloads">
-          <Empty className="py-8">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <DownloadIcon />
-              </EmptyMedia>
-              <EmptyTitle>Nothing downloading</EmptyTitle>
-              <EmptyDescription>
-                Models you download from Discover show their progress here.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <HomeDownloads />
         </Panel>
       </div>
     </div>
@@ -198,5 +193,41 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="px-3.5 pt-3 pb-1 font-semibold text-sm">{title}</h2>
       {children}
     </section>
+  );
+}
+
+function HomeDownloads() {
+  const downloads = useDownloads((s) => s.downloads);
+  const showSection = useLayout((s) => s.showSection);
+  if (downloads.length === 0) {
+    return (
+      <Empty className="py-8">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <DownloadIcon />
+          </EmptyMedia>
+          <EmptyTitle>Nothing downloading</EmptyTitle>
+          <EmptyDescription>
+            Models you download from Discover show their progress here.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => showSection("discover")}
+          >
+            Discover models
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-4 px-3.5 pt-1 pb-3.5">
+      {downloads.map((download) => (
+        <DownloadRow key={download.id} download={download} />
+      ))}
+    </div>
   );
 }

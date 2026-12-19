@@ -275,3 +275,24 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod live {
+    /// Talks to Hugging Face; run with `cargo test -- --ignored`.
+    #[test]
+    #[ignore = "needs the network"]
+    fn searches_and_lists_files() {
+        tauri::async_runtime::block_on(async {
+            let hits = super::search("qwen3 0.6b").await.unwrap();
+            assert!(!hits.is_empty());
+            let info = super::repo_files("Qwen/Qwen3-0.6B-GGUF").await.unwrap();
+            assert!(!info.gated);
+            assert!(
+                info.files
+                    .iter()
+                    .any(|f| f.path.ends_with(".gguf") && f.sha256.len() == 64)
+            );
+            eprintln!("{:?}", info.files);
+        });
+    }
+}

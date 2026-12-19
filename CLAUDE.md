@@ -2,7 +2,7 @@
 
 A local desktop utility for managing GGUF models and controlling a bundled `llama-server` (llama.cpp) sidecar. It is not a chat app: there is no conversational UI and no chat history.
 
-**Status:** following `docs/build-plan.md`. Built: phase 0 (settings, models folder guard, typed IPC), the C1 Classic rail shell with a custom title bar, and phase 1 (scan, inspect and delete local models). Home, Discover and the server dock show empty states until their phases land. Next: phase 2, the `llama-server` sidecar. Update this line when a phase ships.
+**Status:** following `docs/build-plan.md`. Built: phase 0, the C1 Classic rail shell with a custom title bar, phase 1 (local models), phase 2 (llama-server), and phases 3 and 4 (Hugging Face downloads and Discover). Next: phase 2b (live usage on Home), then the tray. Update this line when a phase ships.
 
 ## Product
 
@@ -18,9 +18,9 @@ A local desktop utility for managing GGUF models and controlling a bundled `llam
 
 Use the question form (`AskUserQuestion`) before building the feature that needs each one:
 
-- Where the curated manifest lives (bundled, fetched from the repository, or both) and its exact format.
-- Whether Hugging Face access takes an optional token for gated models, kept in the system keychain.
-- What happens to a cancelled download's `.part` file (kept for resume, or deleted).
+- The recommended list ships inside the app (`src-tauri/catalog/recommended.json`, repositories only); sizes and SHA-256 always come live from Hugging Face's LFS metadata. Fetching an updated list from the repository can come later.
+- A Hugging Face token for gated models is not supported yet; gated repositories show a notice. If added, it lives in the system keychain.
+- A paused, cancelled or failed download keeps its `.part` file and a `.part.json` note, so it can resume (also from Models after a restart) or be discarded there. A file that fails its checksum is deleted.
 - Which `llama-server` build ships per platform (CPU, CUDA, Vulkan, Metal) and how it is updated.
 - Which llama-server build ships: decided 2026-12-19, Vulkan on Windows and Linux, Metal on macOS, pinned in `scripts/llama-server.lock.json`; CUDA may come later as an optional download.
 - The tray is required (owner, 2026-12-19): closing the main window keeps Dockyard running in the tray; Quit is in the tray menu.

@@ -8,6 +8,7 @@ export const APP_ERROR_KINDS = [
   "invalidInput",
   "io",
   "server",
+  "network",
 ] as const;
 
 /** `unknown` covers anything Rust did not send as an `AppError`, such as a

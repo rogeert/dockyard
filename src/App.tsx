@@ -12,6 +12,7 @@ import {
   AppShellScreen,
   AppShellTitleBar,
 } from "@/features/shell/app-shell";
+import { useDownloadsConnection } from "@/queries/downloads";
 import { useModelsWatcher } from "@/queries/models";
 import { useServerConnection } from "@/queries/server";
 import { useLayout } from "@/state/layout";
@@ -31,6 +32,7 @@ function Screen({ section }: { section: Section }) {
 
 export function App() {
   useServerConnection();
+  useDownloadsConnection();
   useModelsWatcher();
   const section = useLayout((s) => s.section);
   const logOpen = useLayout((s) => s.logOpen);

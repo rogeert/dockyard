@@ -310,8 +310,8 @@ impl ServerManager {
         )
     }
 
-    /// Whether the model is served, loading or loaded, so must not be
-    /// deleted. In router mode, a model that is not loaded is free.
+    /// Whether the model is served, loading, loaded or asleep, so must not
+    /// be deleted. In router mode, an unloaded or failed model is free.
     pub fn is_using(&self, id: &str) -> bool {
         let state = self.lock();
         let model = match &state.status {
@@ -325,8 +325,18 @@ impl ServerManager {
             Serving::Router => state
                 .router_models
                 .iter()
-                .any(|m| m.id == id && m.state != router::LoadState::Unloaded),
+                .any(|m| m.id == id && m.state.holds_memory()),
         }
+    }
+
+    /// Whether the server serves every model (starting or running), so a
+    /// model it might load cannot be judged from the last poll alone.
+    pub fn is_router_active(&self) -> bool {
+        matches!(
+            &self.lock().status,
+            ServerStatus::Starting { model, .. } | ServerStatus::Running { model, .. }
+                if model.is_router()
+        )
     }
 
     /// The running router's address and its models, for load and unload.
@@ -341,9 +351,34 @@ impl ServerManager {
         }
     }
 
-    /// The router's preset changed: remember the new list of models.
-    pub fn set_router_entries(&self, entries: Vec<RouterEntry>) {
-        self.lock().router_entries = entries;
+    /// The router's address and run, while it starts or runs, for keeping
+    /// its list of models in step with the folder.
+    pub fn router_run(&self) -> Option<(SocketAddr, u64)> {
+        let state = self.lock();
+        match &state.status {
+            ServerStatus::Starting { model, .. } | ServerStatus::Running { model, .. }
+                if model.is_router() =>
+            {
+                Some((local_addr(model.host, model.port), state.generation))
+            }
+            _ => None,
+        }
+    }
+
+    /// The router's preset changed: remember the new list of models, unless
+    /// the server has restarted since the change began.
+    pub fn set_router_entries(&self, generation: u64, entries: Vec<RouterEntry>) -> bool {
+        let mut state = self.lock();
+        if state.generation != generation {
+            return false;
+        }
+        state.router_entries = entries;
+        true
+    }
+
+    /// Adds a line of Dockyard's own to the server output.
+    pub fn note(&self, text: String) {
+        push_line(&mut self.lock(), LogStream::Dockyard, text);
     }
 
     /// Starts serving `model`, stopping a server that is already running. A
@@ -547,7 +582,8 @@ impl ServerManager {
             return;
         };
         let mut state = self.lock();
-        if state.generation != generation {
+        // A reply that arrives after Stop must not bring the list back.
+        if state.generation != generation || !matches!(state.status, ServerStatus::Running { .. }) {
             return;
         }
         let models = router::parse_models(&body, &state.router_entries);
@@ -647,7 +683,7 @@ fn tray_info(state: &State) -> TrayInfo {
         loaded: state
             .router_models
             .iter()
-            .filter(|m| m.state == router::LoadState::Loaded)
+            .filter(|m| m.state.holds_memory())
             .map(|m| m.alias.clone())
             .collect(),
     }

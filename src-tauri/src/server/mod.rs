@@ -13,4 +13,4 @@ pub use locate::find_binary;
 pub use manager::{
     ServedModel, ServerEvent, ServerManager, ServerSnapshot, ServerStatus, Serving, TrayInfo,
 };
-pub use router::{RouterEntry, entries as router_entries, write_preset};
+pub use router::{RouterEntry, entries as router_entries, router_holds, write_preset};

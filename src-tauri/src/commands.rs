@@ -157,6 +157,23 @@ pub async fn delete_model(
 ) -> AppResult<DeleteResult> {
     let dir = state.models_dir()?;
     let server = state.server.clone();
+    // The router loads models on its own, so its last report may be stale:
+    // unload this one first (waiting until its process has gone), then ask
+    // again right before deleting.
+    if let Some((addr, entries)) = server.router()
+        && let Some(entry) = entries.into_iter().find(|e| e.id == id)
+    {
+        let _ = router_action(&state, "/models/unload?wait=1", &id).await;
+        if router_holds(addr, &entry.alias).await {
+            return Err(AppError::InvalidInput(
+                "This model is in use by an app right now. Try again when it has finished.".into(),
+            ));
+        }
+    } else if server.is_router_active() {
+        return Err(AppError::InvalidInput(
+            "Wait for the server to finish starting before deleting a model.".into(),
+        ));
+    }
     blocking(&state, move || {
         // Checked under the disk lock, which a start also holds, so a start
         // queued behind this delete cannot slip in between.
@@ -355,10 +372,22 @@ pub async fn start_router(app: AppHandle, state: State<'_, AppState>) -> AppResu
             AppError::Server(format!("{} cannot be created: {e}.", cache.display()))
         })?;
         let router = &settings.server.router;
-        let keep_free_mib = match router.memory_cap_mib {
-            0 => 0,
-            cap => crate::system::gpu_memory_total_mib()
-                .map_or(0, |total| total.saturating_sub(u64::from(cap))),
+        let gpu_total = (router.memory_cap_mib > 0)
+            .then(crate::system::gpu_memory_total_mib)
+            .flatten();
+        let keep_free_mib = match (router.memory_cap_mib, gpu_total) {
+            (0, _) | (_, None) => 0,
+            (cap, Some(total)) => total.saturating_sub(u64::from(cap)),
+        };
+        let cap_note = match (router.memory_cap_mib, gpu_total) {
+            (0, _) => None,
+            (_, None) => Some(
+                "The GPU memory cap is not applied: Dockyard can read GPU memory on NVIDIA cards only."
+                    .to_owned(),
+            ),
+            (cap, Some(total)) => Some(format!(
+                "GPU memory cap {cap} MiB of {total} MiB: llama-server keeps {keep_free_mib} MiB free on each GPU."
+            )),
         };
         let host = settings.server.host;
         let port = settings.server.port;
@@ -372,7 +401,7 @@ pub async fn start_router(app: AppHandle, state: State<'_, AppState>) -> AppResu
                 keep_free_mib,
             },
         );
-        manager.start(
+        let status = manager.start(
             &binary,
             &args,
             &[("LLAMA_CACHE".into(), display_path(cache).into_os_string())],
@@ -382,14 +411,34 @@ pub async fn start_router(app: AppHandle, state: State<'_, AppState>) -> AppResu
                 port,
             },
             entries,
-        )
+        )?;
+        if let Some(note) = cap_note {
+            manager.note(note);
+        }
+        Ok(status)
     })
     .await
+}
+
+/// Asks the router afresh whether it holds a model in memory.
+async fn router_holds(addr: std::net::SocketAddr, alias: &str) -> bool {
+    let Ok(client) = router_client() else {
+        return true;
+    };
+    let Ok(reply) = client.get(format!("http://{addr}/models")).send().await else {
+        return true;
+    };
+    let Ok(body) = reply.json::<serde_json::Value>().await else {
+        return true;
+    };
+    server::router_holds(&body, alias)
 }
 
 fn router_client() -> AppResult<reqwest::Client> {
     reqwest::Client::builder()
         .no_proxy()
+        // Unloading waits for the model's process to exit; never forever.
+        .timeout(std::time::Duration::from_secs(120))
         .build()
         .map_err(|e| AppError::Server(format!("Dockyard cannot reach llama-server: {e}.")))
 }
@@ -438,8 +487,11 @@ pub async fn unload_model(state: State<'_, AppState>, id: String) -> AppResult<(
 /// The models folder changed: give a running router the new list, so a
 /// finished download can be served without a restart.
 pub fn refresh_router(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    let Some((addr, _)) = state.server.router() else {
+    // The watcher can fire before setup has finished.
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let Some((addr, generation)) = state.server.router_run() else {
         return;
     };
     let Ok(dir) = state.models_dir() else { return };
@@ -447,17 +499,19 @@ pub fn refresh_router(app: &AppHandle) {
     let server = state.server.clone();
     let disk = Arc::clone(&state.disk);
     std::thread::spawn(move || {
-        let entries = {
+        {
+            // The same lock a start holds while it writes the preset.
             let _turn = disk.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            match ModelsDir::existing(&dir).and_then(|m| router_entries(&m)) {
-                Ok(entries) => entries,
-                Err(_) => return,
+            let Ok(entries) = ModelsDir::existing(&dir).and_then(|m| router_entries(&m)) else {
+                return;
+            };
+            if server.router_run().map(|(_, g)| g) != Some(generation)
+                || server::write_preset(&preset, &entries).is_err()
+                || !server.set_router_entries(generation, entries)
+            {
+                return;
             }
-        };
-        if server::write_preset(&preset, &entries).is_err() {
-            return;
         }
-        server.set_router_entries(entries);
         if let Ok(client) = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(5))
             .no_proxy()

@@ -129,7 +129,7 @@ Decided by the owner on 2026-12-19: API clients choose the model, from every ins
 - **Memory figures:** per-model RSS comes from the child processes the router spawns. Find them through the job object (Windows) or as children of the router's pid, so "server memory" on Home sums them.
 - **Recent requests:** timing lines are logged by each model instance; check that the router forwards them with the model name, so the list can show which model answered.
 - **Tray:** the panel replaces the single model picker with the loaded models (each with Unload) and a Start/Stop for the router; the menu shows the mode.
-- **Risks:** first request to an unloaded model waits for the load (seconds to a minute); clients may time out, so the panel and Home show "loading" clearly. Each model is a separate process, so the job object and parent-death signal must cover grandchildren (Windows jobs do; Linux needs checking).
+- **Risks:** first request to an unloaded model waits for the load (seconds to a minute); clients may time out, so the panel and Home show "loading" clearly. Each model is a separate process. Windows is covered (the job object holds the router's children; checked 2026-12-19: Stop leaves nothing behind). On Linux and macOS the parent-death signal and leftover cleanup target the router only: test that its children exit when it is killed, and if not, kill them by parent pid. The memory cap is computed from NVIDIA's first GPU but llama-server applies the margin per device; revisit for several GPUs and for AMD, Intel and Apple.
 
 ## Phase 6: Release
 

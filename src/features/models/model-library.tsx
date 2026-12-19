@@ -65,6 +65,7 @@ import {
 } from "@/components/ui/table";
 import { formatBytes } from "@/domain/bytes";
 import {
+  apiName,
   arrangeModels,
   formatAge,
   formatContext,
@@ -627,8 +628,14 @@ function ModelServeButton({ model }: { model: LocalModel }) {
 
 /** The name apps send in the request's model field to use this model. */
 function ModelApiName({ model }: { model: LocalModel }) {
+  const { scan } = useModelLibrary();
   const routed = useServer((s) => s.models.find((m) => m.id === model.id));
-  const name = routed?.alias ?? model.stem;
+  const name =
+    routed?.alias ??
+    apiName(
+      model,
+      scan.models.filter((m) => m.complete),
+    );
   return (
     <p className="flex items-center gap-2 text-sm">
       <span className="text-muted-foreground">Name for apps</span>

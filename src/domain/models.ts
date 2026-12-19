@@ -118,6 +118,32 @@ export function parseDeleteResult(value: unknown): DeleteResult {
   };
 }
 
+/** Mirrors `clean_alias` in `src-tauri/src/server/router.rs`. */
+function cleanAlias(raw: string): string {
+  return [...raw]
+    .filter((c) => !/[\p{Cc}[\];#=]/u.test(c))
+    .join("")
+    .trim();
+}
+
+/**
+ * The name apps send to use a model: its file stem, or folder and stem when
+ * another model has the same stem. Mirrors the router's preset names.
+ */
+export function apiName(
+  model: Pick<LocalModel, "id" | "stem">,
+  all: readonly Pick<LocalModel, "stem">[],
+): string {
+  const stem = cleanAlias(model.stem);
+  const same = all.filter((other) => cleanAlias(other.stem) === stem).length;
+  if (same > 1) {
+    const slash = model.id.lastIndexOf("/");
+    const folder = slash === -1 ? "" : model.id.slice(0, slash);
+    return cleanAlias(`${folder}/${stem}`);
+  }
+  return stem || cleanAlias(model.id);
+}
+
 export function isVoid(value: unknown): undefined {
   if (value != null && !(isRecord(value) && Object.keys(value).length === 0)) {
     throw new ParseError("Expected no result.");

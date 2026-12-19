@@ -32,6 +32,13 @@ pub enum LoadState {
     Failed,
 }
 
+impl LoadState {
+    /// Whether a process holds the model's files and memory.
+    pub fn holds_memory(self) -> bool {
+        matches!(self, Self::Loading | Self::Loaded | Self::Sleeping)
+    }
+}
+
 /// A model as the router reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,7 +51,7 @@ pub struct RouterModel {
 }
 
 /// Characters that would break a preset section header or start a comment.
-fn clean_alias(raw: &str) -> String {
+pub fn clean_alias(raw: &str) -> String {
     raw.chars()
         .filter(|c| !c.is_control() && !matches!(c, '[' | ']' | ';' | '#' | '='))
         .collect::<String>()
@@ -73,9 +80,13 @@ pub fn entries(models: impl IntoIterator<Item = (String, String, PathBuf)>) -> V
         if alias.is_empty() {
             alias = clean_alias(&id);
         }
-        // A path the preset cannot hold on one line is left out.
-        let printable = path.to_str().is_some_and(|p| !p.contains(['\n', '\r']));
-        if alias.is_empty() || !printable || !taken.insert(alias.clone()) {
+        // A path the preset could misread (a line break, a comment mark,
+        // spaces at either end) is left out, and so is the name `*`, which
+        // presets use for settings shared by every model.
+        let printable = path
+            .to_str()
+            .is_some_and(|p| !p.contains(['\n', '\r', ';', '#']) && p.trim() == p);
+        if alias.is_empty() || alias == "*" || !printable || !taken.insert(alias.clone()) {
             continue;
         }
         out.push(RouterEntry { id, alias, path });
@@ -143,6 +154,24 @@ pub fn parse_models(body: &Value, entries: &[RouterEntry]) -> Vec<RouterModel> {
         .collect()
 }
 
+/// Whether the router's `GET /models` reply shows the model in memory.
+/// An unreadable reply counts as yes, to stay on the safe side.
+pub fn router_holds(body: &Value, alias: &str) -> bool {
+    let Some(list) = body.get("data").and_then(Value::as_array) else {
+        return true;
+    };
+    list.iter()
+        .filter(|item| item.get("id").and_then(Value::as_str) == Some(alias))
+        .any(|item| {
+            matches!(
+                item.get("status")
+                    .and_then(|s| s.get("value"))
+                    .and_then(Value::as_str),
+                Some("loading" | "loaded" | "sleeping")
+            )
+        })
+}
+
 fn effective_gpu_memory(item: &Value) -> Option<u64> {
     let devices = item
         .get("memory")?
@@ -177,7 +206,7 @@ mod tests {
             model("Qwen/a/Qwen3-8B-Q6_K.gguf", "Qwen3-8B-Q6_K"),
             model("x/m-Q4.gguf", "m-Q4"),
             model("y/m-Q4.gguf", "m-Q4"),
-            model("z/[bad];.gguf", "[]"),
+            model("z/[bad].gguf", "[]"),
         ]);
         let aliases: Vec<&str> = list.iter().map(|e| e.alias.as_str()).collect();
         assert_eq!(aliases, ["Qwen3-8B-Q6_K", "x/m-Q4", "y/m-Q4", "z/bad.gguf"]);
@@ -209,5 +238,31 @@ mod tests {
         assert_eq!(models[0].id, "a/b.gguf");
         assert_eq!(models[1].state, LoadState::Unloaded);
         assert_eq!(models[1].gpu_memory, None);
+    }
+
+    #[test]
+    fn leaves_out_paths_a_preset_could_misread() {
+        let list = entries([
+            ("a/x.gguf".into(), "x".into(), PathBuf::from("/m/C#/x.gguf")),
+            ("a/y.gguf".into(), "y".into(), PathBuf::from("/m/a;b/y.gguf")),
+            ("a/*.gguf".into(), "*".into(), PathBuf::from("/m/a/star.gguf")),
+            model("a/ok.gguf", "ok"),
+        ]);
+        let aliases: Vec<&str> = list.iter().map(|e| e.alias.as_str()).collect();
+        assert_eq!(aliases, ["ok"]);
+    }
+
+    #[test]
+    fn counts_loading_loaded_and_asleep_as_held() {
+        let body = json!({"data": [
+            {"id": "a", "status": {"value": "sleeping"}},
+            {"id": "b", "status": {"value": "unloaded", "failed": true}}
+        ]});
+        assert!(router_holds(&body, "a"));
+        assert!(!router_holds(&body, "b"));
+        assert!(!router_holds(&body, "c"));
+        assert!(router_holds(&json!({}), "a"));
+        assert!(LoadState::Sleeping.holds_memory());
+        assert!(!LoadState::Failed.holds_memory());
     }
 }

@@ -32,6 +32,7 @@ import {
 import type { ServeMode } from "@/domain/settings";
 import { formatShortcut, SHORTCUTS } from "@/domain/shortcuts";
 import { isMac } from "@/lib/platform";
+import { getSettings } from "@/lib/tauri/settings";
 import { useNow } from "@/lib/use-now";
 import { useModelScan } from "@/queries/models";
 import {
@@ -334,13 +335,17 @@ export function ServeModeSwitch({ className }: { className?: string }) {
       className={className}
       value={[mode]}
       disabled={!settings.data || update.isPending}
-      onValueChange={(values) => {
+      onValueChange={async (values) => {
         const next = values[0];
-        if (!settings.data || (next !== "single" && next !== "router")) return;
+        if (next !== "single" && next !== "router") return;
         if (next === mode) return;
+        // Read settings afresh: another window may have changed them, and
+        // a stale copy would write the old values back.
+        const current = await getSettings().catch(() => null);
+        if (!current) return;
         update.mutate({
-          ...settings.data,
-          server: { ...settings.data.server, mode: next },
+          ...current,
+          server: { ...current.server, mode: next },
         });
       }}
     >
@@ -396,7 +401,10 @@ export function ModelLoadButton({
       </UnavailableAction>
     );
   }
-  const loaded = entry.state === "loaded" || entry.state === "loading";
+  const loaded =
+    entry.state === "loaded" ||
+    entry.state === "loading" ||
+    entry.state === "sleeping";
   return (
     <span className="flex flex-col gap-1">
       <Button

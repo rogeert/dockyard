@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  apiName,
   arrangeModels,
   formatAge,
   formatContext,
@@ -177,5 +178,16 @@ describe("formatting", () => {
     expect(formatAge(now / 1000 - 30, now)).toBe("just now");
     expect(formatAge(now / 1000 - 3 * 86400, now)).toBe("3 days ago");
     expect(formatAge(now / 1000 - 86400, now)).toBe("yesterday");
+  });
+});
+
+describe("apiName", () => {
+  it("uses the stem, adding the folder when two models share it", () => {
+    const a = { id: "x/m-Q4.gguf", stem: "m-Q4" };
+    const b = { id: "y/m-Q4.gguf", stem: "m-Q4" };
+    const c = { id: "z/[odd].gguf", stem: "[odd]" };
+    expect(apiName(a, [a])).toBe("m-Q4");
+    expect(apiName(a, [a, b])).toBe("x/m-Q4");
+    expect(apiName(c, [c])).toBe("odd");
   });
 });

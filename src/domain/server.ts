@@ -209,7 +209,10 @@ export function servedLabel(model: ServedModel): string {
 /** The models taking memory now: loaded, loading or asleep. */
 export function activeModels(models: readonly RouterModel[]): RouterModel[] {
   return models.filter(
-    (model) => model.state === "loaded" || model.state === "loading",
+    (model) =>
+      model.state === "loaded" ||
+      model.state === "loading" ||
+      model.state === "sleeping",
   );
 }
 
@@ -318,18 +321,22 @@ export function requestTimings(logs: readonly LogLine[]): RequestTiming[] {
     string,
     Partial<RequestTiming> & { done?: boolean; order: number }
   >();
+  // A port can be reused by the next model the router loads, so each spawn
+  // starts a new run on that port.
   const names = new Map<string, string>();
+  const runs = new Map<string, number>();
   for (const line of logs.slice(from)) {
     const spawn = SPAWN.exec(line.text);
     if (spawn?.[1] && spawn[2]) {
       names.set(spawn[2], spawn[1]);
+      runs.set(spawn[2], (runs.get(spawn[2]) ?? 0) + 1);
       continue;
     }
     const match = TIMING.exec(line.text);
     if (!match) continue;
     const port = INSTANCE.exec(line.text)?.[1] ?? "";
     const task = Number(match[1]);
-    const key = `${port}:${task}`;
+    const key = `${port}:${runs.get(port) ?? 0}:${task}`;
     const entry = byTask.get(key) ?? {
       task,
       model: port ? (names.get(port) ?? null) : null,

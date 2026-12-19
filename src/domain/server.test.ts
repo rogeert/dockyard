@@ -246,6 +246,23 @@ describe("requestTimings", () => {
     ]);
   });
 
+  it("keeps requests apart when the next model reuses a port", () => {
+    const logs = [
+      at(1, "Starting all models on port 8080", "dockyard"),
+      at(2, "load: spawning server instance with name=A on port 5000"),
+      at(
+        3,
+        "[5000] I slot print_timing: id  0 | task 0 | total time = 1.00 ms / 2 tokens",
+      ),
+      at(4, "load: spawning server instance with name=B on port 5000"),
+      at(
+        5,
+        "[5000] I slot print_timing: id  0 | task 0 | total time = 1.00 ms / 3 tokens",
+      ),
+    ];
+    expect(requestTimings(logs).map((r) => r.model)).toEqual(["B", "A"]);
+  });
+
   it("reads router models", () => {
     expect(
       parseServerEvent({

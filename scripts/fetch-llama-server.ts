@@ -83,7 +83,11 @@ try {
 
   await rm(dest, { recursive: true, force: true });
   await mkdir(join(dest, ".."), { recursive: true });
-  await cp(found, dest, { recursive: true });
+  // The macOS and Linux archives link libraries by name through symlinks
+  // (libggml.1.dylib -> libggml.1.2.3.dylib). Node rewrites relative links to
+  // absolute ones into the temporary folder, which is deleted below, so copy
+  // the files themselves.
+  await cp(found, dest, { recursive: true, dereference: true });
   const info = await stat(join(dest, exe));
   console.log(
     `Installed ${exe} (${lock.build}, ${(info.size / 1e6).toFixed(1)} MB) in ${dest}`,

@@ -36,6 +36,7 @@ import {
 import { useSystemDark } from "@/lib/use-system-dark";
 import { useAppearance } from "@/state/appearance";
 import { useLayout } from "@/state/layout";
+import pkg from "../../../package.json";
 
 type AppShellContextValue = {
   section: Section;
@@ -178,6 +179,9 @@ export function AppShellTitleBar({ children }: { children?: ReactNode }) {
       </span>
       <span className="pointer-events-none font-bold text-chrome-strong">
         Dockyard
+      </span>
+      <span className="pointer-events-none font-mono text-[11px] text-chrome-muted tabular-nums">
+        v{pkg.version}
       </span>
       <div data-tauri-drag-region className="h-full flex-1" />
       {children}

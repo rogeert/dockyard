@@ -6,9 +6,11 @@ import { ServerDock } from "@/features/server/server-dock";
 import { SettingsPanel } from "@/features/settings/settings-panel";
 import {
   AppShell,
+  AppShellBody,
   AppShellMain,
   AppShellRail,
   AppShellScreen,
+  AppShellTitleBar,
 } from "@/features/shell/app-shell";
 import { useLayout } from "@/state/layout";
 
@@ -29,13 +31,16 @@ export function App() {
   const section = useLayout((s) => s.section);
   return (
     <AppShell>
-      <AppShellRail />
-      <AppShellMain>
-        <AppShellScreen>
-          <Screen section={section} />
-        </AppShellScreen>
-        {section === "home" ? null : <ServerDock />}
-      </AppShellMain>
+      <AppShellTitleBar />
+      <AppShellBody>
+        <AppShellRail />
+        <AppShellMain>
+          <AppShellScreen>
+            <Screen section={section} />
+          </AppShellScreen>
+          {section === "home" ? null : <ServerDock />}
+        </AppShellMain>
+      </AppShellBody>
     </AppShell>
   );
 }

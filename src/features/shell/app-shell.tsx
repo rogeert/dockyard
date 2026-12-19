@@ -1,13 +1,17 @@
 import {
   CompassIcon,
+  CopyIcon,
   HouseIcon,
   type LucideIcon,
+  MinusIcon,
   MoonIcon,
   PackageIcon,
   SlidersHorizontalIcon,
+  SquareIcon,
   SunIcon,
+  XIcon,
 } from "lucide-react";
-import { createContext, type ReactNode, use, useEffect } from "react";
+import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { Kbd } from "@/components/ui/kbd";
 import {
   Tooltip,
@@ -20,6 +24,13 @@ import type { Section } from "@/domain/sections";
 import { formatShortcut, matchShortcut, SHORTCUTS } from "@/domain/shortcuts";
 import { applyAppearance } from "@/lib/apply-appearance";
 import { isMac } from "@/lib/platform";
+import {
+  closeWindow,
+  hasNativeWindow,
+  minimizeWindow,
+  toggleMaximizeWindow,
+  watchMaximized,
+} from "@/lib/tauri/window";
 import { useSystemDark } from "@/lib/use-system-dark";
 import { useAppearance } from "@/state/appearance";
 import { useLayout } from "@/state/layout";
@@ -86,7 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <AppShellContext value={{ section, showSection, shownMode, toggleMode }}>
       <TooltipProvider delay={400}>
-        <div className="flex h-screen overflow-hidden bg-background text-foreground">
+        <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
           {children}
         </div>
       </TooltipProvider>
@@ -96,7 +107,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function DockyardMark() {
   return (
-    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 28 28" aria-hidden="true">
       <path d="M4 18h20l-3 6H7z" className="fill-primary" />
       <rect
         x="7"
@@ -164,11 +175,8 @@ export function AppShellRail() {
   return (
     <nav
       aria-label="Sections"
-      className="flex w-[60px] shrink-0 flex-col items-center gap-1.5 border-r bg-rail py-3.5"
+      className="flex w-[60px] shrink-0 flex-col items-center gap-1.5 border-r bg-rail py-3"
     >
-      <div className="mb-3.5">
-        <DockyardMark />
-      </div>
       {NAV.map((item) => (
         <RailButton
           key={item.section}
@@ -205,4 +213,86 @@ export function AppShellMain({ children }: { children: ReactNode }) {
 
 export function AppShellScreen({ children }: { children: ReactNode }) {
   return <div className="flex min-h-0 flex-1">{children}</div>;
+}
+
+/** The row under the title bar: the rail and the screen beside it. */
+export function AppShellBody({ children }: { children: ReactNode }) {
+  return <div className="flex min-h-0 flex-1">{children}</div>;
+}
+
+const SECTION_TITLES: Record<Section, string> = {
+  home: "Home",
+  models: "Models",
+  discover: "Discover",
+  settings: "Settings",
+};
+
+/**
+ * Replaces the native title bar. Empty areas drag the window and a double
+ * click maximises it. macOS keeps its own traffic-light buttons on the left,
+ * so the bar leaves room for them; elsewhere it draws its own controls.
+ * Anything passed as children sits on the right, before the controls.
+ */
+export function AppShellTitleBar({ children }: { children?: ReactNode }) {
+  const { section } = useAppShell();
+  return (
+    <header
+      data-tauri-drag-region
+      className={`flex h-9 shrink-0 select-none items-center gap-2.5 border-b bg-rail ${
+        isMac ? "pl-[78px]" : "pl-[21px]"
+      }`}
+    >
+      <span className="pointer-events-none flex items-center">
+        <DockyardMark />
+      </span>
+      <span className="pointer-events-none font-heading font-semibold text-[13px]">
+        Dockyard
+      </span>
+      <span className="pointer-events-none text-[13px] text-muted-foreground">
+        {SECTION_TITLES[section]}
+      </span>
+      <div data-tauri-drag-region className="h-full flex-1" />
+      {children}
+      {isMac || !hasNativeWindow ? null : <WindowControls />}
+    </header>
+  );
+}
+
+function WindowControls() {
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => watchMaximized(setMaximized), []);
+  const button =
+    "flex h-full w-[46px] items-center justify-center text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground";
+  return (
+    <div className="flex h-full">
+      <button
+        type="button"
+        aria-label="Minimise"
+        className={button}
+        onClick={() => minimizeWindow()}
+      >
+        <MinusIcon className="size-4" strokeWidth={1.5} />
+      </button>
+      <button
+        type="button"
+        aria-label={maximized ? "Restore" : "Maximise"}
+        className={button}
+        onClick={() => toggleMaximizeWindow()}
+      >
+        {maximized ? (
+          <CopyIcon className="size-3.5 -scale-x-100" strokeWidth={1.5} />
+        ) : (
+          <SquareIcon className="size-3.5" strokeWidth={1.5} />
+        )}
+      </button>
+      <button
+        type="button"
+        aria-label="Close"
+        className={`${button} hover:bg-window-close hover:text-white focus-visible:bg-window-close focus-visible:text-white`}
+        onClick={() => closeWindow()}
+      >
+        <XIcon className="size-4" strokeWidth={1.5} />
+      </button>
+    </div>
+  );
 }

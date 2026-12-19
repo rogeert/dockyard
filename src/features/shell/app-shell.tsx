@@ -1,14 +1,8 @@
 import {
-  CompassIcon,
   CopyIcon,
   DownloadIcon,
-  HouseIcon,
-  LayersIcon,
-  type LucideIcon,
   MinusIcon,
-  SearchIcon,
-  ServerIcon,
-  SlidersHorizontalIcon,
+  SettingsIcon,
   SquareIcon,
   XIcon,
 } from "lucide-react";
@@ -51,26 +45,15 @@ export function useAppShell(): AppShellContextValue {
   return context;
 }
 
-export type NavItem = {
-  section: Section;
-  icon: LucideIcon;
-};
-
-export const NAV: NavItem[] = [
-  { section: "home", icon: HouseIcon },
-  { section: "models", icon: LayersIcon },
-  { section: "discover", icon: CompassIcon },
-  { section: "downloads", icon: DownloadIcon },
-  { section: "server", icon: ServerIcon },
-  { section: "settings", icon: SlidersHorizontalIcon },
-];
+/** The tabs in the middle of the title bar. */
+export const TABS: Section[] = ["library", "discover", "server"];
 
 export type ShellCommand = "start" | "stop" | "palette";
 
 /**
  * Owns navigation, appearance and the global shortcuts. The caller arranges
- * the title bar, the sidebar and the page inside it. `onCommand` receives
- * the shortcuts that need hooks the shell does not own.
+ * the title bar, the page with its inspector, and the dock inside it.
+ * `onCommand` receives the shortcuts that need hooks the shell does not own.
  */
 export function AppShell({
   children,
@@ -137,58 +120,106 @@ export function AppShell({
   );
 }
 
+/** The mark: a play button in a rounded tile, in the accent. */
 export function DockyardMark({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 16 16"
+      viewBox="0 0 20 20"
       aria-hidden="true"
-      className={`size-4 fill-none stroke-primary ${className ?? ""}`}
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      className={`size-[18px] ${className ?? ""}`}
     >
-      <rect x="1.5" y="1.5" width="13" height="13" rx="3.5" />
-      <path d="M4.5 9.5h7M5.5 9.5l1-3h3l1 3M6 12h4" />
+      <rect
+        x="1"
+        y="1"
+        width="18"
+        height="18"
+        rx="5"
+        className="fill-primary"
+      />
+      <path d="M8 6.5v7l5.5-3.5z" className="fill-primary-foreground" />
     </svg>
   );
 }
 
 /**
- * Replaces the native title bar: the mark, where you are, and the command
- * field in the middle. Empty areas drag the window and a double click
- * maximises it. macOS keeps its own traffic-light buttons on the left.
+ * Replaces the native title bar: the mark on the left, the page tabs in the
+ * middle, Downloads and Settings on the right. Empty areas drag the window
+ * and a double click maximises it. macOS keeps its own traffic lights.
  */
-export function AppShellTitleBar({
-  onOpenPalette,
-}: {
-  onOpenPalette: () => void;
-}) {
-  const { section } = useAppShell();
+export function AppShellTitleBar({ downloads }: { downloads: number }) {
+  const { section, showSection } = useAppShell();
   return (
     <header
       data-tauri-drag-region
-      className={`relative flex h-9 shrink-0 select-none items-center border-b ${
-        isMac ? "pl-[80px]" : "pl-3.5"
-      }`}
+      className="flex h-10 shrink-0 select-none items-center border-b bg-background"
     >
-      <span className="pointer-events-none flex items-center gap-2.5">
-        <DockyardMark />
-        <span className="font-semibold">Dockyard</span>
-        <span className="text-muted-foreground">/</span>
-        <span className="text-foreground-2">{SECTION_TITLES[section]}</span>
-      </span>
-      <div data-tauri-drag-region className="h-full flex-1" />
-      <button
-        type="button"
-        onClick={onOpenPalette}
-        aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-        className="absolute left-1/2 flex h-6 w-[340px] -translate-x-1/2 items-center gap-2 rounded-md border bg-pane pr-1 pl-2.5 text-muted-foreground outline-none hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring"
+      <div
+        data-tauri-drag-region
+        className={`flex w-[300px] items-center gap-[9px] ${isMac ? "pl-[80px]" : "pl-3.5"}`}
       >
-        <SearchIcon className="size-[13px]" strokeWidth={1.5} />
-        <span className="text-xs">Go to page, model or action</span>
-        <Shortcut keys={SHORTCUTS.palette} className="ml-auto" />
-      </button>
-      {isMac || !hasNativeWindow ? null : <WindowControls />}
+        <DockyardMark className="pointer-events-none" />
+        <span className="pointer-events-none font-bold">Dockyard</span>
+      </div>
+      <nav
+        aria-label="Pages"
+        data-tauri-drag-region
+        className="flex flex-1 justify-center gap-0.5"
+      >
+        {TABS.map((tab) => (
+          <Tooltip key={tab}>
+            <TooltipTrigger
+              onClick={() => showSection(tab)}
+              aria-current={section === tab ? "page" : undefined}
+              className="rounded-[7px] px-3.5 py-1.5 font-medium text-foreground-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-rail aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+            >
+              {SECTION_TITLES[tab]}
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              {SECTION_TITLES[tab]}
+              <Shortcut keys={SHORTCUTS[tab]} />
+            </TooltipContent>
+          </Tooltip>
+        ))}
+      </nav>
+      <div
+        data-tauri-drag-region
+        className="flex w-[300px] items-center justify-end"
+      >
+        <button
+          type="button"
+          onClick={() => showSection("downloads")}
+          aria-current={section === "downloads" ? "page" : undefined}
+          className="inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2 font-medium text-foreground-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-rail aria-[current=page]:text-foreground"
+        >
+          <DownloadIcon className="size-4" strokeWidth={1.7} />
+          Downloads
+          {downloads > 0 ? (
+            <span className="tabular-nums">{downloads}</span>
+          ) : null}
+        </button>
+        <Tooltip>
+          <TooltipTrigger
+            onClick={() => showSection("settings")}
+            aria-label="Settings"
+            aria-current={section === "settings" ? "page" : undefined}
+            className="flex h-10 w-11 items-center justify-center text-foreground-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:text-primary"
+          >
+            <SettingsIcon className="size-4" strokeWidth={1.7} />
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            Settings
+            <Shortcut keys={SHORTCUTS.settings} />
+          </TooltipContent>
+        </Tooltip>
+        {isMac || !hasNativeWindow ? (
+          <span className="w-2" />
+        ) : (
+          <>
+            <span className="mx-0.5 h-4 w-px bg-border" />
+            <WindowControls />
+          </>
+        )}
+      </div>
     </header>
   );
 }
@@ -197,7 +228,7 @@ function WindowControls() {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => watchMaximized(setMaximized), []);
   const button =
-    "flex h-full w-[46px] items-center justify-center text-foreground-2 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent";
+    "flex h-10 w-11 items-center justify-center text-foreground-2 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent";
   return (
     <div className="flex h-full">
       <button
@@ -236,80 +267,12 @@ function WindowControls() {
   );
 }
 
-/** The row under the title bar: the sidebar and the page. */
-export function AppShellBody({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-0 flex-1">{children}</div>;
-}
-
-/** The sidebar: navigation on top, then whatever the caller adds. */
-export function AppShellSidebar({ children }: { children: ReactNode }) {
-  return (
-    <nav
-      aria-label="Sections"
-      className="flex w-[220px] shrink-0 flex-col gap-0.5 overflow-hidden border-r px-2.5 py-3"
-    >
-      {children}
-    </nav>
-  );
-}
-
-/** One navigation row, with its shortcut chip, or a count when given. */
-export function AppShellNavRow({
-  item,
-  count,
-}: {
-  item: NavItem;
-  count?: number;
-}) {
-  const { section, showSection } = useAppShell();
-  const current = item.section === section;
-  return (
-    <button
-      type="button"
-      onClick={() => showSection(item.section)}
-      aria-current={current ? "page" : undefined}
-      className="flex h-[30px] w-full shrink-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left font-medium text-foreground-2 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-rail aria-[current=page]:text-foreground"
-    >
-      <item.icon className="size-4" strokeWidth={1.5} />
-      <span className="flex-1">{SECTION_TITLES[item.section]}</span>
-      {count ? (
-        <span className="inline-flex h-[18px] items-center rounded-full bg-accent-soft px-[7px] font-medium text-[11.5px] text-accent-text tabular-nums">
-          {count}
-        </span>
-      ) : (
-        <Shortcut
-          keys={SHORTCUTS[item.section]}
-          className="border-0 bg-transparent"
-        />
-      )}
-    </button>
-  );
-}
-
-/** A small heading inside the sidebar, with an optional note on the right. */
-export function AppShellSidebarHeading({
-  children,
-  note,
-}: {
-  children: ReactNode;
-  note?: ReactNode;
-}) {
-  return (
-    <div className="mx-2.5 mt-[18px] mb-1.5 flex justify-between text-muted-foreground text-xs">
-      <span>{children}</span>
-      {note ? <span>{note}</span> : null}
-    </div>
-  );
-}
-
-/** Where the page goes, beside the sidebar. */
+/** Where the page goes: between the title bar and the dock. */
 export function AppShellMain({ children }: { children: ReactNode }) {
-  return (
-    <main className="relative flex min-w-0 flex-1 flex-col">{children}</main>
-  );
+  return <main className="flex min-h-0 flex-1">{children}</main>;
 }
 
-/** One page: its toolbar row, then its content. */
+/** The page's own area, beside an optional inspector. */
 export function AppShellPanel({
   children,
   className,
@@ -330,8 +293,29 @@ export function AppShellPanel({
 }
 
 /**
- * A page's toolbar: the title, an optional muted line beside it, and the
- * page's actions on the right.
+ * The inspector on the right: details of whatever is selected on the page,
+ * on its own slightly different surface.
+ */
+export function AppShellInspector({
+  children,
+  label,
+}: {
+  children: ReactNode;
+  label: string;
+}) {
+  return (
+    <aside
+      aria-label={label}
+      className="flex w-[340px] shrink-0 flex-col gap-3.5 overflow-y-auto border-l bg-pane px-5 py-[18px]"
+    >
+      {children}
+    </aside>
+  );
+}
+
+/**
+ * A page's header row: the title, an optional muted line, and actions on
+ * the right.
  */
 export function AppShellToolbar({
   title,
@@ -343,10 +327,10 @@ export function AppShellToolbar({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex h-12 shrink-0 items-center gap-2.5 border-b px-5">
-      <h1 className="font-semibold text-[15px]">{title}</h1>
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-6 pt-5 pb-3">
+      <h1 className="font-bold text-[22px] tracking-tight">{title}</h1>
       {note ? (
-        <span className="truncate text-muted-foreground text-xs">{note}</span>
+        <span className="truncate text-muted-foreground">{note}</span>
       ) : null}
       <span className="ml-auto" />
       {children}

@@ -4,38 +4,28 @@ import { isActive } from "@/domain/downloads";
 import { isSection, type Section } from "@/domain/sections";
 import { DiscoverScreen } from "@/features/discover/discover-screen";
 import { DownloadsScreen } from "@/features/downloads/downloads-screen";
-import { HomeScreen } from "@/features/home/home-screen";
-import { ModelsScreen } from "@/features/models/models-screen";
+import { LibraryScreen } from "@/features/library/library-screen";
 import { ServerScreen } from "@/features/server/server-screen";
 import { SettingsPanel } from "@/features/settings/settings-panel";
 import {
   AppShell,
-  AppShellBody,
   AppShellMain,
-  AppShellNavRow,
-  AppShellSidebar,
   AppShellTitleBar,
-  NAV,
   type ShellCommand,
 } from "@/features/shell/app-shell";
 import { CommandPalette } from "@/features/shell/command-palette";
-import {
-  SidebarLoadedNow,
-  SidebarServerCard,
-} from "@/features/shell/sidebar-server";
+import { Dock } from "@/features/shell/dock";
 import { watchNavigate } from "@/lib/tauri/window";
 import { useDownloadsConnection } from "@/queries/downloads";
-import { useModelScan, useModelsWatcher } from "@/queries/models";
+import { useModelsWatcher } from "@/queries/models";
 import { useServerConnection } from "@/queries/server";
 import { useDownloads } from "@/state/downloads";
 import { useLayout } from "@/state/layout";
 
 function Screen({ section }: { section: Section }) {
   switch (section) {
-    case "home":
-      return <HomeScreen />;
-    case "models":
-      return <ModelsScreen />;
+    case "library":
+      return <LibraryScreen />;
     case "discover":
       return <DiscoverScreen />;
     case "downloads":
@@ -45,16 +35,6 @@ function Screen({ section }: { section: Section }) {
     case "settings":
       return <SettingsPanel />;
   }
-}
-
-/** Counts beside the navigation rows: models installed, downloads going. */
-function useNavCounts(): Partial<Record<Section, number>> {
-  const scan = useModelScan();
-  const downloads = useDownloads((s) => s.downloads);
-  return {
-    models: scan.data?.models.length ?? 0,
-    downloads: downloads.filter((d) => isActive(d.state)).length,
-  };
 }
 
 export function App() {
@@ -69,7 +49,9 @@ export function App() {
       }),
     [],
   );
-  const counts = useNavCounts();
+  const downloads = useDownloads(
+    (s) => s.downloads.filter((d) => isActive(d.state)).length,
+  );
   const control = useServerControl();
   // The shortcut listener is bound once; it reads the latest control here.
   const latest = useRef(control);
@@ -94,24 +76,12 @@ export function App() {
 
   return (
     <AppShell onCommand={onCommand}>
-      <AppShellTitleBar onOpenPalette={() => setPaletteOpen(true)} />
+      <AppShellTitleBar downloads={downloads} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
-      <AppShellBody>
-        <AppShellSidebar>
-          {NAV.map((item) => (
-            <AppShellNavRow
-              key={item.section}
-              item={item}
-              count={counts[item.section]}
-            />
-          ))}
-          <SidebarLoadedNow />
-          <SidebarServerCard />
-        </AppShellSidebar>
-        <AppShellMain>
-          <Screen section={section} />
-        </AppShellMain>
-      </AppShellBody>
+      <AppShellMain>
+        <Screen section={section} />
+      </AppShellMain>
+      <Dock />
     </AppShell>
   );
 }

@@ -339,7 +339,7 @@ export function ModelDetailActions() {
           onClick={() =>
             d.installed?.modelId
               ? showModel(d.installed.modelId)
-              : showSection("models")
+              : showSection("library")
           }
         >
           Open in Models

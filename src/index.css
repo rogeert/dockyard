@@ -1,18 +1,21 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/figtree";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: "Geist Variable", sans-serif;
-  --font-sans: "Geist Variable", sans-serif;
-  --font-mono: "Geist Mono Variable", monospace;
+  --font-heading: "Figtree Variable", sans-serif;
+  --font-sans: "Figtree Variable", sans-serif;
+  --font-mono: "IBM Plex Mono", monospace;
   --color-pane: var(--pane);
   --color-line-strong: var(--line-strong);
   --color-foreground-2: var(--foreground-2);
+  --color-cover: var(--cover);
+  --color-cover-line: var(--cover-line);
   --color-success-soft: var(--success-soft);
   --color-warning-soft: var(--warning-soft);
   --color-destructive-soft: var(--destructive-soft);
@@ -74,33 +77,34 @@
 }
 
 /*
- * Native workspace palette (owner, 2026-12-19). One neutral theme in light
- * and dark (.dark on <html>); the sidebar, title bar and pages share one
- * background, separated by hairlines. One accent (data-accent: indigo,
- * teal, graphite, rose) marks selection, progress and the primary action.
+ * Library palette (owner, 2026-12-19). Dark is the default; light is fully
+ * light. Pages sit on --background, cards and the dock on --card, the
+ * inspector on --pane. One accent (data-accent: amber, indigo, teal, rose,
+ * graphite) marks what is playing, selection and the primary action.
  * Text colours are checked for WCAG AA against the backgrounds they sit on.
  */
 :root {
-  --radius: 0.375rem;
+  --radius: 0.5rem;
   /* The Windows close-button red, which people recognise on sight. */
   --window-close: #c42b1c;
 
-  --background: #ffffff;
-  /* Inspectors, the sidebar card and quiet fills. */
-  --pane: #fafafb;
-  /* Selected navigation rows and segmented controls. */
-  --rail: #f0f0f3;
-  --border: #e7e7ea;
-  --line-strong: #d5d5db;
-  --foreground: #17171a;
-  /* Secondary text; --muted-foreground is the quieter third level. */
-  --foreground-2: #4f4f58;
-  --muted-foreground: #666670;
-  --accent: #f0f0f3;
+  /* Light */
+  --background: #fafaf9;
+  --card: #ffffff;
+  --pane: #f4f4f2;
+  --rail: #efefec;
+  --border: #e7e7e4;
+  --line-strong: #d9d9d5;
+  --foreground: #18181a;
+  --foreground-2: #3f3f46;
+  --muted-foreground: #5f5f67;
+  --accent: #efefec;
+  /* Covers: quiet tile backgrounds and their lines. */
+  --cover: #f1f1ef;
+  --cover-line: #dcdcd8;
 
-  --card: var(--background);
   --card-foreground: var(--foreground);
-  --popover: var(--background);
+  --popover: var(--card);
   --popover-foreground: var(--foreground);
   --secondary: var(--rail);
   --secondary-foreground: var(--foreground);
@@ -108,13 +112,13 @@
   --accent-foreground: var(--foreground);
   --input: var(--line-strong);
 
-  --success: #287047;
-  --success-soft: #e6f2ea;
-  --warning: #8a5206;
-  --warning-soft: #fbf0de;
-  --destructive: #b42318;
-  --destructive-soft: #fdeceb;
-  --destructive-fill: #b42318;
+  --success: #15803d;
+  --success-soft: #e3f4e8;
+  --warning: #a16207;
+  --warning-soft: #fbf0d9;
+  --destructive: #b91c1c;
+  --destructive-soft: #fdeaea;
+  --destructive-fill: #b91c1c;
   --series-cpu: var(--primary);
   --series-ram: var(--primary);
   --series-gpu: var(--primary);
@@ -122,13 +126,12 @@
   --series-disk: var(--primary);
   --series-temp: var(--primary);
   --chart-1: var(--primary);
-  --chart-2: #8f91e6;
-  --chart-3: #9a9aa3;
-  --chart-4: #c7c7cf;
+  --chart-2: #8a8a93;
+  --chart-3: #b8b8bf;
+  --chart-4: #d4d4d8;
   --chart-5: var(--warning);
 
-  /* The log list: the same light surface, mono text. */
-  --log: var(--pane);
+  --log: var(--card);
   --log-foreground: var(--foreground);
   --log-muted: var(--muted-foreground);
   --log-line: var(--border);
@@ -142,95 +145,106 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
-  /* Indigo */
-  --primary: #4b4fd6;
+  /* Amber */
+  --primary: #b45309;
   --primary-foreground: #ffffff;
-  --accent-soft: #eef0fd;
-  --accent-text: #3a3db0;
+  --accent-soft: #fbe9d0;
+  --accent-text: #5c2a04;
   --ring: var(--primary);
+}
+:root[data-accent="indigo"] {
+  --primary: #4b4fd6;
+  --accent-soft: #eef0fd;
+  --accent-text: #2f3293;
 }
 :root[data-accent="teal"] {
   --primary: #0f7a72;
   --accent-soft: #e3f3f1;
-  --accent-text: #0b625c;
-  --chart-2: #5fb3ab;
-}
-:root[data-accent="graphite"] {
-  --primary: #52525b;
-  --accent-soft: #f0f0f3;
-  --accent-text: #3f3f46;
-  --chart-2: #a1a1aa;
+  --accent-text: #0a4f4a;
 }
 :root[data-accent="rose"] {
   --primary: #b4325a;
   --accent-soft: #fbe9ef;
-  --accent-text: #942849;
-  --chart-2: #e08aa4;
+  --accent-text: #7d1f3d;
+}
+:root[data-accent="graphite"] {
+  --primary: #52525b;
+  --accent-soft: #ececef;
+  --accent-text: #27272a;
 }
 
 .dark {
-  --background: #19191c;
-  --pane: #1e1e22;
-  --rail: #29292e;
-  --border: #2c2c32;
-  --line-strong: #3c3c44;
-  --foreground: #ededf0;
-  --foreground-2: #adadb6;
-  --muted-foreground: #94949e;
-  --accent: #29292e;
+  --background: #131315;
+  --card: #1b1b1e;
+  --pane: #18181b;
+  --rail: #26262a;
+  --border: #29292d;
+  --line-strong: #3a3a40;
+  --foreground: #f2f2f3;
+  --foreground-2: #c8c8cd;
+  --muted-foreground: #9c9ca4;
+  --accent: #26262a;
+  --cover: #202023;
+  --cover-line: #35353b;
 
-  --success: #74c995;
-  --success-soft: #1b2e23;
-  --warning: #e0a656;
-  --warning-soft: #33291a;
-  --destructive: #f08a80;
-  --destructive-soft: #3a2120;
+  --success: #5bd58a;
+  --success-soft: #16291d;
+  --warning: #f2c45a;
+  --warning-soft: #2e2512;
+  --destructive: #f87171;
+  --destructive-soft: #341c1c;
   --destructive-fill: #c8463b;
-  --chart-3: #6b6b75;
-  --chart-4: #45454d;
+  --chart-2: #6b6b75;
+  --chart-3: #4a4a52;
+  --chart-4: #35353b;
 
+  --primary: #f2a93b;
+  --primary-foreground: #1e1305;
+  --accent-soft: #2a2218;
+  --accent-text: #f8d9a8;
+}
+.dark[data-accent="indigo"] {
   --primary: #9496fa;
   --primary-foreground: #13132a;
-  --accent-soft: #25264a;
-  --accent-text: #c3c4ff;
-  --chart-2: #5d5fb8;
+  --accent-soft: #23243f;
+  --accent-text: #c9caff;
 }
 .dark[data-accent="teal"] {
   --primary: #5fc9bd;
   --primary-foreground: #06201d;
-  --accent-soft: #15302d;
-  --accent-text: #9ee3da;
-  --chart-2: #2f8c82;
-}
-.dark[data-accent="graphite"] {
-  --primary: #c4c4cc;
-  --primary-foreground: #18181b;
-  --accent-soft: #2e2e34;
-  --accent-text: #e4e4e7;
-  --chart-2: #8a8a93;
+  --accent-soft: #142a27;
+  --accent-text: #a8e8df;
 }
 .dark[data-accent="rose"] {
   --primary: #f08aa8;
   --primary-foreground: #2c0a16;
-  --accent-soft: #3a1c26;
-  --accent-text: #f7b7ca;
-  --chart-2: #b4486b;
+  --accent-soft: #33191f;
+  --accent-text: #f8c1d2;
+}
+.dark[data-accent="graphite"] {
+  --primary: #d4d4d8;
+  --primary-foreground: #18181b;
+  --accent-soft: #2a2a2e;
+  --accent-text: #ececef;
 }
 
-/* Swatches show each accent's light and dark shade side by side, so the
+/* Swatches show each accent's dark and light shade side by side, so the
  * choice does not depend on the mode shown right now. */
 @layer components {
+  .accent-swatch[data-swatch="amber"] {
+    background: linear-gradient(135deg, #f2a93b 50%, #b45309 50%);
+  }
   .accent-swatch[data-swatch="indigo"] {
-    background: linear-gradient(135deg, #4b4fd6 50%, #9496fa 50%);
+    background: linear-gradient(135deg, #9496fa 50%, #4b4fd6 50%);
   }
   .accent-swatch[data-swatch="teal"] {
-    background: linear-gradient(135deg, #0f7a72 50%, #5fc9bd 50%);
-  }
-  .accent-swatch[data-swatch="graphite"] {
-    background: linear-gradient(135deg, #52525b 50%, #c4c4cc 50%);
+    background: linear-gradient(135deg, #5fc9bd 50%, #0f7a72 50%);
   }
   .accent-swatch[data-swatch="rose"] {
-    background: linear-gradient(135deg, #b4325a 50%, #f08aa8 50%);
+    background: linear-gradient(135deg, #f08aa8 50%, #b4325a 50%);
+  }
+  .accent-swatch[data-swatch="graphite"] {
+    background: linear-gradient(135deg, #d4d4d8 50%, #52525b 50%);
   }
 }
 

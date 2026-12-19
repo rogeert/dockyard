@@ -1,8 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { formatLogTime, type LogLevel } from "@/domain/logs";
+import { useParsedLogs } from "@/lib/use-parsed-logs";
 import { cn } from "@/lib/utils";
 import { useLayout } from "@/state/layout";
-import { useParsedLogs } from "./use-parsed-logs";
 
 /** Lines shown; the Logs tab holds the rest. */
 const RECENT = 6;

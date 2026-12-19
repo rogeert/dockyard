@@ -44,10 +44,10 @@ import {
   windowLines,
 } from "@/domain/logs";
 import { exportServerLog } from "@/lib/tauri/server";
+import { useParsedLogs } from "@/lib/use-parsed-logs";
 import { cn } from "@/lib/utils";
 import { useLayout } from "@/state/layout";
 import { CopyAction } from "./copy-action";
-import { useParsedLogs } from "./use-parsed-logs";
 
 /** Lines drawn at once; the rest stay in memory, reachable by filtering. */
 const SHOWN = 500;

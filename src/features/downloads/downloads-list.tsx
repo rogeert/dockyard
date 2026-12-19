@@ -176,7 +176,7 @@ function DownloadItem({ download }: { download: DownloadInfo }) {
         const id = modelIdForDownload(scan.data?.models ?? [], download);
         // Fall back to the list when the scan has not caught up yet.
         if (id) useLayout.getState().showModel(id);
-        else useLayout.getState().showSection("models");
+        else useLayout.getState().showSection("library");
       }
     }
   };

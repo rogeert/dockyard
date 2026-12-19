@@ -1,9 +1,8 @@
 export const SECTIONS = [
-  "home",
-  "models",
+  "library",
   "discover",
-  "downloads",
   "server",
+  "downloads",
   "settings",
 ] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -13,11 +12,10 @@ export function isSection(value: unknown): value is Section {
 }
 
 export const SECTION_TITLES: Record<Section, string> = {
-  home: "Home",
-  models: "Models",
+  library: "Library",
   discover: "Discover",
-  downloads: "Downloads",
   server: "Server",
+  downloads: "Downloads",
   settings: "Settings",
 };
 

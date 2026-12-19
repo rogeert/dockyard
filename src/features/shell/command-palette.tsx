@@ -18,13 +18,13 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { modelTitle } from "@/domain/models";
-import { SECTION_TITLES } from "@/domain/sections";
+import { SECTION_TITLES, SECTIONS } from "@/domain/sections";
 import { endpointUrl } from "@/domain/settings";
 import { SHORTCUTS } from "@/domain/shortcuts";
 import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
-import { NAV, useAppShell } from "./app-shell";
+import { useAppShell } from "./app-shell";
 
 /**
  * Ctrl K: go to a page, open an installed model, or run an action, by
@@ -108,14 +108,13 @@ export function CommandPalette({
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup heading="Pages">
-          {NAV.map((item) => (
+          {SECTIONS.map((section) => (
             <CommandItem
-              key={item.section}
-              onSelect={run(() => showSection(item.section))}
+              key={section}
+              onSelect={run(() => showSection(section))}
             >
-              <item.icon />
-              {SECTION_TITLES[item.section]}
-              <Shortcut keys={SHORTCUTS[item.section]} className="ml-auto" />
+              {SECTION_TITLES[section]}
+              <Shortcut keys={SHORTCUTS[section]} className="ml-auto" />
             </CommandItem>
           ))}
         </CommandGroup>

@@ -1,14 +1,15 @@
 export const MODES = ["light", "dark", "system"] as const;
 export type Mode = (typeof MODES)[number];
 
-export const ACCENTS = ["indigo", "teal", "graphite", "rose"] as const;
+export const ACCENTS = ["amber", "indigo", "teal", "rose", "graphite"] as const;
 export type Accent = (typeof ACCENTS)[number];
 
 export const ACCENT_LABELS: Record<Accent, string> = {
+  amber: "Amber",
   indigo: "Indigo",
   teal: "Teal",
-  graphite: "Graphite",
   rose: "Rose",
+  graphite: "Graphite",
 };
 
 export const MODE_LABELS: Record<Mode, string> = {

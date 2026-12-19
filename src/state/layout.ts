@@ -19,7 +19,7 @@ type LayoutState = {
 };
 
 export const useLayout = create<LayoutState>()((set) => ({
-  section: "home",
+  section: "library",
   showSection: (section) => set({ section }),
   serverTab: "overview",
   showServerTab: (serverTab) => set({ serverTab }),
@@ -32,5 +32,5 @@ export const useLayout = create<LayoutState>()((set) => ({
   logSelection: null,
   selectLogLine: (logSelection) => set({ logSelection }),
   modelId: null,
-  showModel: (modelId) => set({ section: "models", modelId }),
+  showModel: (modelId) => set({ section: "library", modelId }),
 }));

@@ -37,7 +37,6 @@ import {
   useRepoInfos,
 } from "@/queries/downloads";
 import { useModelScan } from "@/queries/models";
-import { useSystemSamples } from "@/queries/system";
 import { useDownloads } from "@/state/downloads";
 import {
   CompareFitChart,
@@ -99,7 +98,6 @@ function CenteredState({
 }
 
 export function DiscoverScreen() {
-  useSystemSamples();
   const pc = usePc();
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);

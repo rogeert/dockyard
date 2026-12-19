@@ -18,11 +18,10 @@ export type KeyPress = {
 
 /** Keys as written in the UI. "Mod" is Cmd on macOS and Ctrl elsewhere. */
 export const SHORTCUTS = {
-  home: ["Mod", "1"],
-  models: ["Mod", "2"],
-  discover: ["Mod", "3"],
+  library: ["Mod", "1"],
+  discover: ["Mod", "2"],
+  server: ["Mod", "3"],
   downloads: ["Mod", "4"],
-  server: ["Mod", "5"],
   settings: ["Mod", ","],
   toggleMode: ["Mod", "Shift", "L"],
   logs: ["Mod", "J"],
@@ -32,11 +31,10 @@ export const SHORTCUTS = {
 } as const;
 
 const SECTION_KEYS: Record<string, Section> = {
-  "1": "home",
-  "2": "models",
-  "3": "discover",
+  "1": "library",
+  "2": "discover",
+  "3": "server",
   "4": "downloads",
-  "5": "server",
   ",": "settings",
 };
 

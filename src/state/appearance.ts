@@ -10,7 +10,8 @@ type AppearanceState = {
   setAccent: (accent: Accent) => void;
 };
 
-const DEFAULTS = { mode: "system", accent: "indigo" } as const;
+// Dark is the default (owner, 2026-12-19).
+const DEFAULTS = { mode: "dark", accent: "amber" } as const;
 
 /**
  * Mode and accent are a preference of this window, not data Rust owns, so
@@ -25,14 +26,13 @@ export const useAppearance = create<AppearanceState>()(
     }),
     {
       name: "dockyard.appearance",
-      // Version 3 is the Native workspace design, with Indigo by default.
-      version: 3,
+      // Version 4 is the Library design: dark and Amber by default.
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       partialize: ({ mode, accent }) => ({ mode, accent }),
-      // Earlier versions had other accents: start from the new default,
-      // keeping the mode.
-      migrate: (stored) =>
-        isRecord(stored) && isMode(stored.mode) ? { mode: stored.mode } : {},
+      // Earlier versions defaulted to light or system and other accents:
+      // start from the new defaults.
+      migrate: () => ({}),
       // Stored data is outside input: keep only values we recognise.
       merge: (stored, current) => {
         if (!isRecord(stored)) return current;

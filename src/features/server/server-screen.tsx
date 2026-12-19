@@ -2,6 +2,7 @@ import { type ReactNode, useMemo } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SERVER_TABS, type ServerTab } from "@/domain/sections";
 import { AppShellPanel } from "@/features/shell/app-shell";
+import { useParsedLogs } from "@/lib/use-parsed-logs";
 import { useLayout } from "@/state/layout";
 import { EndpointPanel } from "./endpoint-panel";
 import { FlagsPanel } from "./flags-panel";
@@ -21,7 +22,6 @@ import {
 import { RecentOutput } from "./log-side-panel";
 import { ModePanel } from "./mode-panel";
 import { ServerActions, ServerAlerts, ServerStatePill } from "./server-header";
-import { useParsedLogs } from "./use-parsed-logs";
 
 function isServerTab(value: unknown): value is ServerTab {
   return SERVER_TABS.some((tab) => tab === value);

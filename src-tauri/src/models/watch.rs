@@ -41,6 +41,7 @@ pub fn watch(app: AppHandle, dir: &Path) -> AppResult<ModelsWatcher> {
             };
             if relevant {
                 let _ = app.emit(MODELS_CHANGED, ());
+                crate::commands::refresh_router(&app);
             }
         })
         .map_err(|e| AppError::Io(format!("The models folder cannot be watched: {e}.")))?;

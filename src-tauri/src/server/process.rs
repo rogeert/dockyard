@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 struct SpawnRequest {
     binary: PathBuf,
     args: Vec<OsString>,
+    env: Vec<(OsString, OsString)>,
     reply: mpsc::Sender<io::Result<Child>>,
 }
 
@@ -32,19 +33,33 @@ impl Spawner {
             .name("llama-server spawner".into())
             .spawn(move || {
                 for request in incoming {
-                    let _ = request.reply.send(spawn(&request.binary, &request.args));
+                    let _ = request
+                        .reply
+                        .send(spawn(&request.binary, &request.args, &request.env));
                 }
             })
             .expect("the spawner thread could not be started");
         Self { requests }
     }
 
+    #[cfg(test)]
     pub fn spawn(&self, binary: &Path, args: &[OsString]) -> io::Result<Child> {
+        self.spawn_with_env(binary, args, &[])
+    }
+
+    /// Like `spawn`, with extra environment variables for the child.
+    pub fn spawn_with_env(
+        &self,
+        binary: &Path,
+        args: &[OsString],
+        env: &[(OsString, OsString)],
+    ) -> io::Result<Child> {
         let (reply, answer) = mpsc::channel();
         self.requests
             .send(SpawnRequest {
                 binary: binary.to_path_buf(),
                 args: args.to_vec(),
+                env: env.to_vec(),
                 reply,
             })
             .map_err(|_| io::Error::other("the spawner thread has stopped"))?;
@@ -54,7 +69,7 @@ impl Spawner {
     }
 }
 
-fn spawn(binary: &Path, args: &[OsString]) -> io::Result<Child> {
+fn spawn(binary: &Path, args: &[OsString], env: &[(OsString, OsString)]) -> io::Result<Child> {
     let mut command = Command::new(binary);
     command
         .args(args)
@@ -72,6 +87,7 @@ fn spawn(binary: &Path, args: &[OsString]) -> io::Result<Child> {
             command.env_remove(key);
         }
     }
+    command.envs(env.iter().map(|(k, v)| (k, v)));
     platform::prepare(&mut command);
     let child = command.spawn()?;
     platform::adopt(&child);

@@ -2,6 +2,8 @@ import { AppWindowIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import {
+  LoadedModels,
+  ServeModeSwitch,
   ServerStartStop,
   ServerStatusBadge,
   ServerUptime,
@@ -19,12 +21,15 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { resolveMode } from "@/domain/appearance";
 import { modelTitle } from "@/domain/models";
+import { isRouter, servedModelId } from "@/domain/server";
 import { endpointUrl } from "@/domain/settings";
 import { readings, series } from "@/domain/system";
 import { applyAppearance } from "@/lib/apply-appearance";
+import { queryClient } from "@/lib/query-client";
 import { hideTrayPanel, showMainWindow } from "@/lib/tauri/tray";
 import { watchFocus } from "@/lib/tauri/window";
 import { useSystemDark } from "@/lib/use-system-dark";
+import { queryKeys } from "@/queries/keys";
 import { useModelScan } from "@/queries/models";
 import { useServerConnection } from "@/queries/server";
 import { useSettings } from "@/queries/settings";
@@ -55,6 +60,8 @@ export function TrayPanel() {
         // The main window may have changed these meanwhile.
         useAppearance.persist.rehydrate();
         useServerPrefs.persist.rehydrate();
+        queryClient.invalidateQueries({ queryKey: queryKeys.settings });
+        queryClient.invalidateQueries({ queryKey: queryKeys.models });
       }
     });
     // A focus change before the listener was ready would otherwise be lost.
@@ -111,12 +118,9 @@ function TrayServer() {
   const [picked, setPicked] = useState<string | null>(null);
   const models = (scan.data?.models ?? []).filter((m) => m.complete);
   const choice =
-    picked ??
-    (served.state === "stopped" ? lastModelId : served.model.id) ??
-    models[0]?.id ??
-    null;
+    picked ?? servedModelId(served) ?? lastModelId ?? models[0]?.id ?? null;
   const control = useServerControl(choice);
-  const { status } = control;
+  const { status, mode } = control;
   const endpoint =
     status.state === "stopped"
       ? settings.data
@@ -133,8 +137,18 @@ function TrayServer() {
       <div className="flex items-center gap-2">
         <ServerStatusBadge status={status} />
         <ServerUptime status={status} />
+        <span className="flex-1" />
+        <ServeModeSwitch />
       </div>
-      {models.length > 0 ? (
+      {mode === "router" && models.length > 0 ? (
+        status.state === "running" && isRouter(status) ? (
+          <LoadedModels compact className="max-h-28 overflow-auto" />
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            Apps can use any of your {models.length} models by name.
+          </p>
+        )
+      ) : models.length > 0 ? (
         <Select
           value={choice}
           items={items}

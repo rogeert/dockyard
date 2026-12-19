@@ -16,12 +16,43 @@ pub struct Settings {
     pub server: ServerDefaults,
 }
 
+/// Whether apps pick the model (router) or Dockyard serves one (single).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ServeMode {
+    Single,
+    #[default]
+    Router,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RouterSettings {
+    /// Most models loaded at once; the least recently used is unloaded.
+    pub max_loaded: u32,
+    /// The most GPU memory loaded models may use, in MiB; 0 means no cap.
+    pub memory_cap_mib: u32,
+}
+
+impl Default for RouterSettings {
+    fn default() -> Self {
+        Self {
+            max_loaded: 2,
+            memory_cap_mib: 0,
+        }
+    }
+}
+
+pub const MAX_LOADED_LIMIT: u32 = 16;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ServerDefaults {
     /// Loopback unless the person chooses otherwise.
     pub host: IpAddr,
     pub port: u16,
+    pub mode: ServeMode,
+    pub router: RouterSettings,
     pub launch: LaunchOptions,
 }
 
@@ -30,6 +61,8 @@ impl Default for ServerDefaults {
         Self {
             host: IpAddr::from([127, 0, 0, 1]),
             port: DEFAULT_PORT,
+            mode: ServeMode::default(),
+            router: RouterSettings::default(),
             launch: LaunchOptions::default(),
         }
     }
@@ -53,6 +86,17 @@ impl Settings {
         if self.server.port < 1024 {
             return Err(AppError::InvalidInput(
                 "Choose a port between 1024 and 65535.".into(),
+            ));
+        }
+        let router = &self.server.router;
+        if router.max_loaded == 0 || router.max_loaded > MAX_LOADED_LIMIT {
+            return Err(AppError::InvalidInput(format!(
+                "Keep between 1 and {MAX_LOADED_LIMIT} models loaded at once."
+            )));
+        }
+        if router.memory_cap_mib > 1 << 20 {
+            return Err(AppError::InvalidInput(
+                "The memory cap is larger than any GPU.".into(),
             ));
         }
         crate::server::validate_launch(&self.server.launch)

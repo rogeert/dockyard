@@ -1,10 +1,13 @@
-//! One llama-server at a time: its status, its output and its lifetime.
+//! One llama-server at a time: its status, its output and its lifetime. In
+//! router mode that one process serves every installed model, and the models
+//! it has loaded are followed too.
 //!
 //! Status changes reach the webview at once; output lines are batched every
 //! 100 ms. A bounded ring buffer keeps the latest lines so a reloaded window
 //! can catch up, and so a chatty server cannot exhaust memory.
 
 use super::process::{self, Spawner};
+use super::router::{self, RouterEntry, RouterModel};
 use crate::error::{AppError, AppResult};
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -24,14 +27,44 @@ const SNAPSHOT_LINES: usize = 2_000;
 const FLUSH_EVERY: Duration = Duration::from_millis(100);
 const POLL_EVERY: Duration = Duration::from_millis(250);
 const STOP_GRACE: Duration = Duration::from_secs(5);
+const MODELS_EVERY: Duration = Duration::from_secs(1);
+
+/// What a running server offers: one model, or every installed model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum Serving {
+    Single { id: String, name: String },
+    Router,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServedModel {
-    pub id: String,
-    pub name: String,
+    #[serde(flatten)]
+    pub serving: Serving,
     pub host: IpAddr,
     pub port: u16,
+}
+
+impl ServedModel {
+    /// How logs and the tray name what is served.
+    pub fn label(&self) -> &str {
+        match &self.serving {
+            Serving::Single { name, .. } => name,
+            Serving::Router => "all models",
+        }
+    }
+
+    fn is_router(&self) -> bool {
+        matches!(self.serving, Serving::Router)
+    }
+}
+
+/// What the tray shows: the status and, in router mode, the loaded models.
+#[derive(Debug, Clone)]
+pub struct TrayInfo {
+    pub status: ServerStatus,
+    pub loaded: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -81,8 +114,16 @@ pub struct LogLine {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ServerEvent {
-    Status { status: ServerStatus },
-    Logs { lines: Vec<LogLine> },
+    Status {
+        status: ServerStatus,
+    },
+    Logs {
+        lines: Vec<LogLine>,
+    },
+    /// Router mode: every model and whether it is loaded.
+    Models {
+        models: Vec<RouterModel>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -90,6 +131,7 @@ pub enum ServerEvent {
 pub struct ServerSnapshot {
     pub status: ServerStatus,
     pub logs: Vec<LogLine>,
+    pub models: Vec<RouterModel>,
 }
 
 type ChildRef = Arc<Mutex<Child>>;
@@ -111,7 +153,10 @@ struct State {
     subscribers: Vec<(String, Channel<ServerEvent>)>,
     /// Status changes for the tray. A channel, so nothing waits on the tray
     /// while this state is locked.
-    status_listener: Option<std::sync::mpsc::Sender<ServerStatus>>,
+    status_listener: Option<std::sync::mpsc::Sender<TrayInfo>>,
+    /// Router mode: the models in its preset, and what it reports of them.
+    router_entries: Vec<RouterEntry>,
+    router_models: Vec<RouterModel>,
 }
 
 /// The id of the running child, readable without any lock, so a panic can
@@ -153,6 +198,8 @@ impl ServerManager {
                 last_error: None,
                 subscribers: Vec::new(),
                 status_listener: None,
+                router_entries: Vec::new(),
+                router_models: Vec::new(),
             })),
             spawner: Spawner::new(),
             pid_file,
@@ -199,9 +246,9 @@ impl ServerManager {
     }
 
     /// Sends every status change, starting with the current one.
-    pub fn listen_status(&self, listener: std::sync::mpsc::Sender<ServerStatus>) {
+    pub fn listen_status(&self, listener: std::sync::mpsc::Sender<TrayInfo>) {
         let mut state = self.lock();
-        let _ = listener.send(state.status.clone());
+        let _ = listener.send(tray_info(&state));
         state.status_listener = Some(listener);
     }
 
@@ -245,6 +292,7 @@ impl ServerManager {
         ServerSnapshot {
             status: state.status.clone(),
             logs: state.logs.iter().skip(skip).cloned().collect(),
+            models: state.router_models.clone(),
         }
     }
 
@@ -252,14 +300,50 @@ impl ServerManager {
         self.lock().status.clone()
     }
 
-    /// The model being served or loaded, which must not be deleted.
-    pub fn busy_model_id(&self) -> Option<String> {
-        match &self.lock().status {
+    /// Whether a server process is starting, running or stopping.
+    pub fn is_active(&self) -> bool {
+        matches!(
+            self.lock().status,
+            ServerStatus::Starting { .. }
+                | ServerStatus::Running { .. }
+                | ServerStatus::Stopping { .. }
+        )
+    }
+
+    /// Whether the model is served, loading or loaded, so must not be
+    /// deleted. In router mode, a model that is not loaded is free.
+    pub fn is_using(&self, id: &str) -> bool {
+        let state = self.lock();
+        let model = match &state.status {
             ServerStatus::Starting { model, .. }
             | ServerStatus::Running { model, .. }
-            | ServerStatus::Stopping { model } => Some(model.id.clone()),
+            | ServerStatus::Stopping { model } => model,
+            _ => return false,
+        };
+        match &model.serving {
+            Serving::Single { id: served, .. } => served == id,
+            Serving::Router => state
+                .router_models
+                .iter()
+                .any(|m| m.id == id && m.state != router::LoadState::Unloaded),
+        }
+    }
+
+    /// The running router's address and its models, for load and unload.
+    pub fn router(&self) -> Option<(SocketAddr, Vec<RouterEntry>)> {
+        let state = self.lock();
+        match &state.status {
+            ServerStatus::Running { model, .. } if model.is_router() => Some((
+                local_addr(model.host, model.port),
+                state.router_entries.clone(),
+            )),
             _ => None,
         }
+    }
+
+    /// The router's preset changed: remember the new list of models.
+    pub fn set_router_entries(&self, entries: Vec<RouterEntry>) {
+        self.lock().router_entries = entries;
     }
 
     /// Starts serving `model`, stopping a server that is already running. A
@@ -268,7 +352,9 @@ impl ServerManager {
         &self,
         binary: &Path,
         args: &[OsString],
+        env: &[(OsString, OsString)],
         model: ServedModel,
+        router_entries: Vec<RouterEntry>,
     ) -> AppResult<ServerStatus> {
         let epoch = self.lock().stop_epoch;
         self.stop_and_wait(STOP_GRACE);
@@ -279,7 +365,7 @@ impl ServerManager {
 
         let mut child = self
             .spawner
-            .spawn(binary, args)
+            .spawn_with_env(binary, args, env)
             .map_err(|e| AppError::Server(format!("llama-server could not be started: {e}.")))?;
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
@@ -294,12 +380,13 @@ impl ServerManager {
             }
             state.generation += 1;
             state.child = Some(Arc::new(Mutex::new(child)));
+            state.router_entries = router_entries;
             state.last_error = None;
             self.remember_pid(pid);
             push_line(
                 &mut state,
                 LogStream::Dockyard,
-                format!("Starting {} on port {}", model.name, model.port),
+                format!("Starting {} on port {}", model.label(), model.port),
             );
             set_status(
                 &mut state,
@@ -355,6 +442,17 @@ impl ServerManager {
     /// when the process exits on its own.
     fn watch(&self, generation: u64, model: ServedModel) {
         let mut last_check = Instant::now();
+        let mut last_models = Instant::now();
+        let client = model
+            .is_router()
+            .then(|| {
+                reqwest::blocking::Client::builder()
+                    .timeout(Duration::from_secs(2))
+                    .no_proxy()
+                    .build()
+                    .ok()
+            })
+            .flatten();
         loop {
             std::thread::sleep(POLL_EVERY);
             let starting = {
@@ -382,6 +480,7 @@ impl ServerManager {
                         None => format!("llama-server stopped unexpectedly ({exit})."),
                     };
                     push_line(&mut state, LogStream::Dockyard, message.clone());
+                    set_router_models(&mut state, Vec::new());
                     set_status(
                         &mut state,
                         ServerStatus::Crashed {
@@ -391,7 +490,18 @@ impl ServerManager {
                     );
                     return;
                 }
-                matches!(state.status, ServerStatus::Starting { .. })
+                if matches!(state.status, ServerStatus::Starting { .. }) {
+                    true
+                } else {
+                    drop(state);
+                    if let Some(client) = &client
+                        && last_models.elapsed() >= MODELS_EVERY
+                    {
+                        last_models = Instant::now();
+                        self.poll_router(client, generation, &model);
+                    }
+                    false
+                }
             };
             if starting && last_check.elapsed() >= Duration::from_millis(500) {
                 last_check = Instant::now();
@@ -416,6 +526,33 @@ impl ServerManager {
                     }
                 }
             }
+        }
+    }
+
+    /// Asks the router which models it has loaded, and tells the windows
+    /// when that changed.
+    fn poll_router(
+        &self,
+        client: &reqwest::blocking::Client,
+        generation: u64,
+        model: &ServedModel,
+    ) {
+        let url = format!("http://{}/models", local_addr(model.host, model.port));
+        let Some(body) = client
+            .get(url)
+            .send()
+            .ok()
+            .and_then(|r| r.json::<serde_json::Value>().ok())
+        else {
+            return;
+        };
+        let mut state = self.lock();
+        if state.generation != generation {
+            return;
+        }
+        let models = router::parse_models(&body, &state.router_entries);
+        if models != state.router_models {
+            set_router_models(&mut state, models);
         }
     }
 
@@ -470,6 +607,7 @@ impl ServerManager {
         }
         state.child = None;
         self.forget_pid();
+        set_router_models(&mut state, Vec::new());
         if matches!(state.status, ServerStatus::Stopping { .. }) {
             push_line(
                 &mut state,
@@ -503,10 +641,33 @@ fn push_line(state: &mut State, stream: LogStream, text: String) {
     }
 }
 
+fn tray_info(state: &State) -> TrayInfo {
+    TrayInfo {
+        status: state.status.clone(),
+        loaded: state
+            .router_models
+            .iter()
+            .filter(|m| m.state == router::LoadState::Loaded)
+            .map(|m| m.alias.clone())
+            .collect(),
+    }
+}
+
+fn set_router_models(state: &mut State, models: Vec<RouterModel>) {
+    if state.router_models == models {
+        return;
+    }
+    state.router_models = models.clone();
+    if let Some(listener) = &state.status_listener {
+        let _ = listener.send(tray_info(state));
+    }
+    broadcast(state, ServerEvent::Models { models });
+}
+
 fn set_status(state: &mut State, status: ServerStatus) {
     state.status = status.clone();
     if let Some(listener) = &state.status_listener {
-        let _ = listener.send(status.clone());
+        let _ = listener.send(tray_info(state));
     }
     // Lines written before the change should arrive first.
     if !state.pending.is_empty() {
@@ -645,12 +806,16 @@ mod tests {
             )
         };
         let model = ServedModel {
-            id: "m.gguf".into(),
-            name: "m".into(),
+            serving: Serving::Single {
+                id: "m.gguf".into(),
+                name: "m".into(),
+            },
             host: IpAddr::V4(Ipv4Addr::LOCALHOST),
             port: free_port(),
         };
-        manager.start(&binary, &args, model).unwrap();
+        manager
+            .start(&binary, &args, &[], model, Vec::new())
+            .unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
             if let ServerStatus::Crashed { message, .. } = manager.status() {
@@ -674,16 +839,21 @@ mod tests {
             ("/bin/sleep".into(), vec!["60".into()])
         };
         let model = ServedModel {
-            id: "m.gguf".into(),
-            name: "m".into(),
+            serving: Serving::Single {
+                id: "m.gguf".into(),
+                name: "m".into(),
+            },
             host: IpAddr::V4(Ipv4Addr::LOCALHOST),
             port: free_port(),
         };
-        manager.start(&binary, &args, model).unwrap();
-        assert_eq!(manager.busy_model_id().as_deref(), Some("m.gguf"));
+        manager
+            .start(&binary, &args, &[], model, Vec::new())
+            .unwrap();
+        assert!(manager.is_using("m.gguf"));
+        assert!(!manager.is_using("other.gguf"));
         manager.stop_and_wait(Duration::from_secs(5));
         assert_eq!(manager.status(), ServerStatus::Stopped);
-        assert_eq!(manager.busy_model_id(), None);
+        assert!(!manager.is_using("m.gguf"));
     }
 
     fn free_port() -> u16 {
@@ -712,8 +882,10 @@ mod lifecycle_tests {
 
     fn model() -> ServedModel {
         ServedModel {
-            id: "m.gguf".into(),
-            name: "m".into(),
+            serving: Serving::Single {
+                id: "m.gguf".into(),
+                name: "m".into(),
+            },
             host: IpAddr::V4(Ipv4Addr::LOCALHOST),
             port: TcpListener::bind("127.0.0.1:0")
                 .unwrap()
@@ -727,10 +899,14 @@ mod lifecycle_tests {
     fn a_stop_then_start_waits_for_the_first_process() {
         let manager = ServerManager::new(None);
         let (binary, args) = sleeper();
-        manager.start(&binary, &args, model()).unwrap();
+        manager
+            .start(&binary, &args, &[], model(), Vec::new())
+            .unwrap();
         manager.stop();
         // Start right away, while the first one may still be stopping.
-        manager.start(&binary, &args, model()).unwrap();
+        manager
+            .start(&binary, &args, &[], model(), Vec::new())
+            .unwrap();
         assert!(matches!(manager.status(), ServerStatus::Starting { .. }));
         manager.stop_and_wait(Duration::from_secs(5));
         assert_eq!(manager.status(), ServerStatus::Stopped);
@@ -742,7 +918,9 @@ mod lifecycle_tests {
         let file = dir.path().join("server.pid");
         let manager = ServerManager::new(Some(file.clone()));
         let (binary, args) = sleeper();
-        manager.start(&binary, &args, model()).unwrap();
+        manager
+            .start(&binary, &args, &[], model(), Vec::new())
+            .unwrap();
         assert!(file.exists());
         manager.stop_and_wait(Duration::from_secs(5));
         assert!(!file.exists());
@@ -770,5 +948,27 @@ mod lifecycle_tests {
             assert!(Instant::now() < deadline, "leftover still running");
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+}
+
+#[cfg(test)]
+mod serialize_tests {
+    use super::*;
+
+    #[test]
+    fn router_status_serializes_flat() {
+        let status = ServerStatus::Starting {
+            model: ServedModel {
+                serving: Serving::Router,
+                host: IpAddr::V4(Ipv4Addr::LOCALHOST),
+                port: 8080,
+            },
+            since_ms: 1,
+        };
+        let text = serde_json::to_string(&status).unwrap();
+        assert_eq!(
+            text,
+            r#"{"state":"starting","model":{"mode":"router","host":"127.0.0.1","port":8080},"sinceMs":1}"#
+        );
     }
 }

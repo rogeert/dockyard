@@ -4,7 +4,13 @@ mod flags;
 mod locate;
 mod manager;
 mod process;
+mod router;
 
-pub use flags::{LaunchOptions, build_args, validate as validate_launch};
+pub use flags::{
+    LaunchOptions, RouterLimits, build_args, build_router_args, validate as validate_launch,
+};
 pub use locate::find_binary;
-pub use manager::{ServedModel, ServerEvent, ServerManager, ServerSnapshot, ServerStatus};
+pub use manager::{
+    ServedModel, ServerEvent, ServerManager, ServerSnapshot, ServerStatus, Serving, TrayInfo,
+};
+pub use router::{RouterEntry, entries as router_entries, write_preset};

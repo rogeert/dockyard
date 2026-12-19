@@ -3,6 +3,8 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { DownloadRow } from "@/components/download-row";
 import {
+  LoadedModels,
+  ServeModeSwitch,
   ServerStartStop,
   ServerStatusBadge,
   ServerUptime,
@@ -35,7 +37,12 @@ import {
 } from "@/components/ui/table";
 import { formatBytes } from "@/domain/bytes";
 import { modelQuant, modelTitle } from "@/domain/models";
-import { type RequestTiming, requestTimings } from "@/domain/server";
+import {
+  isRouter,
+  type RequestTiming,
+  requestTimings,
+  servedModelId,
+} from "@/domain/server";
 import { endpointUrl } from "@/domain/settings";
 import { type Reading, readings, series } from "@/domain/system";
 import { watchVisibility } from "@/lib/tauri/window";
@@ -92,12 +99,10 @@ function HomeServer({ requests }: { requests: RequestTiming[] }) {
   const [picked, setPicked] = useState<string | null>(null);
   const models = (scan.data?.models ?? []).filter((model) => model.complete);
   const choice =
-    picked ??
-    (served.state === "stopped" ? lastModelId : served.model.id) ??
-    models[0]?.id ??
-    null;
+    picked ?? servedModelId(served) ?? lastModelId ?? models[0]?.id ?? null;
   const control = useServerControl(choice);
-  const { status } = control;
+  const { status, mode } = control;
+  const routerRunning = status.state === "running" && isRouter(status);
   const endpoint =
     status.state === "stopped"
       ? settings.data
@@ -126,8 +131,15 @@ function HomeServer({ requests }: { requests: RequestTiming[] }) {
           ) : null}
           <ServerUptime status={status} />
           <ServerActivity requests={requests} />
+          <span className="flex-1" />
+          <ServeModeSwitch />
         </div>
-        {models.length > 0 ? (
+        {mode === "router" && models.length > 0 ? (
+          <h2 className="px-1 font-bold font-heading text-[22px]">
+            All {models.length} installed{" "}
+            {models.length === 1 ? "model" : "models"}
+          </h2>
+        ) : models.length > 0 ? (
           <Select
             value={choice}
             items={items}
@@ -166,14 +178,21 @@ function HomeServer({ requests }: { requests: RequestTiming[] }) {
           {control.error ??
             (status.state === "crashed"
               ? status.message
-              : status.state === "running"
-                ? "Apps on this computer can use the endpoint now."
-                : status.state === "starting"
-                  ? "Loading the model into memory. Large models take a while."
-                  : models.length === 0
-                    ? "Download a model in Discover, or copy GGUF files into your models folder."
-                    : "Memory and GPU are free while the server is stopped.")}
+              : routerRunning
+                ? "Apps pick a model by name; it loads on the first request. The first answer from a model waits while it loads."
+                : status.state === "running"
+                  ? "Apps on this computer can use the endpoint now."
+                  : status.state === "starting"
+                    ? isRouter(status)
+                      ? "Starting the server for all models."
+                      : "Loading the model into memory. Large models take a while."
+                    : models.length === 0
+                      ? "Download a model in Discover, or copy GGUF files into your models folder."
+                      : mode === "router"
+                        ? "Start the server, then apps can use any installed model by name. Models load when first asked for."
+                        : "Memory and GPU are free while the server is stopped.")}
         </p>
+        {routerRunning ? <LoadedModels className="max-w-xl" /> : null}
       </div>
       <ServerStartStop
         control={control}
@@ -244,11 +263,13 @@ function RecentRequests({ requests: all }: { requests: RequestTiming[] }) {
       </Empty>
     );
   }
+  const byModel = requests.some((request) => request.model !== null);
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Time</TableHead>
+          {byModel ? <TableHead>Model</TableHead> : null}
           <TableHead className="text-right">Prompt</TableHead>
           <TableHead className="text-right">Generated</TableHead>
           <TableHead className="text-right">Speed</TableHead>
@@ -256,12 +277,19 @@ function RecentRequests({ requests: all }: { requests: RequestTiming[] }) {
       </TableHeader>
       <TableBody>
         {requests.map((request) => (
-          <TableRow key={request.task}>
+          <TableRow
+            key={`${request.model ?? ""}:${request.task}:${request.atMs}`}
+          >
             <TableCell className="text-muted-foreground tabular-nums">
               {new Date(request.atMs).toLocaleTimeString("en-GB", {
                 hour12: false,
               })}
             </TableCell>
+            {byModel ? (
+              <TableCell className="max-w-40 truncate font-mono text-xs">
+                {request.model ?? ""}
+              </TableCell>
+            ) : null}
             <TableCell className="text-right tabular-nums">
               {request.promptTokens.toLocaleString("en")} tokens
             </TableCell>

@@ -6,7 +6,7 @@
 //! not report clicks, so the menu also opens the panel. Where no tray can be
 //! created, closing the main window quits as usual.
 
-use crate::server::{ServerManager, ServerStatus};
+use crate::server::{ServerManager, ServerStatus, Serving, TrayInfo};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -93,13 +93,13 @@ fn build(app: &AppHandle, server: &ServerManager) -> tauri::Result<()> {
     let tray = builder.build(app)?;
 
     // Keep the tooltip and the Stop item in step with the server.
-    let (sender, receiver) = std::sync::mpsc::channel::<ServerStatus>();
+    let (sender, receiver) = std::sync::mpsc::channel::<TrayInfo>();
     server.listen_status(sender);
     std::thread::Builder::new()
         .name("tray status".into())
         .spawn(move || {
-            for status in receiver {
-                let (tooltip, can_stop) = describe(&status);
+            for info in receiver {
+                let (tooltip, can_stop) = describe(&info);
                 let _ = tray.set_tooltip(Some(tooltip));
                 let _ = stop.set_enabled(can_stop);
             }
@@ -107,19 +107,31 @@ fn build(app: &AppHandle, server: &ServerManager) -> tauri::Result<()> {
     Ok(())
 }
 
-fn describe(status: &ServerStatus) -> (String, bool) {
-    match status {
+fn describe(info: &TrayInfo) -> (String, bool) {
+    match &info.status {
         ServerStatus::Stopped => ("Dockyard: server stopped".into(), false),
         ServerStatus::Starting { model, .. } => {
-            (format!("Dockyard: starting {}", model.name), true)
+            (format!("Dockyard: starting {}", model.label()), true)
         }
-        ServerStatus::Running { model, .. } => (
-            format!("Dockyard: serving {} on port {}", model.name, model.port),
-            true,
-        ),
-        ServerStatus::Stopping { model } => (format!("Dockyard: stopping {}", model.name), false),
+        ServerStatus::Running { model, .. } => {
+            let what = match &model.serving {
+                Serving::Single { name, .. } => name.clone(),
+                Serving::Router => match info.loaded.as_slice() {
+                    [] => "all models, none loaded".into(),
+                    [one] => format!("all models, {one} loaded"),
+                    many => format!("all models, {} loaded", many.len()),
+                },
+            };
+            (
+                format!("Dockyard: serving {what} on port {}", model.port),
+                true,
+            )
+        }
+        ServerStatus::Stopping { model } => {
+            (format!("Dockyard: stopping {}", model.label()), false)
+        }
         ServerStatus::Crashed { model, .. } => (
-            format!("Dockyard: {} stopped unexpectedly", model.name),
+            format!("Dockyard: {} stopped unexpectedly", model.label()),
             false,
         ),
     }

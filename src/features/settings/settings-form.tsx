@@ -21,7 +21,10 @@ import {
   isLoopback,
   joinArgs,
   LOOPBACK_HOST,
+  MAX_LOADED_LIMIT,
+  memoryCapProblem,
   portProblem,
+  type ServeMode,
   type Settings,
   splitArgs,
 } from "@/domain/settings";
@@ -33,6 +36,10 @@ type Draft = {
   modelsDir: string;
   host: string;
   port: string;
+  mode: ServeMode;
+  maxLoaded: string;
+  /** In GB; blank means no cap. */
+  memoryCap: string;
   contextSize: string;
   gpuLayers: string;
   threads: string;
@@ -77,6 +84,14 @@ function toDraft(settings: Settings): Draft {
     modelsDir: settings.modelsDir,
     host: settings.server.host,
     port: String(settings.server.port),
+    mode: settings.server.mode,
+    maxLoaded: String(settings.server.router.maxLoaded),
+    memoryCap:
+      settings.server.router.memoryCapMib === 0
+        ? ""
+        : String(
+            Math.round((settings.server.router.memoryCapMib / 1024) * 10) / 10,
+          ),
     contextSize: blankZero(launch.contextSize),
     gpuLayers: launch.gpuLayers,
     threads: blankZero(launch.threads),
@@ -90,6 +105,13 @@ function findProblems(draft: Draft): Problems {
   const problems: Problems = {};
   const entries: [keyof Draft, string | null][] = [
     ["port", portProblem(draft.port)],
+    [
+      "maxLoaded",
+      draft.maxLoaded.trim() === "" || Number(draft.maxLoaded) < 1
+        ? `Enter a number from 1 to ${MAX_LOADED_LIMIT}.`
+        : countProblem(draft.maxLoaded, MAX_LOADED_LIMIT),
+    ],
+    ["memoryCap", memoryCapProblem(draft.memoryCap)],
     ["contextSize", countProblem(draft.contextSize, 10_000_000)],
     ["gpuLayers", gpuLayersProblem(draft.gpuLayers)],
     ["threads", countProblem(draft.threads, 1024)],
@@ -107,6 +129,14 @@ function toSettings(draft: Draft): Settings {
     server: {
       host: draft.host,
       port: Number(draft.port.trim()),
+      mode: draft.mode,
+      router: {
+        maxLoaded: Number(draft.maxLoaded.trim()),
+        memoryCapMib:
+          draft.memoryCap.trim() === ""
+            ? 0
+            : Math.round(Number(draft.memoryCap.trim()) * 1024),
+      },
       launch: {
         contextSize: zeroBlank(draft.contextSize),
         gpuLayers: draft.gpuLayers.trim().toLowerCase(),
@@ -248,6 +278,100 @@ export function SettingsFormServer() {
           <span className="text-sm">Allow other devices to connect</span>
         </div>
       </SettingsRow>
+    </>
+  );
+}
+
+const MODE_HINTS: Record<ServeMode, string> = {
+  single:
+    "You pick one model in Dockyard and the server runs only that one. Apps get it whatever name they send.",
+  router:
+    "Apps pick any installed model by name in the request's model field. It loads on the first request, which then waits while it loads.",
+};
+
+/** Whether apps pick the model, and how much stays loaded when they do. */
+export function SettingsFormModels() {
+  const { draft, setDraft, problems } = useSettingsForm();
+  const maxId = useId();
+  const capId = useId();
+  return (
+    <>
+      <SettingsRow label="Models offered" hint={MODE_HINTS[draft.mode]}>
+        <ToggleGroup
+          aria-label="Models offered"
+          variant="outline"
+          spacing={0}
+          value={[draft.mode]}
+          onValueChange={(values) => {
+            const next = values[0];
+            if (next === "single" || next === "router")
+              setDraft({ mode: next });
+          }}
+        >
+          <ToggleGroupItem
+            value="single"
+            className="px-4 aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+          >
+            One model
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="router"
+            className="px-4 aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+          >
+            All models
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </SettingsRow>
+      {draft.mode === "router" ? (
+        <>
+          <SettingsRow
+            label="Models kept loaded"
+            htmlFor={maxId}
+            hintId={`${maxId}-hint`}
+            hintTone={problems.maxLoaded ? "error" : "muted"}
+            hint={
+              problems.maxLoaded ??
+              "When an app asks for one more, the model used least recently is unloaded. A model answering a request is never unloaded."
+            }
+          >
+            <Input
+              id={maxId}
+              inputMode="numeric"
+              value={draft.maxLoaded}
+              onChange={(event) => setDraft({ maxLoaded: event.target.value })}
+              aria-invalid={problems.maxLoaded ? true : undefined}
+              aria-describedby={`${maxId}-hint`}
+              className="w-24 font-mono tabular-nums"
+            />
+          </SettingsRow>
+          <SettingsRow
+            label="GPU memory cap"
+            htmlFor={capId}
+            hintId={`${capId}-hint`}
+            hintTone={problems.memoryCap ? "error" : "muted"}
+            hint={
+              problems.memoryCap ??
+              "The most GPU memory loaded models may use, in GB. Models are unloaded to stay under it; one model bigger than the cap still loads. Blank means no cap. Needs an NVIDIA GPU for now."
+            }
+          >
+            <div className="flex items-center gap-2">
+              <Input
+                id={capId}
+                inputMode="decimal"
+                value={draft.memoryCap}
+                placeholder="No cap"
+                onChange={(event) =>
+                  setDraft({ memoryCap: event.target.value })
+                }
+                aria-invalid={problems.memoryCap ? true : undefined}
+                aria-describedby={`${capId}-hint`}
+                className="w-24 font-mono tabular-nums"
+              />
+              <span className="text-muted-foreground text-sm">GB</span>
+            </div>
+          </SettingsRow>
+        </>
+      ) : null}
     </>
   );
 }

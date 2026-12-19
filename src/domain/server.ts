@@ -1,11 +1,32 @@
 import { integer, ParseError, record, string } from "./parse";
 
-/** Mirrors `src-tauri/src/server/manager.rs`. */
-export type ServedModel = {
-  id: string;
-  name: string;
+/** Mirrors `src-tauri/src/server/manager.rs`: one model, or all of them. */
+export type ServedModel = (
+  | { mode: "single"; id: string; name: string }
+  | { mode: "router" }
+) & {
   host: string;
   port: number;
+};
+
+export const LOAD_STATES = [
+  "unloaded",
+  "loading",
+  "loaded",
+  "sleeping",
+  "failed",
+] as const;
+export type LoadState = (typeof LOAD_STATES)[number];
+
+/** Mirrors `RouterModel` in `src-tauri/src/server/router.rs`. */
+export type RouterModel = {
+  /** Dockyard's model id. */
+  id: string;
+  /** The name apps send in the request's `model` field. */
+  alias: string;
+  state: LoadState;
+  /** GPU memory in bytes while loaded, once known. */
+  gpuMemory: number | null;
 };
 
 export type ServerStatus =
@@ -25,22 +46,55 @@ export type LogLine = {
 };
 
 export type ServerEvent =
-  { kind: "status"; status: ServerStatus } | { kind: "logs"; lines: LogLine[] };
+  | { kind: "status"; status: ServerStatus }
+  | { kind: "logs"; lines: LogLine[] }
+  | { kind: "models"; models: RouterModel[] };
 
 export type ServerConnection = {
   status: ServerStatus;
   logs: LogLine[];
+  models: RouterModel[];
   binaryAvailable: boolean;
 };
 
 function parseModel(value: unknown): ServedModel {
   const r = record(value, "The served model");
-  return {
-    id: string(r.id, "The model id"),
-    name: string(r.name, "The model name"),
-    host: string(r.host, "The host"),
-    port: integer(r.port, "The port"),
-  };
+  const host = string(r.host, "The host");
+  const port = integer(r.port, "The port");
+  if (r.mode === "router") return { mode: "router", host, port };
+  if (r.mode === "single") {
+    return {
+      mode: "single",
+      id: string(r.id, "The model id"),
+      name: string(r.name, "The model name"),
+      host,
+      port,
+    };
+  }
+  throw new ParseError("The serve mode is not one Dockyard knows.");
+}
+
+function isLoadState(value: unknown): value is LoadState {
+  return LOAD_STATES.some((state) => state === value);
+}
+
+function parseRouterModels(value: unknown): RouterModel[] {
+  if (!Array.isArray(value))
+    throw new ParseError("The router's models are not a list.");
+  return value.map((item) => {
+    const r = record(item, "A router model");
+    if (!isLoadState(r.state))
+      throw new ParseError("A model has an unknown load state.");
+    return {
+      id: string(r.id, "The model id"),
+      alias: string(r.alias, "The model name"),
+      state: r.state,
+      gpuMemory:
+        r.gpuMemory === null || r.gpuMemory === undefined
+          ? null
+          : integer(r.gpuMemory, "The model's GPU memory"),
+    };
+  });
 }
 
 export function parseServerStatus(value: unknown): ServerStatus {
@@ -100,6 +154,8 @@ export function parseServerEvent(value: unknown): ServerEvent {
   if (r.kind === "status")
     return { kind: "status", status: parseServerStatus(r.status) };
   if (r.kind === "logs") return { kind: "logs", lines: parseLines(r.lines) };
+  if (r.kind === "models")
+    return { kind: "models", models: parseRouterModels(r.models) };
   throw new ParseError("A server event has an unknown kind.");
 }
 
@@ -111,6 +167,7 @@ export function parseServerConnection(value: unknown): ServerConnection {
   return {
     status: parseServerStatus(r.status),
     logs: parseLines(r.logs),
+    models: parseRouterModels(r.models),
     binaryAvailable: r.binaryAvailable,
   };
 }
@@ -133,8 +190,27 @@ export function canStop(status: ServerStatus): boolean {
   return status.state === "starting" || status.state === "running";
 }
 
+/** The single model being served, or null when stopped or in router mode. */
 export function servedModelId(status: ServerStatus): string | null {
-  return status.state === "stopped" ? null : status.model.id;
+  if (status.state === "stopped" || status.model.mode !== "single") return null;
+  return status.model.id;
+}
+
+/** Whether the server running (or starting) serves every model. */
+export function isRouter(status: ServerStatus): boolean {
+  return status.state !== "stopped" && status.model.mode === "router";
+}
+
+/** How the server names what it serves, for status lines. */
+export function servedLabel(model: ServedModel): string {
+  return model.mode === "single" ? model.name : "All models";
+}
+
+/** The models taking memory now: loaded, loading or asleep. */
+export function activeModels(models: readonly RouterModel[]): RouterModel[] {
+  return models.filter(
+    (model) => model.state === "loaded" || model.state === "loading",
+  );
 }
 
 /**
@@ -189,13 +265,19 @@ export function formatDuration(ms: number): string {
 export function startBlocker(input: {
   binaryAvailable: boolean;
   status: ServerStatus;
+  /** In router mode no model is picked: apps choose. */
+  mode: "single" | "router";
   model: { complete: boolean } | null;
+  /** Complete models installed, for router mode. */
+  installed: number;
 }): string | null {
   if (!input.binaryAvailable) {
     return "llama-server is not installed. In development, run bun run fetch:llama.";
   }
   if (isBusy(input.status))
     return "Wait for the server to finish starting or stopping.";
+  if (input.mode === "router")
+    return input.installed > 0 ? null : "Download a model first.";
   if (!input.model) return "Pick a model first.";
   if (!input.model.complete) return "This model is missing parts.";
   return null;
@@ -204,11 +286,17 @@ export function startBlocker(input: {
 /** One answered request, from llama-server's timing lines. */
 export type RequestTiming = {
   task: number;
+  /** In router mode, the model that answered. */
+  model: string | null;
   atMs: number;
   promptTokens: number;
   generatedTokens: number;
   tokensPerSecond: number;
 };
+
+/** Router mode prefixes each model's lines with its port. */
+const INSTANCE = /^\[(\d+)\] /;
+const SPAWN = /spawning server instance with name=(.+) on port (\d+)/;
 
 const TIMING =
   /print_timing: id\s+\d+ \| task (\d+) \|\s+(prompt eval|eval|total) time =\s+[\d.]+ ms \/\s+(\d+) tokens(?: \(\s*[\d.]+ ms per token,\s+([\d.]+) tokens per second\))?/;
@@ -224,12 +312,29 @@ export function requestTimings(logs: readonly LogLine[]): RequestTiming[] {
     if (line.stream === "dockyard" && line.text.startsWith("Starting "))
       from = index;
   });
-  const byTask = new Map<number, Partial<RequestTiming> & { done?: boolean }>();
+  // Task numbers restart for every model the router loads, so a request is
+  // known by its instance's port and its task.
+  const byTask = new Map<
+    string,
+    Partial<RequestTiming> & { done?: boolean; order: number }
+  >();
+  const names = new Map<string, string>();
   for (const line of logs.slice(from)) {
+    const spawn = SPAWN.exec(line.text);
+    if (spawn?.[1] && spawn[2]) {
+      names.set(spawn[2], spawn[1]);
+      continue;
+    }
     const match = TIMING.exec(line.text);
     if (!match) continue;
+    const port = INSTANCE.exec(line.text)?.[1] ?? "";
     const task = Number(match[1]);
-    const entry = byTask.get(task) ?? { task };
+    const key = `${port}:${task}`;
+    const entry = byTask.get(key) ?? {
+      task,
+      model: port ? (names.get(port) ?? null) : null,
+      order: byTask.size,
+    };
     const tokens = Number(match[3]);
     if (match[2] === "prompt eval") entry.promptTokens = tokens;
     if (match[2] === "eval") {
@@ -240,19 +345,23 @@ export function requestTimings(logs: readonly LogLine[]): RequestTiming[] {
       entry.done = true;
       entry.atMs = line.atMs;
     }
-    byTask.set(task, entry);
+    byTask.set(key, entry);
   }
-  const done: RequestTiming[] = [];
+  const done: (RequestTiming & { order: number })[] = [];
   for (const entry of byTask.values()) {
     if (!entry.done || entry.task === undefined || entry.atMs === undefined)
       continue;
     done.push({
       task: entry.task,
+      model: entry.model ?? null,
+      order: entry.order,
       atMs: entry.atMs,
       promptTokens: entry.promptTokens ?? 0,
       generatedTokens: entry.generatedTokens ?? 0,
       tokensPerSecond: entry.tokensPerSecond ?? 0,
     });
   }
-  return done.sort((a, b) => b.atMs - a.atMs || b.task - a.task);
+  return done
+    .sort((a, b) => b.atMs - a.atMs || b.order - a.order)
+    .map(({ order: _, ...timing }) => timing);
 }

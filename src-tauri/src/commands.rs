@@ -2,7 +2,10 @@ use crate::downloads::{DownloadEvent, DownloadInfo, DownloadManager, hf};
 use crate::error::{AppError, AppResult};
 use crate::models::{self, DeleteResult, ModelFile, ModelsWatcher, ScanResult};
 use crate::paths::{ModelsDir, display_path};
-use crate::server::{self, ServedModel, ServerEvent, ServerManager, ServerSnapshot, ServerStatus};
+use crate::server::{
+    self, RouterEntry, RouterLimits, ServedModel, ServerEvent, ServerManager, ServerSnapshot,
+    ServerStatus, Serving,
+};
 use crate::settings::{self, Settings};
 use crate::system::{SystemMonitor, SystemSample};
 use std::path::{Path, PathBuf};
@@ -23,6 +26,8 @@ pub struct AppState {
     pub server: ServerManager,
     pub downloads: DownloadManager,
     pub system: SystemMonitor,
+    /// Dockyard's own data: the router's preset and its empty model cache.
+    data_dir: PathBuf,
 }
 
 impl AppState {
@@ -30,6 +35,7 @@ impl AppState {
         settings_file: PathBuf,
         default_models_dir: PathBuf,
         server_pid_file: Option<PathBuf>,
+        data_dir: PathBuf,
     ) -> Self {
         let settings = settings::load(&settings_file, &default_models_dir);
         Self {
@@ -40,6 +46,7 @@ impl AppState {
             server: ServerManager::new(server_pid_file),
             downloads: DownloadManager::new(),
             system: SystemMonitor::new(ServerManager::running_pid),
+            data_dir,
         }
     }
 
@@ -86,7 +93,7 @@ pub fn update_settings(
     let folder_changes = current
         .as_ref()
         .map_or(true, |old| old.models_dir != settings.models_dir);
-    if folder_changes && (state.downloads.any_active() || state.server.busy_model_id().is_some()) {
+    if folder_changes && (state.downloads.any_active() || state.server.is_active()) {
         return Err(AppError::InvalidInput(
             "Stop the server and finish or pause downloads before changing the models folder."
                 .into(),
@@ -153,9 +160,9 @@ pub async fn delete_model(
     blocking(&state, move || {
         // Checked under the disk lock, which a start also holds, so a start
         // queued behind this delete cannot slip in between.
-        if server.busy_model_id().as_deref() == Some(id.as_str()) {
+        if server.is_using(&id) {
             return Err(AppError::InvalidInput(
-                "Stop the server before deleting the model it is serving.".into(),
+                "This model is loaded. Unload it or stop the server before deleting it.".into(),
             ));
         }
         models::delete_model(&ModelsDir::existing(&dir)?, &id, &files)
@@ -289,15 +296,176 @@ pub async fn start_server(
         manager.start(
             &binary,
             &args,
+            &[],
             ServedModel {
-                id: model.id,
-                name,
+                serving: Serving::Single { id: model.id, name },
                 host,
                 port,
             },
+            Vec::new(),
         )
     })
     .await
+}
+
+/// The router's models: every complete model in the folder.
+fn router_entries(models: &ModelsDir) -> AppResult<Vec<RouterEntry>> {
+    let scan = models::scan(models)?;
+    let mut list = Vec::new();
+    for model in scan.models.into_iter().filter(|m| m.complete) {
+        if let Ok(path) = models.resolve_entry(Path::new(&model.id)) {
+            list.push((model.id, model.stem, display_path(path)));
+        }
+    }
+    Ok(server::router_entries(list))
+}
+
+fn preset_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("router-models.ini")
+}
+
+/// Serves every installed model: apps name the one they want, and it is
+/// loaded then, unloading the least recently used past the limits.
+#[tauri::command]
+pub async fn start_router(app: AppHandle, state: State<'_, AppState>) -> AppResult<ServerStatus> {
+    let settings = state.lock()?.clone()?;
+    let binary = server::find_binary(resource_dir(&app).as_deref()).ok_or_else(|| {
+        AppError::Server(
+            "llama-server is not installed. In development, run bun run fetch:llama.".into(),
+        )
+    })?;
+    let manager = state.server.clone();
+    let dir = settings.models_dir.clone();
+    let data_dir = state.data_dir.clone();
+    blocking(&state, move || {
+        let entries = router_entries(&ModelsDir::existing(&dir)?)?;
+        if entries.is_empty() {
+            return Err(AppError::InvalidInput(
+                "There are no complete models to serve yet.".into(),
+            ));
+        }
+        let preset = preset_file(&data_dir);
+        server::write_preset(&preset, &entries).map_err(|e| {
+            AppError::Server(format!("The list of models could not be written: {e}."))
+        })?;
+        // An empty cache keeps models from Hugging Face's llama.cpp cache,
+        // outside the models folder, off the router's list.
+        let cache = data_dir.join("empty-model-cache");
+        std::fs::create_dir_all(&cache).map_err(|e| {
+            AppError::Server(format!("{} cannot be created: {e}.", cache.display()))
+        })?;
+        let router = &settings.server.router;
+        let keep_free_mib = match router.memory_cap_mib {
+            0 => 0,
+            cap => crate::system::gpu_memory_total_mib()
+                .map_or(0, |total| total.saturating_sub(u64::from(cap))),
+        };
+        let host = settings.server.host;
+        let port = settings.server.port;
+        let args = server::build_router_args(
+            &display_path(preset),
+            host,
+            port,
+            &settings.server.launch,
+            RouterLimits {
+                max_loaded: router.max_loaded,
+                keep_free_mib,
+            },
+        );
+        manager.start(
+            &binary,
+            &args,
+            &[("LLAMA_CACHE".into(), display_path(cache).into_os_string())],
+            ServedModel {
+                serving: Serving::Router,
+                host,
+                port,
+            },
+            entries,
+        )
+    })
+    .await
+}
+
+fn router_client() -> AppResult<reqwest::Client> {
+    reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .map_err(|e| AppError::Server(format!("Dockyard cannot reach llama-server: {e}.")))
+}
+
+/// Sends the router a load or unload for one of Dockyard's models.
+async fn router_action(state: &AppState, path: &str, id: &str) -> AppResult<()> {
+    let Some((addr, entries)) = state.server.router() else {
+        return Err(AppError::InvalidInput(
+            "Start the server for all models first.".into(),
+        ));
+    };
+    let alias = entries
+        .into_iter()
+        .find(|e| e.id == id)
+        .map(|e| e.alias)
+        .ok_or_else(|| AppError::InvalidInput("The server does not list this model.".into()))?;
+    let reply = router_client()?
+        .post(format!("http://{addr}{path}"))
+        .json(&serde_json::json!({ "model": alias }))
+        .send()
+        .await
+        .map_err(|e| AppError::Server(format!("llama-server did not answer: {e}.")))?;
+    if reply.status().is_success() {
+        Ok(())
+    } else {
+        let text = reply.text().await.unwrap_or_default();
+        Err(AppError::Server(format!(
+            "llama-server refused: {}",
+            text.chars().take(300).collect::<String>()
+        )))
+    }
+}
+
+/// Loads a model ahead of the first request for it.
+#[tauri::command]
+pub async fn load_model(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    router_action(&state, "/models/load", &id).await
+}
+
+/// Unloads a model and waits until its memory is released.
+#[tauri::command]
+pub async fn unload_model(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    router_action(&state, "/models/unload?wait=1", &id).await
+}
+
+/// The models folder changed: give a running router the new list, so a
+/// finished download can be served without a restart.
+pub fn refresh_router(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let Some((addr, _)) = state.server.router() else {
+        return;
+    };
+    let Ok(dir) = state.models_dir() else { return };
+    let preset = preset_file(&state.data_dir);
+    let server = state.server.clone();
+    let disk = Arc::clone(&state.disk);
+    std::thread::spawn(move || {
+        let entries = {
+            let _turn = disk.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            match ModelsDir::existing(&dir).and_then(|m| router_entries(&m)) {
+                Ok(entries) => entries,
+                Err(_) => return,
+            }
+        };
+        if server::write_preset(&preset, &entries).is_err() {
+            return;
+        }
+        server.set_router_entries(entries);
+        if let Ok(client) = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(5))
+            .no_proxy()
+            .build()
+        {
+            let _ = client.get(format!("http://{addr}/models?reload=1")).send();
+        }
+    });
 }
 
 #[tauri::command]

@@ -142,12 +142,21 @@ impl SystemMonitor {
             let disk = models_dir.as_deref().and_then(space::free_and_total);
             let server_memory = (self.server_pid)().and_then(|pid| {
                 let pid = Pid::from_u32(pid);
+                // In router mode each loaded model is a child process, so
+                // the server's memory is its own plus its children's.
                 system.refresh_processes_specifics(
-                    ProcessesToUpdate::Some(&[pid]),
+                    ProcessesToUpdate::All,
                     true,
                     ProcessRefreshKind::nothing().with_memory(),
                 );
-                system.process(pid).map(|p| p.memory())
+                let own = system.process(pid)?.memory();
+                let children: u64 = system
+                    .processes()
+                    .values()
+                    .filter(|p| p.parent() == Some(pid))
+                    .map(|p| p.memory())
+                    .sum();
+                Some(own + children)
             });
             let sample = SystemSample {
                 at_ms: SystemTime::now()
@@ -179,6 +188,14 @@ impl SystemMonitor {
 }
 
 /// The first NVIDIA GPU; llama-server uses device 0 unless told otherwise.
+/// The first GPU's memory in MiB, for turning a memory cap into the amount
+/// llama-server should keep free. NVIDIA only, like the live readings.
+pub fn gpu_memory_total_mib() -> Option<u64> {
+    let nvml = nvml_wrapper::Nvml::init().ok()?;
+    let device = nvml.device_by_index(0).ok()?;
+    Some(device.memory_info().ok()?.total / (1024 * 1024))
+}
+
 fn gpu_sample(nvml: &nvml_wrapper::Nvml) -> Option<GpuSample> {
     use nvml_wrapper::enum_wrappers::device::TemperatureSensor;
     let device = nvml.device_by_index(0).ok()?;

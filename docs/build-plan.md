@@ -6,17 +6,17 @@ This plan turns the scaffold (Tauri 2, React 19, shadcn on Base UI, Zustand, Tan
 
 ## Order and why
 
-| Phase              | Delivers                                                                            | Depends on | Needs an owner decision        |
-| ------------------ | ----------------------------------------------------------------------------------- | ---------- | ------------------------------ |
-| 0. Foundations     | Settings, models folder, error type, typed IPC layer, domain types                  | none       | none (defaults proposed below) |
-| 1. Local models    | Scan, list, shard grouping, delete with space freed                                 | 0          | none                           |
-| 2. Server          | Start and stop `llama-server`, logs, health, flags                                  | 0, 1       | Q4 (which build ships)         |
-| 3. Downloads       | Queue, streamed transfer, resume, SHA-256, cancel                                   | 0, 1       | Q3 (cancelled `.part` files)   |
-| 4. Browse          | Curated manifest and Hugging Face search feeding downloads                          | 3          | Q1 (manifest), Q2 (HF token)   |
-| 2b. Home           | Live CPU, RAM, GPU, GPU memory, disk and temperature; server panel; recent requests | 2          | GPU vendors to support first   |
-| 5. Tray and polish | Tray icon, tray panel (start/stop, model, live usage), shortcuts, long lists, a11y  | 2, 2b      | decided: tray is required      |
+| Phase              | Delivers                                                                             | Depends on | Needs an owner decision        |
+| ------------------ | ------------------------------------------------------------------------------------ | ---------- | ------------------------------ |
+| 0. Foundations     | Settings, models folder, error type, typed IPC layer, domain types                   | none       | none (defaults proposed below) |
+| 1. Local models    | Scan, list, shard grouping, delete with space freed                                  | 0          | none                           |
+| 2. Server          | Start and stop `llama-server`, logs, health, flags                                   | 0, 1       | Q4 (which build ships)         |
+| 3. Downloads       | Queue, streamed transfer, resume, SHA-256, cancel                                    | 0, 1       | Q3 (cancelled `.part` files)   |
+| 4. Browse          | Curated manifest and Hugging Face search feeding downloads                           | 3          | Q1 (manifest), Q2 (HF token)   |
+| 2b. Home           | Live CPU, RAM, GPU, GPU memory, disk and temperature; server panel; recent requests  | 2          | GPU vendors to support first   |
+| 5. Tray and polish | Tray icon, tray panel (start/stop, model, live usage), shortcuts, long lists, a11y   | 2, 2b      | decided: tray is required      |
 | 5b. Router mode    | API clients pick any installed model; loaded on demand, least recently used unloaded | 2, 2b, 5   | decided: build it (2026-12-19) |
-| 6. Release         | Per-OS installers with sidecars, CI, version bumps                                  | all        | Q4                             |
+| 6. Release         | Per-OS installers with sidecars, CI, version bumps                                   | all        | Q4                             |
 
 Local models come before downloads because they need no network, fix the shape of a "model on disk" that every later phase reuses, and give the server something to load from files the user already has. The server comes before downloads because it is the riskier lifecycle work (process trees, Windows kill semantics) and is worth proving early. Browse comes last among the features because it only feeds the download queue.
 
@@ -120,10 +120,10 @@ Goal: find a model and queue it in one step.
 
 Decided by the owner on 2026-12-19: API clients choose the model, from every installed model, without anyone loading it first in Dockyard. The pinned build (b13494) supports this as llama-server's router mode; checked in its README.
 
-- **Two modes, chosen in Settings and on the server panel:** *Single model* (today's behaviour, one model picked in Dockyard) and *All models* (router). The choice is remembered. Router is the suggested default once it ships.
+- **Two modes, chosen in Settings and on the server panel:** _Single model_ (today's behaviour, one model picked in Dockyard) and _All models_ (router). The choice is remembered. Router is the suggested default once it ships.
 - **Starting the router:** llama-server with no model, `--models-dir <models folder>`, `--models-max N` (Settings, default 2), `--models-autoload`, the same host and port, and the launch options as defaults that each model instance inherits. A **memory cap** setting (owner asked, 2026-12-19): the user sets the most GPU memory Dockyard's models may use, and Dockyard passes `--models-memory-margin` = device total minus cap. Check whether the margin also covers system RAM for CPU-offloaded layers; if not, Dockyard enforces a RAM cap itself by unloading the least recently used model when the summed RSS goes over. The cap is soft: a busy model is never unloaded, and a single model larger than the cap still loads, with a warning. Unloading is least recently used first; a model serving a request is never unloaded.
 - **Model names:** the router names models by file. Check what id it gives a sharded set and a file in a subfolder, and whether it matches our `modelTitle`; if not, generate a `--models-preset` INI from our scan (one section per model, with an alias) so `/v1/models` shows clean names and shards count as one model.
-- **Status:** the server state machine stays (stopped, starting, running, stopping, crashed) for the router process. A new *loaded models* list comes from polling the router's `GET /models` (state per model: unloaded, loading, loaded) every 2 s while a window listens, and from its log lines. Shown on Home, in the dock and in the tray panel and tooltip ("2 models loaded").
+- **Status:** the server state machine stays (stopped, starting, running, stopping, crashed) for the router process. A new _loaded models_ list comes from polling the router's `GET /models` (state per model: unloaded, loading, loaded) every 2 s while a window listens, and from its log lines. Shown on Home, in the dock and in the tray panel and tooltip ("2 models loaded").
 - **Actions per model:** Load and Unload buttons (`POST /models/load`, `POST /models/unload?wait=1`) in Models and on Home, so a user can warm a model before a client asks for it. Deleting a loaded model unloads it first.
 - **Folder changes:** the models watcher already rescans; in router mode, also regenerate the preset and let the router reload it (or restart the router when it is idle).
 - **Memory figures:** per-model RSS comes from the child processes the router spawns. Find them through the job object (Windows) or as children of the router's pid, so "server memory" on Home sums them.

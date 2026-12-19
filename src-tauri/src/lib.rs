@@ -33,6 +33,7 @@ pub fn run() {
                 settings_file,
                 default_models_dir,
                 Some(data_dir.join("llama-server.pid")),
+                data_dir.clone(),
             );
             state.restart_watcher(app.handle());
             // A crash of an earlier run may have left a server behind on
@@ -64,6 +65,9 @@ pub fn run() {
             commands::server_connect,
             commands::start_server,
             commands::stop_server,
+            commands::start_router,
+            commands::load_model,
+            commands::unload_model,
             commands::recommended_models,
             commands::search_models,
             commands::repo_files,

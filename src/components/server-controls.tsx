@@ -1,8 +1,10 @@
 import {
   ChevronDownIcon,
   ChevronUpIcon,
+  MemoryStickIcon,
   PlayIcon,
   SquareIcon,
+  XIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -10,54 +12,81 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Toggle } from "@/components/ui/toggle";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { UnavailableAction } from "@/components/unavailable-action";
-import { modelTitle } from "@/domain/models";
+import { formatBytes } from "@/domain/bytes";
+import { type LocalModel, modelTitle } from "@/domain/models";
 import {
+  activeModels,
   formatDuration,
   isBusy,
+  isRouter,
   type LogLine,
   logTone,
+  type RouterModel,
   type ServerStatus,
   STATUS_LABELS,
+  servedModelId,
   startBlocker,
 } from "@/domain/server";
+import type { ServeMode } from "@/domain/settings";
 import { formatShortcut, SHORTCUTS } from "@/domain/shortcuts";
 import { isMac } from "@/lib/platform";
 import { useNow } from "@/lib/use-now";
 import { useModelScan } from "@/queries/models";
 import {
+  useModelAction,
   useServerCommandPending,
+  useStartRouter,
   useStartServer,
   useStopServer,
 } from "@/queries/server";
+import { useSettings, useUpdateSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
 import { useServer, useServerPrefs } from "@/state/server";
 
-/** Everything a control needs to start or stop the server for a model. */
+/** The serve mode chosen in settings; one model until settings load. */
+export function useServeMode(): ServeMode {
+  return useSettings().data?.server.mode ?? "single";
+}
+
+/**
+ * Everything a control needs to start or stop the server: for one model,
+ * or in router mode for every installed model.
+ */
 export function useServerControl(preferredModelId?: string | null) {
   const status = useServer((s) => s.status);
   const binaryAvailable = useServer((s) => s.binaryAvailable);
   const lastModelId = useServerPrefs((s) => s.lastModelId);
+  const mode = useServeMode();
   const scan = useModelScan();
   const start = useStartServer();
+  const startRouter = useStartRouter();
   const stop = useStopServer();
   const pending = useServerCommandPending();
 
-  const targetId =
-    preferredModelId ??
-    (status.state === "stopped" ? lastModelId : status.model.id);
+  const targetId = preferredModelId ?? servedModelId(status) ?? lastModelId;
   const target =
     scan.data?.models.find((model) => model.id === targetId) ?? null;
-  const blocker = startBlocker({ binaryAvailable, status, model: target });
-  const error = start.error ?? stop.error;
+  const installed = (scan.data?.models ?? []).filter((m) => m.complete).length;
+  const blocker = startBlocker({
+    binaryAvailable,
+    status,
+    mode,
+    model: target,
+    installed,
+  });
+  const error = start.error ?? startRouter.error ?? stop.error;
 
   return {
     status,
+    mode,
     target,
     blocker,
     error: error?.message ?? null,
     start: () => {
-      if (target) start.mutate(target.id);
+      if (mode === "router") startRouter.mutate();
+      else if (target) start.mutate(target.id);
     },
     stop: () => stop.mutate(),
     pending,
@@ -102,10 +131,18 @@ export function ServerStartStop({
   size?: "sm" | "lg";
   className?: string;
 }) {
-  const { status, blocker, target } = control;
+  const { status, blocker, target, mode } = control;
   if (status.state === "starting" || status.state === "running") {
-    const switching = target !== null && target.id !== status.model.id;
-    if (switching && !blocker) {
+    // The chosen mode or model differs from what runs: offer to switch.
+    const switchLabel =
+      mode === "router"
+        ? isRouter(status)
+          ? null
+          : "Serve all models"
+        : target !== null && target.id !== servedModelId(status)
+          ? `Switch to ${modelTitle(target)}`
+          : null;
+    if (switchLabel && !blocker) {
       return (
         <Button
           size={size}
@@ -114,7 +151,7 @@ export function ServerStartStop({
           disabled={control.pending}
         >
           <PlayIcon />
-          Switch to {modelTitle(target)}
+          {switchLabel}
         </Button>
       );
     }
@@ -272,5 +309,199 @@ export function ServerLogToggle() {
       {logOpen ? "Hide output" : "Show output"}
       <Kbd>{formatShortcut(SHORTCUTS.toggleLog, isMac)}</Kbd>
     </Button>
+  );
+}
+
+const MODE_LABELS: Record<ServeMode, string> = {
+  single: "One model",
+  router: "All models",
+};
+
+/**
+ * Chooses between serving one model picked here and serving every model,
+ * with apps picking by name. Saved at once; applies on the next start.
+ */
+export function ServeModeSwitch({ className }: { className?: string }) {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const mode = settings.data?.server.mode ?? "single";
+  return (
+    <ToggleGroup
+      aria-label="What the server offers"
+      variant="outline"
+      size="sm"
+      spacing={0}
+      className={className}
+      value={[mode]}
+      disabled={!settings.data || update.isPending}
+      onValueChange={(values) => {
+        const next = values[0];
+        if (!settings.data || (next !== "single" && next !== "router")) return;
+        if (next === mode) return;
+        update.mutate({
+          ...settings.data,
+          server: { ...settings.data.server, mode: next },
+        });
+      }}
+    >
+      {(["single", "router"] as const).map((value) => (
+        <ToggleGroupItem
+          key={value}
+          value={value}
+          className="px-3 aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+        >
+          {MODE_LABELS[value]}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+/** Load or Unload for one model, while the server runs all models. */
+export function ModelLoadButton({
+  model,
+  size = "sm",
+}: {
+  model: LocalModel;
+  size?: "sm" | "xs";
+}) {
+  const status = useServer((s) => s.status);
+  const routerModels = useServer((s) => s.models);
+  const action = useModelAction();
+  const entry = routerModels.find((m) => m.id === model.id);
+  const busy =
+    action.isPending && action.variables?.id === model.id
+      ? action.variables.action
+      : null;
+
+  if (!(status.state === "running" && isRouter(status))) {
+    return (
+      <UnavailableAction
+        reason="Start the server for all models to load this one."
+        size={size}
+      >
+        <MemoryStickIcon />
+        Load
+      </UnavailableAction>
+    );
+  }
+  if (!entry) {
+    return (
+      <UnavailableAction
+        reason="The server does not list this model yet."
+        size={size}
+      >
+        <MemoryStickIcon />
+        Load
+      </UnavailableAction>
+    );
+  }
+  const loaded = entry.state === "loaded" || entry.state === "loading";
+  return (
+    <span className="flex flex-col gap-1">
+      <Button
+        size={size}
+        variant="outline"
+        disabled={busy !== null || entry.state === "loading"}
+        onClick={() =>
+          action.mutate({ id: model.id, action: loaded ? "unload" : "load" })
+        }
+      >
+        {loaded ? <XIcon /> : <MemoryStickIcon />}
+        {busy === "unload"
+          ? "Unloading…"
+          : busy === "load" || entry.state === "loading"
+            ? "Loading…"
+            : loaded
+              ? "Unload"
+              : "Load"}
+      </Button>
+      {action.error && action.variables?.id === model.id ? (
+        <span className="text-destructive text-xs">{action.error.message}</span>
+      ) : null}
+    </span>
+  );
+}
+
+const LOAD_LABELS: Record<RouterModel["state"], string> = {
+  unloaded: "Not loaded",
+  loading: "Loading…",
+  loaded: "Loaded",
+  sleeping: "Asleep",
+  failed: "Failed to load",
+};
+
+/**
+ * The models the router holds in memory now, each with Unload. Names are
+ * the ones apps send in the request's model field.
+ */
+export function LoadedModels({
+  compact = false,
+  className,
+}: {
+  compact?: boolean;
+  className?: string;
+}) {
+  const models = useServer((s) => s.models);
+  const scan = useModelScan();
+  const action = useModelAction();
+  const active = activeModels(models);
+  const failed = models.filter((m) => m.state === "failed");
+  const shown = [...active, ...failed];
+
+  if (shown.length === 0) {
+    return (
+      <p className={`text-muted-foreground text-sm ${className ?? ""}`}>
+        No model loaded. Apps load one by naming it in the request's model
+        field.
+      </p>
+    );
+  }
+  return (
+    <ul
+      aria-label="Loaded models"
+      className={`flex flex-col ${className ?? ""}`}
+    >
+      {shown.map((entry) => {
+        const local = scan.data?.models.find((m) => m.id === entry.id);
+        const pending = action.isPending && action.variables?.id === entry.id;
+        return (
+          <li
+            key={entry.id}
+            className="flex items-center gap-2.5 border-b py-1.5 last:border-b-0"
+          >
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate font-medium text-sm">
+                {local ? modelTitle(local) : entry.alias}
+              </span>
+              {compact ? null : (
+                <span className="truncate font-mono text-muted-foreground text-xs">
+                  {entry.alias}
+                </span>
+              )}
+            </span>
+            <span
+              className={`shrink-0 text-xs tabular-nums ${entry.state === "failed" ? "text-destructive" : "text-muted-foreground"}`}
+            >
+              {entry.state === "loaded" && entry.gpuMemory !== null
+                ? `${formatBytes(entry.gpuMemory)} GPU`
+                : LOAD_LABELS[entry.state]}
+            </span>
+            {entry.state === "failed" ? null : (
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={pending || entry.state === "loading"}
+                onClick={() =>
+                  action.mutate({ id: entry.id, action: "unload" })
+                }
+              >
+                {pending ? "Unloading…" : "Unload"}
+              </Button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

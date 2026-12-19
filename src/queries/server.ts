@@ -3,7 +3,14 @@ import { useEffect } from "react";
 import type { AppError } from "@/domain/app-error";
 import { toAppError } from "@/domain/app-error";
 import type { ServerStatus } from "@/domain/server";
-import { connectServer, startServer, stopServer } from "@/lib/tauri/server";
+import {
+  connectServer,
+  loadModel,
+  startRouter,
+  startServer,
+  stopServer,
+  unloadModel,
+} from "@/lib/tauri/server";
 import { hasNativeWindow } from "@/lib/tauri/window";
 import { useServer, useServerPrefs } from "@/state/server";
 
@@ -37,6 +44,24 @@ export function useStartServer() {
     mutationKey: SERVER_MUTATION.concat("start"),
     mutationFn: startServer,
     onMutate: (modelId) => setLastModelId(modelId),
+  });
+}
+
+export function useStartRouter() {
+  return useMutation<ServerStatus, AppError, void>({
+    mutationKey: SERVER_MUTATION.concat("router"),
+    mutationFn: () => startRouter(),
+  });
+}
+
+export type ModelAction = { id: string; action: "load" | "unload" };
+
+/** Loads or unloads one model in router mode. */
+export function useModelAction() {
+  return useMutation<void, AppError, ModelAction>({
+    mutationKey: ["router-model"],
+    mutationFn: ({ id, action }) =>
+      action === "load" ? loadModel(id) : unloadModel(id),
   });
 }
 

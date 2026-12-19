@@ -14,7 +14,13 @@ import {
   startBlocker,
 } from "./server";
 
-const model = { id: "a.gguf", name: "A", host: "127.0.0.1", port: 8080 };
+const model = {
+  mode: "single",
+  id: "a.gguf",
+  name: "A",
+  host: "127.0.0.1",
+  port: 8080,
+} as const;
 const line = (
   seq: number,
   text = "x",
@@ -54,6 +60,7 @@ describe("parsing", () => {
       parseServerConnection({
         status: { state: "stopped" },
         logs: [],
+        models: [],
         binaryAvailable: false,
       }).binaryAvailable,
     ).toBe(false);
@@ -111,6 +118,8 @@ describe("startBlocker", () => {
       startBlocker({
         binaryAvailable: false,
         status: stopped,
+        mode: "single",
+        installed: 1,
         model: { complete: true },
       }),
     ).toMatch(/not installed/);
@@ -118,16 +127,26 @@ describe("startBlocker", () => {
       startBlocker({
         binaryAvailable: true,
         status: { state: "stopping", model },
+        mode: "single",
+        installed: 1,
         model: { complete: true },
       }),
     ).toMatch(/Wait/);
     expect(
-      startBlocker({ binaryAvailable: true, status: stopped, model: null }),
+      startBlocker({
+        binaryAvailable: true,
+        status: stopped,
+        mode: "single",
+        installed: 1,
+        model: null,
+      }),
     ).toMatch(/Pick a model/);
     expect(
       startBlocker({
         binaryAvailable: true,
         status: stopped,
+        mode: "single",
+        installed: 1,
         model: { complete: false },
       }),
     ).toMatch(/missing parts/);
@@ -135,9 +154,22 @@ describe("startBlocker", () => {
       startBlocker({
         binaryAvailable: true,
         status: stopped,
+        mode: "single",
+        installed: 1,
         model: { complete: true },
       }),
     ).toBeNull();
+  });
+
+  it("needs only an installed model in router mode", () => {
+    const input = {
+      binaryAvailable: true,
+      status: stopped,
+      mode: "router",
+      model: null,
+    } as const;
+    expect(startBlocker({ ...input, installed: 0 })).toMatch(/Download/);
+    expect(startBlocker({ ...input, installed: 2 })).toBeNull();
   });
 });
 
@@ -179,11 +211,59 @@ describe("requestTimings", () => {
     expect(requestTimings(logs)).toEqual([
       {
         task: 0,
+        model: null,
         atMs: 5000,
         promptTokens: 10,
         generatedTokens: 8,
         tokensPerSecond: 8.13,
       },
     ]);
+  });
+
+  it("names the model in router mode, where task numbers repeat", () => {
+    const logs = [
+      at(1, "Starting all models on port 8080", "dockyard"),
+      at(
+        2,
+        "0.14.07 I srv          load: spawning server instance with name=Qwen3-8B-Q6_K on port 52742",
+      ),
+      at(
+        3,
+        "[52742] 0.10.3 I slot print_timing: id  0 | task 0 |       total time =    1093.61 ms /    22 tokens",
+      ),
+      at(
+        4,
+        "0.30.66 I srv          load: spawning server instance with name=gemma-4 on port 52751",
+      ),
+      at(
+        5,
+        "[52751] 0.22.0 I slot print_timing: id  0 | task 0 |       total time =    4745.31 ms /    26 tokens",
+      ),
+    ];
+    expect(requestTimings(logs).map((r) => r.model)).toEqual([
+      "gemma-4",
+      "Qwen3-8B-Q6_K",
+    ]);
+  });
+
+  it("reads router models", () => {
+    expect(
+      parseServerEvent({
+        kind: "models",
+        models: [{ id: "a", alias: "A", state: "loaded", gpuMemory: 5 }],
+      }),
+    ).toEqual({
+      kind: "models",
+      models: [{ id: "a", alias: "A", state: "loaded", gpuMemory: 5 }],
+    });
+    expect(
+      parseServerStatus({
+        state: "stopping",
+        model: { mode: "router", host: "h", port: 1 },
+      }),
+    ).toEqual({
+      state: "stopping",
+      model: { mode: "router", host: "h", port: 1 },
+    });
   });
 });

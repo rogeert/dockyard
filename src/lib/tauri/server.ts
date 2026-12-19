@@ -1,5 +1,6 @@
 import { Channel } from "@tauri-apps/api/core";
 import { toAppError } from "@/domain/app-error";
+import { isVoid } from "@/domain/models";
 import {
   parseServerConnection,
   parseServerEvent,
@@ -31,6 +32,19 @@ export function connectServer(
 
 export function startServer(modelId: string): Promise<ServerStatus> {
   return call("start_server", parseServerStatus, { modelId });
+}
+
+/** Serves every installed model; apps pick one by name. */
+export function startRouter(): Promise<ServerStatus> {
+  return call("start_router", parseServerStatus);
+}
+
+export function loadModel(id: string): Promise<void> {
+  return call("load_model", isVoid, { id });
+}
+
+export function unloadModel(id: string): Promise<void> {
+  return call("unload_model", isVoid, { id });
 }
 
 export function stopServer(): Promise<ServerStatus> {

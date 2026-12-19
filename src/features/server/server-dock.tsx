@@ -7,9 +7,11 @@ import {
   ServerUptime,
   useServerControl,
 } from "@/components/server-controls";
+import { activeModels, servedLabel } from "@/domain/server";
 import { endpointUrl } from "@/domain/settings";
 import { useSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
+import { useServer } from "@/state/server";
 
 /**
  * The server docked along the bottom of the window: status, model, endpoint
@@ -26,8 +28,13 @@ export function ServerDock() {
         ? endpointUrl(settings.data.server)
         : null
       : endpointUrl(status.model);
+  const loaded = activeModels(useServer((s) => s.models)).length;
   const modelName =
-    status.state === "stopped" ? "No model loaded" : status.model.name;
+    status.state === "stopped"
+      ? "No model loaded"
+      : status.model.mode === "router"
+        ? `All models, ${loaded} loaded`
+        : servedLabel(status.model);
 
   return (
     <section aria-label="Server" className="flex shrink-0 flex-col bg-pane">

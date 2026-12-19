@@ -88,6 +88,10 @@ const RESERVED: &[&str] = &[
     "--models-dir",
     "--models-preset",
     "--models-max",
+    "--models-memory-margin",
+    "--models-autoload",
+    "--no-models-autoload",
+    "--service-sock",
     "--api-key-file",
     "--ssl-key-file",
     "--ssl-cert-file",
@@ -158,6 +162,49 @@ pub fn build_args(
         model.as_os_str().to_owned(),
         "--alias".into(),
         alias.into(),
+    ];
+    args.extend(common_args(host, port, options));
+    args
+}
+
+/// How the router decides what stays loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RouterLimits {
+    /// Most models loaded at once; 0 means no limit.
+    pub max_loaded: u32,
+    /// GPU memory, in MiB, to keep free on each device; 0 turns it off.
+    pub keep_free_mib: u64,
+}
+
+/// Builds arguments for llama-server's router mode: no model of its own,
+/// the models listed in `preset`, each loaded when a request names it. The
+/// launch options become defaults that every model instance inherits.
+pub fn build_router_args(
+    preset: &Path,
+    host: IpAddr,
+    port: u16,
+    options: &LaunchOptions,
+    limits: RouterLimits,
+) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec![
+        "--models-preset".into(),
+        preset.as_os_str().to_owned(),
+        "--models-max".into(),
+        limits.max_loaded.to_string().into(),
+        "--models-autoload".into(),
+    ];
+    if limits.keep_free_mib > 0 {
+        args.extend([
+            "--models-memory-margin".into(),
+            limits.keep_free_mib.to_string().into(),
+        ]);
+    }
+    args.extend(common_args(host, port, options));
+    args
+}
+
+fn common_args(host: IpAddr, port: u16, options: &LaunchOptions) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec![
         "--host".into(),
         host.to_string().into(),
         "--port".into(),

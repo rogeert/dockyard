@@ -51,11 +51,23 @@ describe("parseSettings", () => {
     expect(
       parseSettings({
         modelsDir: "C:\\Users\\me\\Documents\\Dockyard\\models",
-        server: { host: "127.0.0.1", port: 8080, launch: LAUNCH },
+        server: {
+          host: "127.0.0.1",
+          port: 8080,
+          mode: "router",
+          router: { maxLoaded: 2, memoryCapMib: 0 },
+          launch: LAUNCH,
+        },
       }),
     ).toEqual({
       modelsDir: "C:\\Users\\me\\Documents\\Dockyard\\models",
-      server: { host: "127.0.0.1", port: 8080, launch: LAUNCH },
+      server: {
+        host: "127.0.0.1",
+        port: 8080,
+        mode: "router",
+        router: { maxLoaded: 2, memoryCapMib: 0 },
+        launch: LAUNCH,
+      },
     });
   });
 

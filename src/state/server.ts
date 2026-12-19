@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import {
   appendLogs,
   type LogLine,
+  type RouterModel,
   type ServerConnection,
   type ServerEvent,
   type ServerStatus,
@@ -17,9 +18,12 @@ type ServerState = {
   binaryAvailable: boolean;
   status: ServerStatus;
   logs: LogLine[];
+  /** Router mode: every model and whether it is loaded. */
+  models: RouterModel[];
   eventError: string | null;
   /** Set once a status event arrives; the snapshot must not overwrite it. */
   statusFromEvent: boolean;
+  modelsFromEvent: boolean;
   receive: (event: ServerEvent) => void;
   connect: (connection: ServerConnection) => void;
   setEventError: (message: string) => void;
@@ -31,18 +35,26 @@ export const useServer = create<ServerState>()((set) => ({
   binaryAvailable: true,
   status: { state: "stopped" },
   logs: [],
+  models: [],
   eventError: null,
   statusFromEvent: false,
+  modelsFromEvent: false,
   receive: (event) =>
-    set((state) =>
-      event.kind === "status"
-        ? { status: event.status, statusFromEvent: true }
-        : { logs: appendLogs(state.logs, event.lines, LOG_CAPACITY) },
-    ),
-  connect: ({ status, logs, binaryAvailable }) =>
+    set((state) => {
+      switch (event.kind) {
+        case "status":
+          return { status: event.status, statusFromEvent: true };
+        case "logs":
+          return { logs: appendLogs(state.logs, event.lines, LOG_CAPACITY) };
+        case "models":
+          return { models: event.models, modelsFromEvent: true };
+      }
+    }),
+  connect: ({ status, logs, models, binaryAvailable }) =>
     set((state) => ({
       connected: true,
       status: state.statusFromEvent ? state.status : status,
+      models: state.modelsFromEvent ? state.models : models,
       binaryAvailable,
       logs: appendLogs(state.logs, logs, LOG_CAPACITY),
     })),

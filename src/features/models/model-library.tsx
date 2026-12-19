@@ -14,8 +14,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { CopyButton } from "@/components/copy-button";
 import {
+  ModelLoadButton,
   ServerStartStop,
+  useServeMode,
   useServerControl,
 } from "@/components/server-controls";
 import {
@@ -84,6 +87,7 @@ import {
   useOpenModelsFolder,
   useRevealModel,
 } from "@/queries/models";
+import { useServer } from "@/state/server";
 
 type DeleteTarget =
   | { kind: "model"; model: LocalModel }
@@ -467,6 +471,7 @@ export function ModelLibraryDetail() {
             </div>
           ))}
         </dl>
+        <ModelApiName model={model} />
         <p className="-mt-2 text-muted-foreground text-xs">
           Dockyard checks SHA-256 for the files it downloads. Files added by
           hand have nothing to check against.
@@ -609,8 +614,26 @@ export function ModelLibraryEmpty({ onDiscover }: { onDiscover: () => void }) {
   );
 }
 
-/** Starts, switches to or stops serving this model. */
+/**
+ * One model: starts, switches to or stops serving it. All models: loads or
+ * unloads it in the running server.
+ */
 function ModelServeButton({ model }: { model: LocalModel }) {
+  const mode = useServeMode();
   const control = useServerControl(model.id);
+  if (mode === "router") return <ModelLoadButton model={model} />;
   return <ServerStartStop control={control} />;
+}
+
+/** The name apps send in the request's model field to use this model. */
+function ModelApiName({ model }: { model: LocalModel }) {
+  const routed = useServer((s) => s.models.find((m) => m.id === model.id));
+  const name = routed?.alias ?? model.stem;
+  return (
+    <p className="flex items-center gap-2 text-sm">
+      <span className="text-muted-foreground">Name for apps</span>
+      <span className="font-mono text-xs">{name}</span>
+      <CopyButton text={name} label="Copy the model name" />
+    </p>
+  );
 }

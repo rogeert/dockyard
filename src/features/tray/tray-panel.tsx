@@ -134,7 +134,7 @@ export function TrayPanel() {
   return (
     <TrayContext value={{ models, choice, setChoice: setPicked }}>
       <TooltipProvider delay={400}>
-        <main className="flex h-screen flex-col overflow-hidden border bg-background text-foreground">
+        <main className="flex h-screen flex-col overflow-hidden rounded-[12px] border bg-background text-foreground">
           <TrayHeader />
           <TrayServer />
           <TrayUsage />

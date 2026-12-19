@@ -66,6 +66,7 @@ fn build(app: &AppHandle, server: &ServerManager) -> tauri::Result<()> {
                 button: MouseButton::Left,
                 button_state,
                 position,
+                rect,
                 ..
             } = event
             else {
@@ -82,7 +83,7 @@ fn build(app: &AppHandle, server: &ServerManager) -> tauri::Result<()> {
                     if OPEN_ON_PRESS.swap(false, Ordering::SeqCst) || visible {
                         hide_panel(app);
                     } else {
-                        show_panel(app, Some(position));
+                        show_panel(app, Some(Anchor { click: position, icon: rect }));
                     }
                 }
             }
@@ -178,6 +179,10 @@ fn create_panel(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .inner_size(PANEL_SIZE.0, PANEL_SIZE.1)
         .resizable(false)
         .decorations(false)
+        // Transparent, so the page can round its corners; macOS draws its
+        // shadow around the rounded shape, Windows would draw a square one.
+        .transparent(true)
+        .shadow(cfg!(target_os = "macos"))
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
@@ -185,18 +190,29 @@ fn create_panel(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .build()
 }
 
-fn show_panel(app: &AppHandle, at: Option<PhysicalPosition<f64>>) {
+/// Where the tray icon was clicked, and the icon's own rectangle.
+#[derive(Clone, Copy)]
+struct Anchor {
+    click: PhysicalPosition<f64>,
+    icon: tauri::Rect,
+}
+
+fn show_panel(app: &AppHandle, at: Option<Anchor>) {
     let Ok(panel) = create_panel(app) else { return };
     place(app, &panel, at);
     let _ = panel.show();
     let _ = panel.set_focus();
 }
 
-/// Puts the panel beside the tray icon: above it when the taskbar is at the
-/// bottom, below it when the bar is at the top, kept inside the screen.
-fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<PhysicalPosition<f64>>) {
+/// Puts the panel against the tray icon: right under it when the bar is at
+/// the top (macOS, some Linux desktops), above it when the bar is at the
+/// bottom, beside it when the bar is on a side, kept inside the screen.
+fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<Anchor>) {
     let monitor = match at {
-        Some(p) => app.monitor_from_point(p.x, p.y).ok().flatten(),
+        Some(a) => app
+            .monitor_from_point(a.click.x, a.click.y)
+            .ok()
+            .flatten(),
         None => app.primary_monitor().ok().flatten(),
     };
     let Some(monitor) = monitor else {
@@ -216,30 +232,38 @@ fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<PhysicalPosition<f64
         top + i64::from(area.size.height),
     );
     let gap = (12.0 * scale).round() as i64;
+    // Close to the icon, as a menu would be.
+    let near = (6.0 * scale).round() as i64;
     let (x, y) = match at {
-        Some(p) => {
-            let (px, py) = (p.x as i64, p.y as i64);
-            if px < left || px > right {
-                // The taskbar is on a side: open beside it.
-                let x = if px < left {
+        Some(a) => {
+            let pos = a.icon.position.to_physical::<f64>(scale);
+            let size = a.icon.size.to_physical::<f64>(scale);
+            let (ix, iy) = (pos.x as i64, pos.y as i64);
+            let (iw, ih) = (size.width as i64, size.height as i64);
+            // Some platforms report no rectangle: fall back to the click.
+            let (cx, cy, itop, ibottom) = if iw > 0 && ih > 0 {
+                (ix + iw / 2, iy + ih / 2, iy, iy + ih)
+            } else {
+                let (px, py) = (a.click.x as i64, a.click.y as i64);
+                (px, py, py, py)
+            };
+            if cx < left || cx > right {
+                let x = if cx < left {
                     left + gap
                 } else {
                     right - w - gap
                 };
-                (x, py - h / 2)
+                (x, cy - h / 2)
+            } else if cy > top + (bottom - top) / 2 {
+                (cx - w / 2, itop - h - near)
             } else {
-                let y = if py > top + (bottom - top) / 2 {
-                    py - h - gap
-                } else {
-                    py + gap
-                };
-                (px - w / 2, y)
+                (cx - w / 2, ibottom + near)
             }
         }
         // From the menu: the corner where tray icons usually live.
         None => (right - w - gap, bottom - h - gap),
     };
-    let x = x.clamp(left + gap, (right - w - gap).max(left));
-    let y = y.clamp(top + gap, (bottom - h - gap).max(top));
+    let x = x.clamp(left + near, (right - w - near).max(left));
+    let y = y.clamp(top, (bottom - h).max(top));
     let _ = panel.set_position(PhysicalPosition::new(x as i32, y as i32));
 }

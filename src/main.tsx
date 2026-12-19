@@ -18,6 +18,9 @@ import "./index.css";
   applyAppearance(resolveMode(mode, prefersDark), accent, palette);
 }
 
+// The tray panel's window is transparent so its corners can be rounded.
+if (windowLabel() === "tray") document.documentElement.classList.add("tray");
+
 const root = document.getElementById("root");
 if (!root) throw new Error("The page has no #root element.");
 

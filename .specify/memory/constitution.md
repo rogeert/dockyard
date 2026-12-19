@@ -28,7 +28,7 @@ Tauri 2, React 19 with strict TypeScript, shadcn/ui on Base UI, Tailwind 4, Zust
 
 ## Development workflow
 
-`bun run check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass before work is done. Each finished feature is reviewed by the `reviewer` agent. Commits are small and carry no attribution lines. CLAUDE.md holds the runtime guidance and is updated when a decision changes.
+`bun run check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass before work is done. Each finished feature is reviewed by the `reviewer` agent. Commits are small. CLAUDE.md holds the runtime guidance and is updated when a decision changes.
 
 ## Governance
 

@@ -135,6 +135,6 @@ You, the main agent, own the task: understand it, split it, delegate, integrate,
 3. `rust` and `frontend`. Run them in parallel only when the command and event contracts are already agreed.
 4. Run `bun run check`, and in `src-tauri/` `cargo clippy` and `cargo test`.
 5. `reviewer`, then fix what it confirms.
-6. Commit in small, focused steps as you go, using the owner's configured git identity. No `Co-Authored-By` or other attribution lines. Push only when the owner asks.
+6. Commit in small, focused steps as you go. Push only when the owner asks.
 
 **Project skills** (`.claude/skills/`, pinned in `skills-lock.json`): `frontend-design` for new UI, `grill-me` and `grilling` to stress-test a plan, `handoff` to pass work to a new session, `mcp-builder` and `skill-creator` when building those, `caveman` for terse replies when the owner asks, and the `speckit-*` skills for spec-driven work (`.specify/`).

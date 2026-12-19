@@ -9,6 +9,7 @@ import type { AppError } from "@/domain/app-error";
 import { toAppError } from "@/domain/app-error";
 import type {
   DownloadInfo,
+  ModelScores,
   Recommended,
   RepoInfo,
   SearchHit,
@@ -18,6 +19,7 @@ import {
   cancelDownload,
   clearDownload,
   connectDownloads,
+  modelScores,
   pauseDownload,
   recommendedModels,
   repoFiles,
@@ -152,4 +154,51 @@ export function useDownloadAction() {
       }
     },
   });
+}
+
+/** Repository details for a few repos with their loading and failure state, for Compare. */
+export function useRepoResults(repos: readonly string[]) {
+  const results = useQueries({
+    queries: repos.map((repo) => ({
+      queryKey: queryKeys.repo(repo),
+      queryFn: () => repoFiles(repo),
+      staleTime: 10 * 60_000,
+      retry: false,
+    })),
+  });
+  const infos = new Map<string, RepoInfo>();
+  results.forEach((result, index) => {
+    const repo = repos[index];
+    if (repo !== undefined && result.data) infos.set(repo, result.data);
+  });
+  return {
+    infos,
+    pending: results.some((r) => r.isPending),
+    error: results.find((r) => r.error)?.error?.message ?? null,
+    retry: () => {
+      for (const r of results) if (r.isError) r.refetch();
+    },
+  };
+}
+
+/** Reported benchmark scores per repository; a repo without any gives an empty list. */
+export function useModelScores(repos: readonly string[]) {
+  const results = useQueries({
+    queries: repos.map((repo) => ({
+      queryKey: ["scores", repo] as const,
+      queryFn: () => modelScores(repo),
+      staleTime: 60 * 60_000,
+      retry: false,
+    })),
+  });
+  const scores = new Map<string, ModelScores>();
+  results.forEach((result, index) => {
+    const repo = repos[index];
+    if (repo !== undefined && result.data) scores.set(repo, result.data);
+  });
+  return {
+    scores,
+    pending: results.some((r) => r.isPending),
+    failed: results.some((r) => r.isError),
+  };
 }

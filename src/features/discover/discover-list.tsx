@@ -3,6 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes } from "@/domain/bytes";
 import { type DiscoverItem, FIT_LABELS, repoAuthor } from "@/domain/discover";
 import { cn } from "@/lib/utils";
+import { CompareToggle } from "./compare-toggle";
 
 export type DiscoverRowData = DiscoverItem & {
   note: string;
@@ -45,14 +46,26 @@ export function DiscoverListbox({
   rows,
   selected,
   onPick,
+  onToggleCompare,
 }: {
   rows: DiscoverRowData[];
   selected: string | null;
   onPick: (repo: string) => void;
+  onToggleCompare: (row: DiscoverRowData) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // "c" ticks the focused model for comparison.
+    if (event.key.toLowerCase() === "c" && !event.ctrlKey && !event.metaKey) {
+      const repo = document.activeElement?.getAttribute("data-repo");
+      const row = rows.find((r) => r.repo === repo);
+      if (row) {
+        event.preventDefault();
+        onToggleCompare(row);
+      }
+      return;
+    }
     const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
     if (!keys.includes(event.key)) return;
     const options = Array.from(
@@ -110,43 +123,50 @@ function DiscoverRow({
   onPick: (repo: string) => void;
 }) {
   return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={selected}
-      tabIndex={selected ? 0 : -1}
-      data-repo={row.repo}
-      onClick={() => onPick(row.repo)}
-      className="flex w-full flex-col gap-1 border-b px-4 py-[11px] text-left outline-none [contain-intrinsic-size:auto_58px] [content-visibility:auto] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft"
-    >
-      <span className="flex items-center gap-2">
-        <span
-          aria-hidden="true"
-          className={cn(
-            "size-[7px] shrink-0 rounded-full",
-            row.fit ? DOT[row.fit] : "border border-line-strong",
-          )}
-        />
-        <span className="min-w-0 flex-1 truncate font-semibold">
-          {row.name}
-        </span>
-        {row.size !== null ? (
-          <span className="text-muted-foreground tabular-nums">
-            {formatBytes(row.size)}
+    <div className="relative border-b [contain-intrinsic-size:auto_58px] [content-visibility:auto]">
+      <button
+        type="button"
+        role="option"
+        aria-selected={selected}
+        tabIndex={selected ? 0 : -1}
+        data-repo={row.repo}
+        onClick={() => onPick(row.repo)}
+        className="flex w-full flex-col gap-1 py-[11px] pr-11 pl-4 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft"
+      >
+        <span className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "size-[7px] shrink-0 rounded-full",
+              row.fit ? DOT[row.fit] : "border border-line-strong",
+            )}
+          />
+          <span className="min-w-0 flex-1 truncate font-semibold">
+            {row.name}
           </span>
-        ) : null}
-        {row.fit ? (
-          <span className="sr-only">{FIT_LABELS[row.fit]}</span>
-        ) : null}
-      </span>
-      <span className="flex min-w-0 gap-2 pl-[15px] text-xs">
-        <span className="max-w-[45%] shrink-0 truncate font-mono text-muted-foreground">
-          {repoAuthor(row.repo)}
+          {row.size !== null ? (
+            <span className="text-muted-foreground tabular-nums">
+              {formatBytes(row.size)}
+            </span>
+          ) : null}
+          {row.fit ? (
+            <span className="sr-only">{FIT_LABELS[row.fit]}</span>
+          ) : null}
         </span>
-        <span className={cn("truncate", NOTE_TONE[row.noteTone])}>
-          {row.note}
+        <span className="flex min-w-0 gap-2 pl-[15px] text-xs">
+          <span className="max-w-[45%] shrink-0 truncate font-mono text-muted-foreground">
+            {repoAuthor(row.repo)}
+          </span>
+          <span className={cn("truncate", NOTE_TONE[row.noteTone])}>
+            {row.note}
+          </span>
         </span>
+      </button>
+      {/* Outside the option: a checkbox cannot sit inside a button. The "c" key
+        does the same from the list. */}
+      <span className="absolute top-[11px] right-3">
+        <CompareToggle repo={row.repo} name={row.name} tabIndex={-1} />
       </span>
-    </button>
+    </div>
   );
 }

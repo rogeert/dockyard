@@ -41,7 +41,7 @@ export type Hardware = {
 };
 
 /** Room kept on the GPU for the display and the driver. */
-const GPU_HEADROOM = 0.5 * GB;
+export const GPU_HEADROOM = 0.5 * GB;
 /** Size of a vision projector when the repository has one. */
 export const PROJECTOR_BYTES = 0.9 * GB;
 

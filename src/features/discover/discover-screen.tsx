@@ -1,9 +1,4 @@
-import {
-  ArrowLeftIcon,
-  CompassIcon,
-  SearchIcon,
-  WifiOffIcon,
-} from "lucide-react";
+import { CompassIcon, SearchIcon, WifiOffIcon } from "lucide-react";
 import { type ReactNode, useDeferredValue, useState } from "react";
 import {
   SplitView,
@@ -27,7 +22,6 @@ import {
   buildItem,
   type DiscoverFilter,
   type DiscoverSort,
-  type ModelKind,
 } from "@/domain/discover";
 import { itemNote } from "@/domain/discover-notes";
 import {
@@ -38,13 +32,27 @@ import {
 import { useModelScan } from "@/queries/models";
 import { useSystemSamples } from "@/queries/system";
 import { useDownloads } from "@/state/downloads";
+import {
+  CompareFitChart,
+  ComparePopularityChart,
+  CompareQuantChart,
+} from "./compare-charts";
+import { CompareScores } from "./compare-scores";
+import { CompareSpecs } from "./compare-specs";
+import { useCompare } from "./compare-store";
+import { CompareTray } from "./compare-tray";
+import {
+  CompareColumns,
+  CompareView,
+  CompareViewBody,
+  CompareViewHeader,
+} from "./compare-view";
 import { FilterChips, SortControl } from "./discover-filters";
 import {
   DiscoverListbox,
   DiscoverListSkeleton,
   type DiscoverRowData,
 } from "./discover-list";
-import { DiscoverOverview } from "./discover-overview";
 import {
   ModelDetail,
   ModelDetailHeader,
@@ -94,10 +102,9 @@ export function DiscoverScreen() {
   const [filter, setFilter] = useState<DiscoverFilter>("all");
   const [sort, setSort] = useState<DiscoverSort>("fit");
   const [picked, setPicked] = useState<string | null>(null);
-  const [view, setView] = useState<"overview" | "browse">("overview");
-  // Set when the person typed into the overview's field, so the list's own
-  // field takes over the cursor.
-  const [focusSearch, setFocusSearch] = useState(false);
+  const compareEntries = useCompare((s) => s.entries);
+  const comparing = useCompare((s) => s.open);
+  const toggleCompare = useCompare((s) => s.toggle);
 
   const searching = deferred.trim().length >= 2;
   const recommended = useRecommended();
@@ -117,10 +124,7 @@ export function DiscoverScreen() {
   const lookup = (
     searching ? hits.map((h) => h.repo) : recommendedList.map((r) => r.repo)
   ).slice(0, LOOKUP_LIMIT);
-  const infos = useRepoInfos(
-    picked && !lookup.includes(picked) ? [...lookup, picked] : lookup,
-    !searching,
-  );
+  const infos = useRepoInfos(lookup, !searching);
 
   const hardware = pc?.hardware ?? null;
   const items = searching
@@ -171,31 +175,10 @@ export function DiscoverScreen() {
 
   const listError = searching ? search.error : recommended.error;
   const loading = searching ? search.isFetching : recommended.isPending;
-  // A card on the overview can open a repo that is not in this list.
-  const opened: DiscoverRowData | null =
-    picked && !rows.some((r) => r.repo === picked)
-      ? {
-          ...buildItem(
-            { repo: picked, pipeline: null },
-            infos.get(picked),
-            hardware,
-          ),
-          note: "",
-          noteTone: "muted",
-        }
-      : null;
-  const selected =
-    rows.find((r) => r.repo === picked) ?? opened ?? rows[0] ?? null;
+  const selected = rows.find((r) => r.repo === picked) ?? rows[0] ?? null;
   const recommendedEntry =
     recommendedList.find((r) => r.repo === selected?.repo) ?? null;
   const showFoot = rows.length > 0;
-
-  const showOverview = () => {
-    setView("overview");
-    setQuery("");
-    setFilter("all");
-    setPicked(null);
-  };
 
   const clearSearch = () => {
     setQuery("");
@@ -268,33 +251,6 @@ export function DiscoverScreen() {
     );
   }
 
-  if (view === "overview") {
-    return (
-      <SplitView>
-        <SplitViewDetail>
-          <DiscoverOverview
-            pc={pc}
-            onSearch={(text) => {
-              setQuery(text);
-              setFocusSearch(true);
-              setView("browse");
-            }}
-            onCategory={(kind: ModelKind) => {
-              setFilter(kind);
-              setFocusSearch(false);
-              setView("browse");
-            }}
-            onOpen={(repo) => {
-              setPicked(repo);
-              setFocusSearch(false);
-              setView("browse");
-            }}
-          />
-        </SplitViewDetail>
-      </SplitView>
-    );
-  }
-
   return (
     <SplitView>
       <SplitViewList label="Discover">
@@ -302,22 +258,12 @@ export function DiscoverScreen() {
           title="Discover"
           count={loading ? null : rows.length}
         >
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-mx-2 -mt-1 self-start"
-            onClick={showOverview}
-          >
-            <ArrowLeftIcon />
-            Back to overview
-          </Button>
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              autoFocus={focusSearch}
               placeholder="Search Hugging Face"
               aria-label="Search Hugging Face"
               className="bg-background pl-8"
@@ -344,6 +290,9 @@ export function DiscoverScreen() {
               rows={rows}
               selected={selected?.repo ?? null}
               onPick={setPicked}
+              onToggleCompare={(row) =>
+                toggleCompare({ repo: row.repo, name: row.name })
+              }
             />
           )}
         </SplitViewListBody>
@@ -352,8 +301,27 @@ export function DiscoverScreen() {
             Green fits your GPU, amber spills into RAM.
           </p>
         ) : null}
+        <CompareTray />
       </SplitViewList>
-      <SplitViewDetail>{detail}</SplitViewDetail>
+      <SplitViewDetail>
+        {comparing && compareEntries.length >= 2 ? (
+          <CompareView entries={compareEntries} pc={pc}>
+            <CompareViewHeader />
+            <CompareViewBody>
+              <CompareColumns />
+              <CompareFitChart />
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                <CompareQuantChart />
+                <ComparePopularityChart />
+              </div>
+              <CompareSpecs />
+              <CompareScores />
+            </CompareViewBody>
+          </CompareView>
+        ) : (
+          detail
+        )}
+      </SplitViewDetail>
     </SplitView>
   );
 }

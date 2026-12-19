@@ -55,13 +55,3 @@ export function itemNote(
     .join(" · ");
   return { text, tone: "muted" };
 }
-
-/** Whether an ISO date falls within the last `days` days. */
-export function isWithinDays(
-  iso: string | null,
-  days: number,
-  nowMs: number,
-): boolean {
-  const time = iso ? Date.parse(iso) : Number.NaN;
-  return !Number.isNaN(time) && nowMs - time <= days * 86_400_000;
-}

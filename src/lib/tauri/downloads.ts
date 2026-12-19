@@ -2,8 +2,10 @@ import { Channel } from "@tauri-apps/api/core";
 import { toAppError } from "@/domain/app-error";
 import {
   type DownloadInfo,
+  type ModelScores,
   parseDownloadEvent,
   parseDownloads,
+  parseModelScores,
   parseRecommended,
   parseRepoInfo,
   parseSearchHits,
@@ -25,6 +27,11 @@ export function searchModels(
   sort: SearchSort = "downloads",
 ): Promise<SearchHit[]> {
   return call("search_models", parseSearchHits, { query, sort });
+}
+
+/** Benchmark scores reported for the model a GGUF repository was made from. */
+export function modelScores(repo: string): Promise<ModelScores> {
+  return call("model_scores", parseModelScores, { repo });
 }
 
 export function repoFiles(repo: string): Promise<RepoInfo> {

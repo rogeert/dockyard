@@ -297,3 +297,38 @@ export function downloadFor(
     null
   );
 }
+
+/** A benchmark result published on Hugging Face; most are unverified. */
+export type ReportedScore = {
+  benchmark: string;
+  task: string | null;
+  value: number;
+  verified: boolean;
+  source: string | null;
+};
+
+/** Mirrors `ModelScores` in `src-tauri/src/downloads/hf.rs`. */
+export type ModelScores = { model: string; scores: ReportedScore[] };
+
+export function parseModelScores(value: unknown): ModelScores {
+  const r = record(value, "The reported scores");
+  return {
+    model: string(r.model, "The model"),
+    scores: list(r.scores, "The scores").map((item) => {
+      const s = record(item, "A score");
+      if (typeof s.value !== "number" || !Number.isFinite(s.value)) {
+        throw new ParseError("A score is not a number.");
+      }
+      if (typeof s.verified !== "boolean") {
+        throw new ParseError("Whether a score is verified is missing.");
+      }
+      return {
+        benchmark: string(s.benchmark, "A benchmark"),
+        task: optionalString(s.task, "A task"),
+        value: s.value,
+        verified: s.verified,
+        source: optionalString(s.source, "A source"),
+      };
+    }),
+  };
+}

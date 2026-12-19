@@ -34,6 +34,7 @@ import { useRepoFiles, useStartDownload } from "@/queries/downloads";
 import { useModelScan } from "@/queries/models";
 import { useDownloads } from "@/state/downloads";
 import { useLayout } from "@/state/layout";
+import { CompareToggle } from "./compare-toggle";
 import type { PcSummary } from "./use-hardware";
 
 type DetailContext = {
@@ -205,6 +206,10 @@ export function ModelDetailHeader() {
         </ul>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <span className="flex items-center gap-1.5 text-xs">
+          <CompareToggle repo={d.repo} name={d.title} />
+          Compare
+        </span>
         <Button
           variant="outline"
           className="h-[34px]"

@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    WindowEvent,
+    AppHandle, Emitter, LogicalPosition, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
 };
 
 pub const PANEL: &str = "tray";
@@ -241,16 +241,21 @@ fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<Anchor>) {
     let drop = (2.0 * scale).round() as i64;
     let (x, y) = match at {
         Some(a) => {
-            let pos = a.icon.position.to_physical::<f64>(scale);
-            let size = a.icon.size.to_physical::<f64>(scale);
-            let (ix, iy) = (pos.x as i64, pos.y as i64);
-            let (iw, ih) = (size.width as i64, size.height as i64);
-            // Some platforms report no rectangle: fall back to the click.
-            let (cx, cy, itop, ibottom) = if iw > 0 && ih > 0 {
-                (ix + iw / 2, iy + ih / 2, iy, iy + ih)
-            } else {
-                let (px, py) = (a.click.x as i64, a.click.y as i64);
-                (px, py, py, py)
+            let (px, py) = (a.click.x as i64, a.click.y as i64);
+            // The icon's rectangle, when it is believable: some systems
+            // report none, or the whole bar's (seen on notched MacBooks),
+            // which would put the panel mid-screen. The click is always
+            // on the icon, so fall back to it.
+            let (cx, cy, itop, ibottom) = match icon_bounds(&a.icon, scale) {
+                Some((ix, iy, iw, ih))
+                    if iw <= (200.0 * scale) as i64
+                        && ih <= (100.0 * scale) as i64
+                        && (ix..=ix + iw).contains(&px)
+                        && (iy..=iy + ih).contains(&py) =>
+                {
+                    (ix + iw / 2, iy + ih / 2, iy, iy + ih)
+                }
+                _ => (px, py, py, py),
             };
             if cx < left || cx > right {
                 let x = if cx < left {
@@ -260,9 +265,10 @@ fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<Anchor>) {
                 };
                 (x, cy - h / 2)
             } else if cy > top + (bottom - top) / 2 {
-                (cx - w / 2, itop - h - near)
+                (cx - w / 2, itop.min(bottom) - h - near)
             } else {
-                (cx - w / 2, ibottom + drop)
+                // A top bar ends where the work area starts: hang from it.
+                (cx - w / 2, ibottom.max(top) + drop)
             }
         }
         // From the menu: the corner where tray icons usually live.
@@ -270,5 +276,28 @@ fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<Anchor>) {
     };
     let x = x.clamp(left + near, (right - w - near).max(left));
     let y = y.clamp(top, (bottom - h).max(top));
-    let _ = panel.set_position(PhysicalPosition::new(x as i32, y as i32));
+    #[cfg(debug_assertions)]
+    eprintln!(
+        "tray panel: click {:?}, icon {:?}, work area {:?}, scale {scale}, at ({x}, {y})",
+        at.map(|a| a.click),
+        at.map(|a| a.icon),
+        area
+    );
+    // Logical, so the move does not depend on the scale the hidden panel
+    // believes it has; macOS converts physical positions with the window's
+    // own factor, which is not the monitor's until it has been shown there.
+    let _ = panel.set_position(LogicalPosition::new(x as f64 / scale, y as f64 / scale));
+}
+
+/// The icon's bounds in physical pixels as x, y, width and height, or None
+/// when the platform reported an empty rectangle.
+fn icon_bounds(rect: &tauri::Rect, scale: f64) -> Option<(i64, i64, i64, i64)> {
+    let pos = rect.position.to_physical::<f64>(scale);
+    let size = rect.size.to_physical::<f64>(scale);
+    (size.width > 0.0 && size.height > 0.0).then_some((
+        pos.x as i64,
+        pos.y as i64,
+        size.width as i64,
+        size.height as i64,
+    ))
 }

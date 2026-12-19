@@ -1,0 +1,129 @@
+# Manual release: pick patch, minor or major in the Actions tab.
+# Bumps the version everywhere, tags it, then builds the installers for
+# Windows, macOS and Linux into a draft GitHub Release that you publish.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version to raise
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Bump, tag and draft the release
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+
+      - run: bun install --frozen-lockfile
+
+      - name: Check before releasing
+        run: bun run check
+
+      - name: Bump the version
+        id: bump
+        run: |
+          version="$(bun scripts/bump-version.ts '${{ inputs.bump }}')"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::Tag v$version already exists."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and tag
+        run: |
+          version='${{ steps.bump.outputs.version }}'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release v$version"
+          git tag -a "v$version" -m "Dockyard v$version"
+          git push origin HEAD "v$version"
+
+      - name: Draft the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version='${{ steps.bump.outputs.version }}'
+          gh release create "v$version" --draft --verify-tag \
+            --title "Dockyard v$version" --generate-notes
+          id="$(gh api "repos/${{ github.repository }}/releases" \
+            --jq ".[] | select(.tag_name == \"v$version\") | .id")"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            triple: x86_64-pc-windows-msvc
+          - name: macOS Apple silicon
+            os: macos-latest
+            triple: aarch64-apple-darwin
+          - name: Linux x64
+            os: ubuntu-22.04
+            triple: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - run: bun install --frozen-lockfile
+
+      - name: Fetch the pinned llama-server
+        run: bun run fetch:llama ${{ matrix.triple }}
+
+      # Installers carry llama-server and its libraries as resources/llama-server/.
+      - name: Bundle llama-server
+        shell: bash
+        run: |
+          cat > tauri.release.conf.json <<JSON
+          { "bundle": { "resources": { "binaries/llama-server/${{ matrix.triple }}/": "llama-server/" } } }
+          JSON
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          tauriScript: bun run tauri
+          args: --config tauri.release.conf.json

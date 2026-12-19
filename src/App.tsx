@@ -1,4 +1,9 @@
-import { DownloadIcon, HardDriveIcon, ServerIcon } from "lucide-react";
+import {
+  DownloadIcon,
+  HardDriveIcon,
+  ServerIcon,
+  SettingsIcon,
+} from "lucide-react";
 import type { ComponentType } from "react";
 import {
   Card,
@@ -7,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SettingsPanel } from "@/features/settings/settings-panel";
 import { isSection, type Section, useLayout } from "@/state/layout";
 
 type SectionInfo = {
@@ -38,6 +44,12 @@ const SECTION_INFO: Record<Section, SectionInfo> = {
     description:
       "Start llama-server with a model and flags, follow its logs, and stop it to free RAM and VRAM.",
   },
+  settings: {
+    label: "Settings",
+    icon: SettingsIcon,
+    title: "Settings",
+    description: "Where models are stored and how the server listens.",
+  },
 };
 
 export function App() {
@@ -66,12 +78,16 @@ export function App() {
         </header>
         {Object.entries(SECTION_INFO).map(([key, info]) => (
           <TabsContent key={key} value={key} className="p-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>{info.title}</CardTitle>
-                <CardDescription>{info.description}</CardDescription>
-              </CardHeader>
-            </Card>
+            {key === "settings" ? (
+              <SettingsPanel />
+            ) : (
+              <Card>
+                <CardHeader>
+                  <CardTitle>{info.title}</CardTitle>
+                  <CardDescription>{info.description}</CardDescription>
+                </CardHeader>
+              </Card>
+            )}
           </TabsContent>
         ))}
       </Tabs>

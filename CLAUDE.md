@@ -36,15 +36,15 @@ Use the question form (`AskUserQuestion`) before building the feature that needs
 
 ## Stack
 
-| Concern      | Choice                                                         |
-| ------------ | -------------------------------------------------------------- |
-| Shell        | Tauri 2 (Rust in `src-tauri/`)                                 |
-| UI           | React 19, TypeScript strict, Vite                              |
-| Components   | shadcn/ui on Base UI (`base-nova`), Tailwind 4, lucide icons   |
-| Client state | Zustand                                                        |
-| Server state | TanStack Query                                                 |
-| Inference    | `llama-server` from llama.cpp, as a Tauri sidecar              |
-| Quality      | Biome, Vitest, `cargo clippy`, `cargo test`                    |
+| Concern      | Choice                                                       |
+| ------------ | ------------------------------------------------------------ |
+| Shell        | Tauri 2 (Rust in `src-tauri/`)                               |
+| UI           | React 19, TypeScript strict, Vite                            |
+| Components   | shadcn/ui on Base UI (`base-nova`), Tailwind 4, lucide icons |
+| Client state | Zustand                                                      |
+| Server state | TanStack Query                                               |
+| Inference    | `llama-server` from llama.cpp, as a Tauri sidecar            |
+| Quality      | Biome, Vitest, `cargo clippy`, `cargo test`                  |
 
 Package manager is **Bun**. Do not use npm, pnpm or yarn, and do not commit their lockfiles.
 
@@ -114,12 +114,12 @@ Rules:
 
 You, the main agent, own the task: understand it, split it, delegate, integrate, and report. Subagents do not see this conversation, so each brief states the goal, the files, the constraints and what done looks like.
 
-| Agent       | Model  | Use for                                                                                                                                       |
-| ----------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent       | Model  | Use for                                                                                                                                                                  |
+| ----------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `architect` | opus   | Decisions that are expensive to undo: the download pipeline, the sidecar lifecycle, command and event contracts, the manifest format. Returns a plan and writes no code. |
-| `frontend`  | sonnet | React, shadcn, TanStack Query hooks, Zustand stores, styling, interaction                                                                     |
-| `rust`      | sonnet | Tauri commands, downloads, file system, the sidecar, the tray, capabilities                                                                   |
-| `reviewer`  | sonnet | Checking a finished change. Reports findings and edits nothing.                                                                               |
+| `frontend`  | sonnet | React, shadcn, TanStack Query hooks, Zustand stores, styling, interaction                                                                                                |
+| `rust`      | sonnet | Tauri commands, downloads, file system, the sidecar, the tray, capabilities                                                                                              |
+| `reviewer`  | sonnet | Checking a finished change. Reports findings and edits nothing.                                                                                                          |
 
 **Spend usage where it matters:**
 

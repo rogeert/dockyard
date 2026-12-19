@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export const SECTIONS = ["browse", "library", "server"] as const;
+export const SECTIONS = ["browse", "library", "server", "settings"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 type LayoutState = {

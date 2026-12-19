@@ -9,6 +9,7 @@ import { SettingsAppearance } from "./settings-appearance";
 import {
   SettingsForm,
   SettingsFormActions,
+  SettingsFormLaunch,
   SettingsFormModelsFolder,
   SettingsFormServer,
 } from "./settings-form";
@@ -41,6 +42,9 @@ export function SettingsPanel() {
           </SettingsGroup>
           <SettingsGroup title="Server">
             <SettingsFormServer />
+          </SettingsGroup>
+          <SettingsGroup title="How models run">
+            <SettingsFormLaunch />
           </SettingsGroup>
           <SettingsFormActions />
         </SettingsForm>

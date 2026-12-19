@@ -83,6 +83,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         useLayout.getState().showSection(action.section);
         return;
       }
+      if (action.kind === "toggleLog") {
+        useLayout.getState().toggleLog();
+        return;
+      }
       // Read the latest mode here so the listener is bound once.
       const { mode: current, setMode: set } = useAppearance.getState();
       const prefersDark = window.matchMedia(

@@ -12,6 +12,8 @@ import {
   AppShellScreen,
   AppShellTitleBar,
 } from "@/features/shell/app-shell";
+import { useModelsWatcher } from "@/queries/models";
+import { useServerConnection } from "@/queries/server";
 import { useLayout } from "@/state/layout";
 
 function Screen({ section }: { section: Section }) {
@@ -28,7 +30,10 @@ function Screen({ section }: { section: Section }) {
 }
 
 export function App() {
+  useServerConnection();
+  useModelsWatcher();
   const section = useLayout((s) => s.section);
+  const logOpen = useLayout((s) => s.logOpen);
   return (
     <AppShell>
       <AppShellTitleBar />
@@ -38,7 +43,8 @@ export function App() {
           <AppShellScreen>
             <Screen section={section} />
           </AppShellScreen>
-          {section === "home" ? null : <ServerDock />}
+          {/* Home has its own server panel; the dock still opens there for the log. */}
+          {section !== "home" || logOpen ? <ServerDock /> : null}
         </AppShellMain>
       </AppShellBody>
     </AppShell>

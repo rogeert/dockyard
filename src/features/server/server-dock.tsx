@@ -1,45 +1,56 @@
-import { PlayIcon } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { UnavailableAction } from "@/components/unavailable-action";
+import {
+  ServerLog,
+  ServerLogToggle,
+  ServerStartStop,
+  ServerStatusBadge,
+  ServerUptime,
+  useServerControl,
+} from "@/components/server-controls";
 import { endpointUrl } from "@/domain/settings";
 import { useSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
 
 /**
- * The server docked along the bottom of every screen but Home. Until the
- * sidecar lands it can only show the stopped state, with Start explaining why
- * it is unavailable rather than pretending.
+ * The server docked along the bottom of the window: status, model, endpoint
+ * and Start or Stop, opening upwards to the output.
  */
 export function ServerDock() {
   const settings = useSettings();
-  const showSection = useLayout((s) => s.showSection);
-  const endpoint = settings.data ? endpointUrl(settings.data.server) : null;
+  const logOpen = useLayout((s) => s.logOpen);
+  const control = useServerControl();
+  const { status } = control;
+  const endpoint =
+    status.state === "stopped"
+      ? settings.data
+        ? endpointUrl(settings.data.server)
+        : null
+      : endpointUrl(status.model);
+  const modelName =
+    status.state === "stopped" ? "No model loaded" : status.model.name;
 
   return (
-    <section
-      aria-label="Server"
-      className="flex h-[50px] shrink-0 items-center gap-3.5 border-t bg-pane px-4"
-    >
-      <Badge variant="secondary" className="rounded-sm">
-        Stopped
-      </Badge>
-      <span className="font-semibold">No model loaded</span>
-      {endpoint ? (
-        <span className="font-mono text-muted-foreground text-xs">
-          {endpoint}
+    <section aria-label="Server" className="flex shrink-0 flex-col bg-pane">
+      {logOpen ? <ServerLog /> : null}
+      <div className="flex h-[50px] items-center gap-3.5 border-t px-4">
+        <ServerStatusBadge status={status} />
+        <span className="max-w-72 truncate font-semibold">{modelName}</span>
+        {endpoint ? (
+          <span className="font-mono text-muted-foreground text-xs">
+            {endpoint}
+          </span>
+        ) : null}
+        {endpoint && status.state === "running" ? (
+          <CopyButton text={endpoint} label="Copy endpoint" />
+        ) : null}
+        <ServerUptime status={status} />
+        <span className="min-w-0 flex-1 truncate text-destructive text-xs">
+          {control.error ??
+            (status.state === "crashed" ? status.message : null)}
         </span>
-      ) : null}
-      {endpoint ? <CopyButton text={endpoint} label="Copy endpoint" /> : null}
-      <div className="flex-1" />
-      <Button variant="ghost" size="sm" onClick={() => showSection("home")}>
-        Open Home
-      </Button>
-      <UnavailableAction reason="Add a model first" size="sm">
-        <PlayIcon />
-        Start
-      </UnavailableAction>
+        <ServerLogToggle />
+        <ServerStartStop control={control} />
+      </div>
     </section>
   );
 }

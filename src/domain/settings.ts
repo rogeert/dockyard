@@ -5,14 +5,54 @@ export const ALL_INTERFACES_HOST = "0.0.0.0";
 export const MIN_PORT = 1024;
 export const MAX_PORT = 65535;
 
+export const FLASH_ATTENTION = ["auto", "on", "off"] as const;
+export type FlashAttention = (typeof FLASH_ATTENTION)[number];
+
+/** Mirrors `LaunchOptions` in `src-tauri/src/server/flags.rs`. */
+export type LaunchOptions = {
+  /** 0 uses the context the model was trained with. */
+  contextSize: number;
+  /** "auto", "all" or a layer count. */
+  gpuLayers: string;
+  /** 0 lets llama-server decide. */
+  threads: number;
+  /** 0 lets llama-server decide. */
+  parallel: number;
+  flashAttention: FlashAttention;
+  extraArgs: string[];
+};
+
 /** Mirrors `Settings` in `src-tauri/src/settings.rs`. */
 export type Settings = {
   modelsDir: string;
   server: {
     host: string;
     port: number;
+    launch: LaunchOptions;
   };
 };
+
+export function isFlashAttention(value: unknown): value is FlashAttention {
+  return FLASH_ATTENTION.some((option) => option === value);
+}
+
+function parseLaunch(value: unknown): LaunchOptions {
+  const r = record(value, "Launch options");
+  if (!isFlashAttention(r.flashAttention)) {
+    throw new ParseError("Flash attention must be auto, on or off.");
+  }
+  if (!Array.isArray(r.extraArgs)) {
+    throw new ParseError("The extra arguments are not a list.");
+  }
+  return {
+    contextSize: integer(r.contextSize, "The context size"),
+    gpuLayers: string(r.gpuLayers, "The GPU layers"),
+    threads: integer(r.threads, "The thread count"),
+    parallel: integer(r.parallel, "The parallel request count"),
+    flashAttention: r.flashAttention,
+    extraArgs: r.extraArgs.map((arg) => string(arg, "An extra argument")),
+  };
+}
 
 export function parseSettings(value: unknown): Settings {
   const root = record(value, "Settings");
@@ -23,8 +63,61 @@ export function parseSettings(value: unknown): Settings {
   }
   return {
     modelsDir: string(root.modelsDir, "The models folder"),
-    server: { host: string(server.host, "The host"), port },
+    server: {
+      host: string(server.host, "The host"),
+      port,
+      launch: parseLaunch(server.launch),
+    },
   };
+}
+
+/** A whole number typed by the person, where blank means 0 ("automatic"). */
+export function countProblem(input: string, max: number): string | null {
+  const trimmed = input.trim();
+  if (trimmed === "") return null;
+  if (!/^\d+$/.test(trimmed)) return "Enter a whole number, or leave it blank.";
+  if (Number(trimmed) > max) return `Use ${max.toLocaleString("en")} or less.`;
+  return null;
+}
+
+export function gpuLayersProblem(input: string): string | null {
+  const trimmed = input.trim().toLowerCase();
+  if (trimmed === "auto" || trimmed === "all" || /^\d+$/.test(trimmed))
+    return null;
+  return "Enter auto, all, or a number of layers.";
+}
+
+/**
+ * Splits extra arguments the way a shell would for simple cases: spaces
+ * separate arguments and double quotes keep spaces inside one.
+ */
+export function splitArgs(input: string): string[] {
+  const args: string[] = [];
+  let current = "";
+  let quoted = false;
+  let started = false;
+  for (const char of input) {
+    if (char === '"') {
+      quoted = !quoted;
+      started = true;
+    } else if (/\s/.test(char) && !quoted) {
+      if (started) args.push(current);
+      current = "";
+      started = false;
+    } else {
+      current += char;
+      started = true;
+    }
+  }
+  if (started) args.push(current);
+  return args;
+}
+
+/** The reverse of `splitArgs`, for showing saved arguments in a text field. */
+export function joinArgs(args: readonly string[]): string {
+  return args
+    .map((arg) => (/\s/.test(arg) || arg === "" ? `"${arg}"` : arg))
+    .join(" ");
 }
 
 /** Plain-language problem with a port typed by the person, or null. */
@@ -46,7 +139,7 @@ export function isLoopback(host: string): boolean {
  * The OpenAI-compatible base URL apps on this computer point at. A server
  * listening on every interface is still reached locally through loopback.
  */
-export function endpointUrl(server: Settings["server"]): string {
+export function endpointUrl(server: { host: string; port: number }): string {
   const local =
     server.host === ALL_INTERFACES_HOST ? LOOPBACK_HOST : server.host;
   const host = local.includes(":") ? `[${local}]` : local;

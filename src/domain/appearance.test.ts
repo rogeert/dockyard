@@ -76,6 +76,12 @@ describe("shortcuts", () => {
     ).toBeNull();
   });
 
+  it("toggles the server log with J", () => {
+    expect(matchShortcut(press("j", { ctrlKey: true }), false)).toEqual({
+      kind: "toggleLog",
+    });
+  });
+
   it("formats per platform", () => {
     expect(formatShortcut(SHORTCUTS.toggleMode, true)).toBe("⌘⇧L");
     expect(formatShortcut(SHORTCUTS.toggleMode, false)).toBe("Ctrl Shift L");

@@ -1,10 +1,12 @@
 use crate::error::{AppError, AppResult};
 use crate::models::{self, DeleteResult, ModelFile, ModelsWatcher, ScanResult};
 use crate::paths::{ModelsDir, display_path};
+use crate::server::{self, ServedModel, ServerEvent, ServerManager, ServerSnapshot, ServerStatus};
 use crate::settings::{self, Settings};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, State};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
 
 pub struct AppState {
     settings_file: PathBuf,
@@ -16,6 +18,7 @@ pub struct AppState {
     /// One scan or delete at a time: a burst of watcher events must not start
     /// overlapping walks of a large folder.
     disk: Arc<Mutex<()>>,
+    pub server: ServerManager,
 }
 
 impl AppState {
@@ -26,6 +29,7 @@ impl AppState {
             settings: Mutex::new(settings),
             watcher: Mutex::new(None),
             disk: Arc::new(Mutex::new(())),
+            server: ServerManager::new(),
         }
     }
 
@@ -117,6 +121,11 @@ pub async fn delete_model(
     id: String,
     files: Vec<ModelFile>,
 ) -> AppResult<DeleteResult> {
+    if state.server.busy_model_id().as_deref() == Some(id.as_str()) {
+        return Err(AppError::InvalidInput(
+            "Stop the server before deleting the model it is serving.".into(),
+        ));
+    }
     let dir = state.models_dir()?;
     blocking(&state, move || {
         models::delete_model(&ModelsDir::existing(&dir)?, &id, &files)
@@ -165,4 +174,89 @@ pub async fn open_models_folder(state: State<'_, AppState>) -> AppResult<()> {
             .map_err(|e| AppError::Io(format!("The file manager could not be opened: {e}.")))
     })
     .await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerConnection {
+    #[serde(flatten)]
+    snapshot: ServerSnapshot,
+    /// False when no llama-server build is installed.
+    binary_available: bool,
+}
+
+fn resource_dir(app: &AppHandle) -> Option<PathBuf> {
+    app.path().resource_dir().ok()
+}
+
+/// Subscribes the window to server status and output, and returns what it
+/// has missed so far.
+#[tauri::command]
+pub fn server_connect(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    on_event: Channel<ServerEvent>,
+) -> ServerConnection {
+    ServerConnection {
+        snapshot: state.server.connect(on_event),
+        binary_available: server::find_binary(resource_dir(&app).as_deref()).is_some(),
+    }
+}
+
+/// Serves one model, replacing whatever was being served.
+#[tauri::command]
+pub async fn start_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    model_id: String,
+) -> AppResult<ServerStatus> {
+    let settings = state.lock()?.clone()?;
+    let binary = server::find_binary(resource_dir(&app).as_deref()).ok_or_else(|| {
+        AppError::Server(
+            "llama-server is not installed. In development, run bun run fetch:llama.".into(),
+        )
+    })?;
+    let manager = state.server.clone();
+    let dir = settings.models_dir.clone();
+    blocking(&state, move || {
+        let models = ModelsDir::existing(&dir)?;
+        let model = models::scan(&models)?
+            .models
+            .into_iter()
+            .find(|m| m.id == model_id)
+            .ok_or_else(|| {
+                AppError::InvalidInput("That model is no longer in the models folder.".into())
+            })?;
+        if !model.complete {
+            return Err(AppError::InvalidInput(
+                "This model is missing parts, so it cannot be served.".into(),
+            ));
+        }
+        let path = models.resolve_entry(Path::new(&model.id))?;
+        let host = settings.server.host;
+        let port = settings.server.port;
+        let args = server::build_args(&display_path(path), host, port, &settings.server.launch);
+        let name = model
+            .gguf
+            .as_ref()
+            .and_then(|g| g.name.clone())
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| model.stem.clone());
+        manager.start(
+            &binary,
+            &args,
+            ServedModel {
+                id: model.id,
+                name,
+                host,
+                port,
+            },
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn stop_server(state: State<'_, AppState>) -> ServerStatus {
+    state.server.stop()
 }

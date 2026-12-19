@@ -726,6 +726,7 @@ dependencies = [
 name = "dockyard"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "notify-debouncer-mini",
  "serde",
  "serde_json",
@@ -734,6 +735,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tempfile",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

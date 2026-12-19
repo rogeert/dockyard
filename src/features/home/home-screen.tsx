@@ -1,7 +1,12 @@
-import { ActivityIcon, DownloadIcon, PlayIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { ActivityIcon, DownloadIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
-import { Badge } from "@/components/ui/badge";
+import {
+  ServerStartStop,
+  ServerStatusBadge,
+  ServerUptime,
+  useServerControl,
+} from "@/components/server-controls";
 import {
   Empty,
   EmptyDescription,
@@ -9,9 +14,19 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { UnavailableAction } from "@/components/unavailable-action";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { formatBytes } from "@/domain/bytes";
+import { modelQuant, modelTitle } from "@/domain/models";
 import { endpointUrl } from "@/domain/settings";
+import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
+import { useServer, useServerPrefs } from "@/state/server";
 
 const READINGS = [
   "CPU",
@@ -65,42 +80,102 @@ export function HomeScreen() {
   );
 }
 
+/** The server, with a model picker and one Start or Stop button. */
 function HomeServer() {
   const settings = useSettings();
-  const endpoint = settings.data ? endpointUrl(settings.data.server) : null;
+  const scan = useModelScan();
+  const served = useServer((s) => s.status);
+  const lastModelId = useServerPrefs((s) => s.lastModelId);
+  const [picked, setPicked] = useState<string | null>(null);
+  const models = (scan.data?.models ?? []).filter((model) => model.complete);
+  const choice =
+    picked ??
+    (served.state === "stopped" ? lastModelId : served.model.id) ??
+    models[0]?.id ??
+    null;
+  const control = useServerControl(choice);
+  const { status } = control;
+  const endpoint =
+    status.state === "stopped"
+      ? settings.data
+        ? endpointUrl(settings.data.server)
+        : null
+      : endpointUrl(status.model);
+  const items = Object.fromEntries(
+    models.map((model) => [model.id, modelTitle(model)]),
+  );
 
   return (
     <section
       aria-label="Server"
       className="flex items-center gap-5 rounded-[10px] border bg-pane px-[18px] py-4"
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex items-center gap-2.5">
-          <Badge variant="secondary" className="rounded-sm">
-            Stopped
-          </Badge>
+          <ServerStatusBadge status={status} />
           {endpoint ? (
-            <>
-              <span className="font-mono text-muted-foreground text-xs">
-                {endpoint}
-              </span>
-              <CopyButton text={endpoint} label="Copy endpoint" />
-            </>
+            <span className="font-mono text-muted-foreground text-xs">
+              {endpoint}
+            </span>
           ) : null}
+          {endpoint && status.state === "running" ? (
+            <CopyButton text={endpoint} label="Copy endpoint" />
+          ) : null}
+          <ServerUptime status={status} />
         </div>
-        <h2 className="font-bold text-[22px]">No model loaded</h2>
-        <p className="text-muted-foreground text-sm">
-          Memory and GPU are free while the server is stopped.
+        {models.length > 0 ? (
+          <Select
+            value={choice}
+            items={items}
+            onValueChange={(value) => {
+              if (typeof value === "string") setPicked(value);
+            }}
+          >
+            <SelectTrigger
+              aria-label="Model to serve"
+              className="h-10 w-full max-w-md border-transparent bg-transparent px-1 font-bold font-heading text-[22px] hover:bg-accent"
+            >
+              <SelectValue placeholder="Pick a model" />
+            </SelectTrigger>
+            <SelectContent>
+              {models.map((model) => (
+                <SelectItem key={model.id} value={model.id}>
+                  <span className="flex w-full items-center gap-3">
+                    <span className="flex-1 truncate">{modelTitle(model)}</span>
+                    <span className="font-mono text-muted-foreground text-xs">
+                      {modelQuant(model) ?? ""}
+                    </span>
+                    <span className="text-muted-foreground text-xs tabular-nums">
+                      {formatBytes(model.size)}
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <h2 className="font-bold text-[22px]">No models yet</h2>
+        )}
+        <p
+          className={`text-sm ${status.state === "crashed" || control.error ? "text-destructive" : "text-muted-foreground"}`}
+        >
+          {control.error ??
+            (status.state === "crashed"
+              ? status.message
+              : status.state === "running"
+                ? "Apps on this computer can use the endpoint now."
+                : status.state === "starting"
+                  ? "Loading the model into memory. Large models take a while."
+                  : models.length === 0
+                    ? "Download a model in Discover, or copy GGUF files into your models folder."
+                    : "Memory and GPU are free while the server is stopped.")}
         </p>
       </div>
-      <UnavailableAction
-        reason="Add a model first"
+      <ServerStartStop
+        control={control}
         size="lg"
         className="h-[52px] rounded-[10px] px-[22px] text-[15px]"
-      >
-        <PlayIcon />
-        Start server
-      </UnavailableAction>
+      />
     </section>
   );
 }

@@ -1,4 +1,5 @@
 use crate::error::{AppError, AppResult};
+use crate::server::LaunchOptions;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -21,6 +22,7 @@ pub struct ServerDefaults {
     /// Loopback unless the person chooses otherwise.
     pub host: IpAddr,
     pub port: u16,
+    pub launch: LaunchOptions,
 }
 
 impl Default for ServerDefaults {
@@ -28,6 +30,7 @@ impl Default for ServerDefaults {
         Self {
             host: IpAddr::from([127, 0, 0, 1]),
             port: DEFAULT_PORT,
+            launch: LaunchOptions::default(),
         }
     }
 }
@@ -52,7 +55,7 @@ impl Settings {
                 "Choose a port between 1024 and 65535.".into(),
             ));
         }
-        Ok(())
+        crate::server::validate_launch(&self.server.launch)
     }
 }
 

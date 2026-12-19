@@ -10,12 +10,20 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   ALL_INTERFACES_HOST,
+  countProblem,
+  FLASH_ATTENTION,
+  type FlashAttention,
+  gpuLayersProblem,
+  isFlashAttention,
   isLoopback,
+  joinArgs,
   LOOPBACK_HOST,
   portProblem,
   type Settings,
+  splitArgs,
 } from "@/domain/settings";
 import { pickFolder } from "@/lib/tauri/settings";
 import { useUpdateSettings } from "@/queries/settings";
@@ -25,11 +33,20 @@ type Draft = {
   modelsDir: string;
   host: string;
   port: string;
+  contextSize: string;
+  gpuLayers: string;
+  threads: string;
+  parallel: string;
+  flashAttention: FlashAttention;
+  extraArgs: string;
 };
+
+type Problems = Partial<Record<keyof Draft, string>>;
 
 type SettingsFormContextValue = {
   draft: Draft;
   setDraft: (change: Partial<Draft>) => void;
+  problems: Problems;
   portError: string | null;
   dirty: boolean;
   saving: boolean;
@@ -49,11 +66,56 @@ function useSettingsForm(): SettingsFormContextValue {
   return context;
 }
 
+// Blank means "let llama-server decide", stored as 0.
+const blankZero = (n: number) => (n === 0 ? "" : String(n));
+const zeroBlank = (text: string) =>
+  text.trim() === "" ? 0 : Number(text.trim());
+
 function toDraft(settings: Settings): Draft {
+  const launch = settings.server.launch;
   return {
     modelsDir: settings.modelsDir,
     host: settings.server.host,
     port: String(settings.server.port),
+    contextSize: blankZero(launch.contextSize),
+    gpuLayers: launch.gpuLayers,
+    threads: blankZero(launch.threads),
+    parallel: blankZero(launch.parallel),
+    flashAttention: launch.flashAttention,
+    extraArgs: joinArgs(launch.extraArgs),
+  };
+}
+
+function findProblems(draft: Draft): Problems {
+  const problems: Problems = {};
+  const entries: [keyof Draft, string | null][] = [
+    ["port", portProblem(draft.port)],
+    ["contextSize", countProblem(draft.contextSize, 10_000_000)],
+    ["gpuLayers", gpuLayersProblem(draft.gpuLayers)],
+    ["threads", countProblem(draft.threads, 1024)],
+    ["parallel", countProblem(draft.parallel, 256)],
+  ];
+  for (const [key, problem] of entries) {
+    if (problem) problems[key] = problem;
+  }
+  return problems;
+}
+
+function toSettings(draft: Draft): Settings {
+  return {
+    modelsDir: draft.modelsDir,
+    server: {
+      host: draft.host,
+      port: Number(draft.port.trim()),
+      launch: {
+        contextSize: zeroBlank(draft.contextSize),
+        gpuLayers: draft.gpuLayers.trim().toLowerCase(),
+        threads: zeroBlank(draft.threads),
+        parallel: zeroBlank(draft.parallel),
+        flashAttention: draft.flashAttention,
+        extraArgs: splitArgs(draft.extraArgs),
+      },
+    },
   };
 }
 
@@ -72,24 +134,21 @@ export function SettingsForm({
   const [draft, setDraftState] = useState(saved);
   const update = useUpdateSettings();
 
-  const portError = portProblem(draft.port);
-  const dirty =
-    draft.modelsDir !== saved.modelsDir ||
-    draft.host !== saved.host ||
-    draft.port.trim() !== saved.port;
+  const problems = findProblems(draft);
+  const portError = problems.port ?? null;
+  const invalid = Object.keys(problems).length > 0;
+  const dirty = JSON.stringify(toSettings(draft)) !== JSON.stringify(settings);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!dirty || portError || update.isPending) return;
-    update.mutate({
-      modelsDir: draft.modelsDir,
-      server: { host: draft.host, port: Number(draft.port.trim()) },
-    });
+    if (!dirty || invalid || update.isPending) return;
+    update.mutate(toSettings(draft));
   };
 
   const value: SettingsFormContextValue = {
     draft,
     setDraft: (change) => setDraftState((d) => ({ ...d, ...change })),
+    problems,
     portError,
     dirty,
     saving: update.isPending,
@@ -194,11 +253,12 @@ export function SettingsFormServer() {
 }
 
 export function SettingsFormActions() {
-  const { dirty, portError, saving, saveError, reset } = useSettingsForm();
+  const { dirty, problems, saving, saveError, reset } = useSettingsForm();
+  const invalid = Object.keys(problems).length > 0;
   return (
     <div className="flex flex-col gap-2 border-t pt-5">
       <div className="flex gap-2">
-        <Button type="submit" disabled={!dirty || portError !== null || saving}>
+        <Button type="submit" disabled={!dirty || invalid || saving}>
           {saving ? "Saving…" : "Save"}
         </Button>
         <Button
@@ -216,5 +276,121 @@ export function SettingsFormActions() {
         </p>
       ) : null}
     </div>
+  );
+}
+
+const FLASH_LABELS: Record<FlashAttention, string> = {
+  auto: "Auto",
+  on: "On",
+  off: "Off",
+};
+
+/** How llama-server runs a model. Applies the next time the server starts. */
+export function SettingsFormLaunch() {
+  const { draft, setDraft, problems } = useSettingsForm();
+  const ids = {
+    context: useId(),
+    gpu: useId(),
+    parallel: useId(),
+    threads: useId(),
+    extra: useId(),
+  };
+  const field = (
+    key: "contextSize" | "gpuLayers" | "parallel" | "threads",
+    id: string,
+    label: string,
+    hint: string,
+    placeholder: string,
+  ) => (
+    <SettingsRow
+      label={label}
+      htmlFor={id}
+      hintId={`${id}-hint`}
+      hintTone={problems[key] ? "error" : "muted"}
+      hint={problems[key] ?? hint}
+    >
+      <Input
+        id={id}
+        value={draft[key]}
+        placeholder={placeholder}
+        onChange={(event) => setDraft({ [key]: event.target.value })}
+        aria-invalid={problems[key] ? true : undefined}
+        aria-describedby={`${id}-hint`}
+        className="w-40 font-mono tabular-nums"
+      />
+    </SettingsRow>
+  );
+
+  return (
+    <>
+      {field(
+        "contextSize",
+        ids.context,
+        "Context size",
+        "Tokens the model can see at once. Blank uses what the model was trained with, which can need a lot of memory.",
+        "From the model",
+      )}
+      {field(
+        "gpuLayers",
+        ids.gpu,
+        "GPU layers",
+        "auto fits what the GPU can hold, all puts every layer on it, or give a number.",
+        "auto",
+      )}
+      <SettingsRow
+        label="Flash attention"
+        hint="Faster and lighter on memory where the GPU supports it."
+      >
+        <ToggleGroup
+          aria-label="Flash attention"
+          variant="outline"
+          spacing={0}
+          value={[draft.flashAttention]}
+          onValueChange={(values) => {
+            const next = values[0];
+            if (isFlashAttention(next)) setDraft({ flashAttention: next });
+          }}
+        >
+          {FLASH_ATTENTION.map((value) => (
+            <ToggleGroupItem
+              key={value}
+              value={value}
+              className="px-4 aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+            >
+              {FLASH_LABELS[value]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </SettingsRow>
+      {field(
+        "parallel",
+        ids.parallel,
+        "Requests at once",
+        "How many requests the server answers in parallel. Blank lets llama-server decide.",
+        "Automatic",
+      )}
+      {field(
+        "threads",
+        ids.threads,
+        "CPU threads",
+        "Blank lets llama-server decide.",
+        "Automatic",
+      )}
+      <SettingsRow
+        label="Extra arguments"
+        htmlFor={ids.extra}
+        hintId={`${ids.extra}-hint`}
+        hint="Passed to llama-server as written; use quotes around values with spaces. Dockyard sets the model, host and port itself. Changes apply the next time the server starts."
+      >
+        <Input
+          id={ids.extra}
+          value={draft.extraArgs}
+          placeholder="--temp 0.7"
+          onChange={(event) => setDraft({ extraArgs: event.target.value })}
+          aria-describedby={`${ids.extra}-hint`}
+          className="font-mono text-xs"
+        />
+      </SettingsRow>
+    </>
   );
 }

@@ -2,6 +2,7 @@ mod commands;
 mod error;
 mod models;
 mod paths;
+mod server;
 mod settings;
 
 use tauri::Manager;
@@ -20,6 +21,13 @@ pub fn run() {
             let default_models_dir = base.join("Dockyard").join("models");
             let state = commands::AppState::load(settings_file, default_models_dir);
             state.restart_watcher(app.handle());
+            // A panic must not leave llama-server holding RAM and VRAM.
+            let server = state.server.clone();
+            let previous = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
+                server.stop_and_wait(std::time::Duration::from_secs(2));
+                previous(info);
+            }));
             app.manage(state);
             Ok(())
         })
@@ -31,7 +39,17 @@ pub fn run() {
             commands::delete_partial,
             commands::reveal_model,
             commands::open_models_folder,
+            commands::server_connect,
+            commands::start_server,
+            commands::stop_server,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Dockyard");
+        .build(tauri::generate_context!())
+        .expect("error while starting Dockyard")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<commands::AppState>()
+                    .server
+                    .stop_and_wait(std::time::Duration::from_secs(3));
+            }
+        });
 }

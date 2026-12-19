@@ -16,7 +16,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useModelScan, useModelsWatcher } from "@/queries/models";
+import { useModelScan } from "@/queries/models";
 import { useSettings, useUpdateSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
 import {
@@ -29,7 +29,6 @@ import {
 } from "./model-library";
 
 export function ModelsScreen() {
-  useModelsWatcher();
   const scan = useModelScan();
   const showSection = useLayout((s) => s.showSection);
 

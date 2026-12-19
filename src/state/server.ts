@@ -1,0 +1,81 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import {
+  appendLogs,
+  type LogLine,
+  type ServerConnection,
+  type ServerEvent,
+  type ServerStatus,
+} from "@/domain/server";
+
+/** Lines kept in the webview; Rust keeps the same number. */
+const LOG_CAPACITY = 10_000;
+
+type ServerState = {
+  /** False until the first connection to Rust succeeds. */
+  connected: boolean;
+  binaryAvailable: boolean;
+  status: ServerStatus;
+  logs: LogLine[];
+  eventError: string | null;
+  /** Set once a status event arrives; the snapshot must not overwrite it. */
+  statusFromEvent: boolean;
+  receive: (event: ServerEvent) => void;
+  connect: (connection: ServerConnection) => void;
+  setEventError: (message: string) => void;
+};
+
+/** Live server status and output, fed by the Rust channel. */
+export const useServer = create<ServerState>()((set) => ({
+  connected: false,
+  binaryAvailable: true,
+  status: { state: "stopped" },
+  logs: [],
+  eventError: null,
+  statusFromEvent: false,
+  receive: (event) =>
+    set((state) =>
+      event.kind === "status"
+        ? { status: event.status, statusFromEvent: true }
+        : { logs: appendLogs(state.logs, event.lines, LOG_CAPACITY) },
+    ),
+  connect: ({ status, logs, binaryAvailable }) =>
+    set((state) => ({
+      connected: true,
+      status: state.statusFromEvent ? state.status : status,
+      binaryAvailable,
+      logs: appendLogs(state.logs, logs, LOG_CAPACITY),
+    })),
+  setEventError: (eventError) => set({ eventError }),
+}));
+
+type ServerPrefs = {
+  /** The model Start uses when none is picked on screen. */
+  lastModelId: string | null;
+  setLastModelId: (id: string) => void;
+};
+
+export const useServerPrefs = create<ServerPrefs>()(
+  persist(
+    (set) => ({
+      lastModelId: null,
+      setLastModelId: (lastModelId) => set({ lastModelId }),
+    }),
+    {
+      name: "dockyard.server",
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      partialize: ({ lastModelId }) => ({ lastModelId }),
+      merge: (stored, current) => {
+        const id =
+          typeof stored === "object" &&
+          stored !== null &&
+          "lastModelId" in stored &&
+          typeof stored.lastModelId === "string"
+            ? stored.lastModelId
+            : null;
+        return { ...current, lastModelId: id };
+      },
+    },
+  ),
+);

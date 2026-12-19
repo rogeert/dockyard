@@ -14,7 +14,7 @@ This plan turns the scaffold (Tauri 2, React 19, shadcn on Base UI, Zustand, Tan
 | 3. Downloads       | Queue, streamed transfer, resume, SHA-256, cancel                                   | 0, 1       | Q3 (cancelled `.part` files)   |
 | 4. Browse          | Curated manifest and Hugging Face search feeding downloads                          | 3          | Q1 (manifest), Q2 (HF token)   |
 | 2b. Home           | Live CPU, RAM, GPU, GPU memory, disk and temperature; server panel; recent requests | 2          | GPU vendors to support first   |
-| 5. Tray and polish | Tray icon, tray panel (start/stop, model, live usage), shortcuts, long lists, a11y | 2, 2b      | decided: tray is required      |
+| 5. Tray and polish | Tray icon, tray panel (start/stop, model, live usage), shortcuts, long lists, a11y  | 2, 2b      | decided: tray is required      |
 | 6. Release         | Per-OS installers with sidecars, CI, version bumps                                  | all        | Q4                             |
 
 Local models come before downloads because they need no network, fix the shape of a "model on disk" that every later phase reuses, and give the server something to load from files the user already has. The server comes before downloads because it is the riskier lifecycle work (process trees, Windows kill semantics) and is worth proving early. Browse comes last among the features because it only feeds the download queue.

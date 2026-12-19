@@ -2,22 +2,60 @@ import { describe, expect, it } from "vitest";
 import { AppError, toAppError } from "./app-error";
 import { ParseError } from "./parse";
 import {
+  countProblem,
   endpointUrl,
+  gpuLayersProblem,
   isLoopback,
+  joinArgs,
   parseSettings,
   portProblem,
+  splitArgs,
 } from "./settings";
+
+const LAUNCH = {
+  contextSize: 0,
+  gpuLayers: "auto",
+  threads: 0,
+  parallel: 0,
+  flashAttention: "auto",
+  extraArgs: [],
+} as const;
+
+describe("launch option helpers", () => {
+  it("splits and joins extra arguments", () => {
+    expect(
+      splitArgs('--temp 0.7  --system-prompt-file "C:\\my prompts\\a.txt"'),
+    ).toEqual([
+      "--temp",
+      "0.7",
+      "--system-prompt-file",
+      "C:\\my prompts\\a.txt",
+    ]);
+    expect(splitArgs("   ")).toEqual([]);
+    expect(joinArgs(["--x", "a b"])).toBe('--x "a b"');
+  });
+
+  it("checks counts and GPU layers", () => {
+    expect(countProblem("", 10)).toBeNull();
+    expect(countProblem("8", 10)).toBeNull();
+    expect(countProblem("11", 10)).toMatch(/or less/);
+    expect(countProblem("-1", 10)).toMatch(/whole number/);
+    expect(gpuLayersProblem("all")).toBeNull();
+    expect(gpuLayersProblem("33")).toBeNull();
+    expect(gpuLayersProblem("most")).toMatch(/auto, all/);
+  });
+});
 
 describe("parseSettings", () => {
   it("accepts what Rust sends", () => {
     expect(
       parseSettings({
         modelsDir: "C:\\Users\\me\\Documents\\Dockyard\\models",
-        server: { host: "127.0.0.1", port: 8080 },
+        server: { host: "127.0.0.1", port: 8080, launch: LAUNCH },
       }),
     ).toEqual({
       modelsDir: "C:\\Users\\me\\Documents\\Dockyard\\models",
-      server: { host: "127.0.0.1", port: 8080 },
+      server: { host: "127.0.0.1", port: 8080, launch: LAUNCH },
     });
   });
 

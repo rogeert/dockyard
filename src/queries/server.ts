@@ -1,0 +1,36 @@
+import { useMutation } from "@tanstack/react-query";
+import { useEffect } from "react";
+import type { AppError } from "@/domain/app-error";
+import { toAppError } from "@/domain/app-error";
+import type { ServerStatus } from "@/domain/server";
+import { connectServer, startServer, stopServer } from "@/lib/tauri/server";
+import { hasNativeWindow } from "@/lib/tauri/window";
+import { useServer, useServerPrefs } from "@/state/server";
+
+/** Connects the window to the server's live status and output, once. */
+export function useServerConnection(): void {
+  useEffect(() => {
+    if (!hasNativeWindow) return;
+    const { receive, connect, setEventError } = useServer.getState();
+    connectServer(receive, setEventError)
+      .then(connect)
+      .catch((error: unknown) => setEventError(toAppError(error).message));
+  }, []);
+}
+
+// Status comes only from the event channel: a command's reply can arrive
+// after a newer event (a fast stop reports Stopped before the reply), so
+// replies never overwrite it.
+export function useStartServer() {
+  const setLastModelId = useServerPrefs((s) => s.setLastModelId);
+  return useMutation<ServerStatus, AppError, string>({
+    mutationFn: startServer,
+    onMutate: (modelId) => setLastModelId(modelId),
+  });
+}
+
+export function useStopServer() {
+  return useMutation<ServerStatus, AppError, void>({
+    mutationFn: () => stopServer(),
+  });
+}

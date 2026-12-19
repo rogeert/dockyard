@@ -17,6 +17,8 @@ pub enum AppError {
     InvalidInput(String),
     /// Anything else on the file system.
     Io(String),
+    /// Starting or stopping llama-server failed.
+    Server(String),
 }
 
 impl AppError {
@@ -26,7 +28,8 @@ impl AppError {
             | AppError::OutsideModelsFolder(m)
             | AppError::Settings(m)
             | AppError::InvalidInput(m)
-            | AppError::Io(m) => m,
+            | AppError::Io(m)
+            | AppError::Server(m) => m,
         }
     }
 }

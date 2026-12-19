@@ -1,7 +1,9 @@
 import type { Section } from "./sections";
 
 export type ShortcutAction =
-  { kind: "go"; section: Section } | { kind: "toggleMode" };
+  | { kind: "go"; section: Section }
+  | { kind: "toggleMode" }
+  | { kind: "toggleLog" };
 
 export type KeyPress = {
   key: string;
@@ -18,6 +20,7 @@ export const SHORTCUTS = {
   discover: ["Mod", "3"],
   settings: ["Mod", ","],
   toggleMode: ["Mod", "Shift", "L"],
+  toggleLog: ["Mod", "J"],
 } as const;
 
 const SECTION_KEYS: Record<string, Section> = {
@@ -42,6 +45,7 @@ export function matchShortcut(
   if (press.shiftKey) {
     return press.key.toLowerCase() === "l" ? { kind: "toggleMode" } : null;
   }
+  if (press.key.toLowerCase() === "j") return { kind: "toggleLog" };
   const section = SECTION_KEYS[press.key];
   return section ? { kind: "go", section } : null;
 }

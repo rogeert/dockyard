@@ -2,7 +2,6 @@ import {
   AlertTriangleIcon,
   FolderOpenIcon,
   PackageIcon,
-  PlayIcon,
   SearchIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -15,6 +14,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  ServerStartStop,
+  useServerControl,
+} from "@/components/server-controls";
 import {
   SplitViewDetail,
   SplitViewList,
@@ -57,7 +60,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { UnavailableAction } from "@/components/unavailable-action";
 import { formatBytes } from "@/domain/bytes";
 import {
   arrangeModels,
@@ -402,10 +404,7 @@ export function ModelLibraryDetail() {
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
-            <UnavailableAction reason="Starting the server comes in the next phase">
-              <PlayIcon />
-              Run on the server
-            </UnavailableAction>
+            <ModelServeButton model={model} />
             <Button
               variant="outline"
               onClick={() => reveal.mutate(model.id)}
@@ -593,4 +592,10 @@ export function ModelLibraryEmpty({ onDiscover }: { onDiscover: () => void }) {
       </EmptyContent>
     </Empty>
   );
+}
+
+/** Starts, switches to or stops serving this model. */
+function ModelServeButton({ model }: { model: LocalModel }) {
+  const control = useServerControl(model.id);
+  return <ServerStartStop control={control} />;
 }

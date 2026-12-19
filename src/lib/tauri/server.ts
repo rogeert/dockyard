@@ -1,0 +1,38 @@
+import { Channel } from "@tauri-apps/api/core";
+import { toAppError } from "@/domain/app-error";
+import {
+  parseServerConnection,
+  parseServerEvent,
+  parseServerStatus,
+  type ServerConnection,
+  type ServerEvent,
+  type ServerStatus,
+} from "@/domain/server";
+import { call } from "./invoke";
+
+/**
+ * Subscribes to server status and output. Events that fail to parse are
+ * reported through `onError` rather than dropped silently.
+ */
+export function connectServer(
+  onEvent: (event: ServerEvent) => void,
+  onError: (message: string) => void,
+): Promise<ServerConnection> {
+  const channel = new Channel<unknown>();
+  channel.onmessage = (raw) => {
+    try {
+      onEvent(parseServerEvent(raw));
+    } catch (error) {
+      onError(toAppError(error).message);
+    }
+  };
+  return call("server_connect", parseServerConnection, { onEvent: channel });
+}
+
+export function startServer(modelId: string): Promise<ServerStatus> {
+  return call("start_server", parseServerStatus, { modelId });
+}
+
+export function stopServer(): Promise<ServerStatus> {
+  return call("stop_server", parseServerStatus);
+}

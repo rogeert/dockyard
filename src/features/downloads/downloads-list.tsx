@@ -63,7 +63,7 @@ export function DownloadsList({ children }: { children: ReactNode }) {
   );
 }
 
-const BUTTON = "h-7 px-2.5";
+const BUTTON = "h-8 rounded-lg px-3";
 
 /** The page toolbar: the summary and the actions on every download at once. */
 export function DownloadsToolbar() {
@@ -140,7 +140,7 @@ export function DownloadsCard() {
     <>
       <ul
         aria-label="Downloads"
-        className="m-0 list-none overflow-hidden rounded-lg border bg-background p-0"
+        className="m-0 flex list-none flex-col gap-2 p-0"
       >
         {downloads.map((download) => (
           <DownloadItem key={download.id} download={download} />
@@ -183,11 +183,11 @@ function DownloadItem({ download }: { download: DownloadInfo }) {
 
   const done = download.state.state === "done";
   return (
-    <li className="flex items-center gap-3.5 border-b px-4 py-3 last:border-b-0">
+    <li className="flex items-center gap-3.5 rounded-xl border bg-card px-4 py-3.5">
       <Icon
         aria-hidden="true"
-        className={`size-4 shrink-0 ${TEXT_TONES[view.tone]}`}
-        strokeWidth={1.5}
+        className={`size-[18px] shrink-0 ${TEXT_TONES[view.tone]}`}
+        strokeWidth={1.75}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-center gap-2">
@@ -208,7 +208,7 @@ function DownloadItem({ download }: { download: DownloadInfo }) {
           <Progress
             value={view.percent}
             aria-label={label}
-            className={`gap-0 ${BAR_TONES[view.tone]} [&_[data-slot=progress-track]]:h-1`}
+            className={`gap-0 ${BAR_TONES[view.tone]} [&_[data-slot=progress-track]]:h-1.5`}
           />
         )}
         <div className="flex gap-2 text-muted-foreground text-xs">
@@ -231,7 +231,7 @@ function DownloadItem({ download }: { download: DownloadInfo }) {
           <Button
             key={kind}
             variant="outline"
-            className="h-[26px] px-2.5"
+            className="h-8 rounded-lg px-3"
             aria-label={`${ACTION_LABELS[kind]} ${label}`}
             onClick={() => act(kind)}
           >
@@ -249,7 +249,7 @@ const ACTION_LABELS: Record<DownloadActionKind, string> = {
   retry: "Retry",
   cancel: "Cancel",
   remove: "Remove",
-  open: "Open in Models",
+  open: "Open in Library",
 };
 
 /** Where files go and how they are checked. */
@@ -264,7 +264,7 @@ export function DownloadsFootnote() {
       {dir ? <span className="font-mono">{dir}</span> : "your models folder"}.
       Paused downloads pick up where they stopped, even after Dockyard restarts.
       Every file is checked against its SHA-256 from Hugging Face before it
-      appears in Models.
+      appears in your Library.
     </p>
   );
 }
@@ -280,7 +280,7 @@ export function DownloadsEmpty() {
         strokeWidth={1.5}
         aria-hidden="true"
       />
-      <h2 className="font-semibold text-sm">Nothing downloading</h2>
+      <h2 className="font-bold text-base">Nothing downloading</h2>
       <p className="max-w-[46ch] text-muted-foreground leading-relaxed">
         Pick a model and a size in Discover. Progress, pauses and checksum
         results show up here.

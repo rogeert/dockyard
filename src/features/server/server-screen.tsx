@@ -1,8 +1,5 @@
-import { type ReactNode, useMemo } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SERVER_TABS, type ServerTab } from "@/domain/sections";
-import { AppShellPanel } from "@/features/shell/app-shell";
-import { useParsedLogs } from "@/lib/use-parsed-logs";
+import { useEffect, useRef } from "react";
+import { AppShellPanel, AppShellToolbar } from "@/features/shell/app-shell";
 import { useLayout } from "@/state/layout";
 import { EndpointPanel } from "./endpoint-panel";
 import { FlagsPanel } from "./flags-panel";
@@ -19,104 +16,70 @@ import {
   LogInspectorSources,
   LogInspectorTimeline,
 } from "./log-inspector";
-import { RecentOutput } from "./log-side-panel";
 import { ModePanel } from "./mode-panel";
 import { ServerActions, ServerAlerts, ServerStatePill } from "./server-header";
 
-function isServerTab(value: unknown): value is ServerTab {
-  return SERVER_TABS.some((tab) => tab === value);
-}
-
-// The tab keys keep their old names; only the words on them follow the design.
-const TAB_LABELS: Record<ServerTab, string> = {
-  overview: "Overview",
-  endpoint: "Connection",
-  flags: "Launch flags",
-  logs: "Logs",
-};
-
-const triggerClass =
-  "h-full flex-none rounded-none px-0 font-medium text-[13px] text-foreground-2 after:bottom-0 after:h-0.5 after:bg-primary group-data-horizontal/tabs:after:bottom-0 group-data-[variant=line]/tabs-list:data-active:text-foreground";
-
-function ErrorCount() {
-  const lines = useParsedLogs();
-  const errors = useMemo(
-    () => lines.filter((line) => line.level === "error").length,
-    [lines],
-  );
-  if (errors === 0) return null;
-  return (
-    <span className="ml-1.5 inline-flex h-[17px] items-center rounded-full bg-destructive-soft px-1.5 font-medium text-[11.5px] text-destructive tabular-nums">
-      <span className="sr-only">Errors: </span>
-      {errors.toLocaleString("en")}
-    </span>
-  );
-}
-
-/** A tab's page: scrolls on its own, with the recent output docked below. */
-function Page({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-        <div className="mx-auto w-full max-w-4xl">{children}</div>
-      </div>
-      <RecentOutput />
-    </>
-  );
-}
-
+/**
+ * One page in sections: models, connection, launch options, then the log.
+ * The log's selected line opens in the inspector on the right.
+ */
 export function ServerScreen() {
   const tab = useLayout((s) => s.serverTab);
   const showServerTab = useLayout((s) => s.showServerTab);
+  const models = useRef<HTMLDivElement>(null);
+  const connection = useRef<HTMLDivElement>(null);
+  const launch = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLElement>(null);
+
+  // Other screens and shortcuts ask for a part of the page through the layout
+  // store (Ctrl J asks for the log); go there, then clear the request so the
+  // same one can be made again.
+  useEffect(() => {
+    if (tab === "logs") {
+      log.current?.scrollIntoView({ block: "start" });
+      log.current
+        ?.querySelector<HTMLElement>('[role="listbox"]')
+        ?.focus({ preventScroll: true });
+    } else if (tab === "endpoint") {
+      connection.current?.scrollIntoView({ block: "start" });
+    } else if (tab === "flags") {
+      launch.current?.scrollIntoView({ block: "start" });
+      launch.current?.querySelector<HTMLElement>("input")?.focus();
+    } else {
+      return;
+    }
+    showServerTab("overview");
+  }, [tab, showServerTab]);
+
   return (
-    <AppShellPanel label="Server">
-      <Tabs
-        value={tab}
-        onValueChange={(value) => {
-          if (isServerTab(value)) showServerTab(value);
-        }}
-        className="min-h-0 flex-1 gap-0"
-      >
-        <div className="flex h-12 shrink-0 items-stretch gap-2.5 border-b px-5">
-          <div className="flex items-center gap-2.5">
-            <h1 className="font-semibold text-[15px]">Server</h1>
-            <ServerStatePill />
-          </div>
-          <TabsList
-            variant="line"
-            aria-label="Server sections"
-            className="ml-5 h-full gap-[18px] rounded-none p-0"
-          >
-            {SERVER_TABS.map((value) => (
-              <TabsTrigger key={value} value={value} className={triggerClass}>
-                {TAB_LABELS[value]}
-                {value === "logs" ? <ErrorCount /> : null}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <div className="ml-auto flex items-center gap-2">
-            <ServerActions />
-          </div>
-        </div>
+    <LogInspector className="contents">
+      <AppShellPanel label="Server">
+        <AppShellToolbar title="Server" note={<ServerStatePill />}>
+          <ServerActions />
+        </AppShellToolbar>
         <ServerAlerts />
-        <TabsContent value="overview" className="flex min-h-0 flex-col">
-          <Page>
-            <ModePanel />
-          </Page>
-        </TabsContent>
-        <TabsContent value="endpoint" className="flex min-h-0 flex-col">
-          <Page>
-            <EndpointPanel />
-          </Page>
-        </TabsContent>
-        <TabsContent value="flags" className="flex min-h-0 flex-col">
-          <Page>
-            <FlagsPanel />
-          </Page>
-        </TabsContent>
-        <TabsContent value="logs" className="flex min-h-0 flex-col">
-          <LogInspector>
+        <div className="@container min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+          <div className="grid grid-cols-1 gap-x-5 gap-y-6 pt-1 @2xl:grid-cols-2 @3xl:grid-cols-3">
+            <div ref={models} className="min-w-0">
+              <ModePanel />
+            </div>
+            <div ref={connection} className="min-w-0">
+              <EndpointPanel />
+            </div>
+            <div
+              ref={launch}
+              className="min-w-0 @2xl:col-span-2 @3xl:col-span-1"
+            >
+              <FlagsPanel />
+            </div>
+          </div>
+          <section
+            ref={log}
+            aria-label="Log"
+            className="mt-6 flex scroll-mt-2 flex-col gap-2 border-t pt-3"
+          >
             <LogInspectorBar>
+              <h2 className="mr-1.5 font-semibold text-[15px]">Log</h2>
               <LogInspectorSearch />
               <LogInspectorLevels />
               <LogInspectorSources />
@@ -125,13 +88,13 @@ export function ServerScreen() {
               <LogInspectorExport />
             </LogInspectorBar>
             <LogInspectorTimeline />
-            <div className="flex min-h-0 flex-1">
+            <div className="flex h-80 min-h-0">
               <LogInspectorLines />
-              <LogInspectorDetail />
             </div>
-          </LogInspector>
-        </TabsContent>
-      </Tabs>
-    </AppShellPanel>
+          </section>
+        </div>
+      </AppShellPanel>
+      <LogInspectorDetail />
+    </LogInspector>
   );
 }

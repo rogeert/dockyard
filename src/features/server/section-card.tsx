@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** A hairline-bordered block on a Server tab; the label names it for screen readers. */
+/** One block of the Server page: no frame, the heading and spacing group it. */
 export function SectionCard({
   label,
   children,
@@ -14,17 +14,14 @@ export function SectionCard({
   return (
     <section
       aria-label={label}
-      className={cn(
-        "flex flex-col overflow-hidden rounded-lg border bg-background",
-        className,
-      )}
+      className={cn("flex min-w-0 flex-col gap-2.5", className)}
     >
       {children}
     </section>
   );
 }
 
-/** The block's title row with a quiet note beside it, closed by a hairline. */
+/** The block's title with a quiet note beside it. */
 export function SectionHeading({
   children,
   note,
@@ -35,18 +32,18 @@ export function SectionHeading({
   aside?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-10 items-center gap-2.5 border-b px-4 py-2">
-      <h2 className="font-semibold text-[12.5px]">{children}</h2>
+    <div className="flex min-h-7 items-baseline gap-2">
+      <h2 className="font-semibold text-[15px]">{children}</h2>
       {note ? (
-        <span className="text-muted-foreground text-xs">{note}</span>
+        <span className="truncate text-muted-foreground text-xs">{note}</span>
       ) : null}
       <span className="flex-1" />
-      {aside}
+      {aside ? <span className="flex items-center gap-2">{aside}</span> : null}
     </div>
   );
 }
 
-/** Free content inside a block, padded to line up with the rows. */
+/** Free content inside a block. */
 export function SectionBody({
   children,
   className,
@@ -54,14 +51,10 @@ export function SectionBody({
   children: ReactNode;
   className?: string;
 }) {
-  return (
-    <div className={cn("flex flex-col gap-3 px-4 py-3.5", className)}>
-      {children}
-    </div>
-  );
+  return <div className={cn("flex flex-col gap-2", className)}>{children}</div>;
 }
 
-/** A label on the left with its hint beneath, the control on the right. */
+/** A label on the left, the control on the right, the hint beneath. */
 export function SettingRow({
   label,
   hint,
@@ -74,20 +67,41 @@ export function SettingRow({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-6 border-b px-4 py-3 last:border-b-0">
-      <div className="flex w-56 shrink-0 flex-col gap-0.5">
-        <label htmlFor={htmlFor} className="font-medium text-[13px]">
+    <div className="flex flex-col gap-1">
+      <div className="flex min-h-7 items-center justify-between gap-3">
+        <label htmlFor={htmlFor} className="text-[12.5px]">
           {label}
         </label>
-        {hint ? (
-          <span className="text-muted-foreground text-xs leading-relaxed">
-            {hint}
-          </span>
-        ) : null}
+        <div className="flex flex-col items-end gap-1">{children}</div>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-        {children}
-      </div>
+      {hint ? (
+        <p className="text-muted-foreground text-xs leading-relaxed">{hint}</p>
+      ) : null}
+    </div>
+  );
+}
+
+/** A small label above its control. */
+export function SettingField({
+  label,
+  htmlFor,
+  children,
+  className,
+}: {
+  label: ReactNode;
+  htmlFor?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <label
+        htmlFor={htmlFor}
+        className="font-semibold text-[11.5px] text-muted-foreground"
+      >
+        {label}
+      </label>
+      {children}
     </div>
   );
 }

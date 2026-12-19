@@ -12,7 +12,7 @@ export function DownloadsScreen() {
     <AppShellPanel label="Downloads">
       <DownloadsList>
         <DownloadsToolbar />
-        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto px-5 py-[18px]">
+        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto px-6 pt-1 pb-5">
           <DownloadsCard />
           <DownloadsFootnote />
           <DownloadsEmpty />

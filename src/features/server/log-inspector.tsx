@@ -31,6 +31,7 @@ import {
   formatSpan,
   highlight,
   isFiltered,
+  isPortInUse,
   LEVEL_LABELS,
   type LevelFilter,
   type LogFilter,
@@ -43,11 +44,15 @@ import {
   type TimelineBucket,
   windowLines,
 } from "@/domain/logs";
+import { MAX_PORT } from "@/domain/settings";
+import { AppShellInspector } from "@/features/shell/app-shell";
 import { exportServerLog } from "@/lib/tauri/server";
 import { useParsedLogs } from "@/lib/use-parsed-logs";
 import { cn } from "@/lib/utils";
+import { useSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
 import { CopyAction } from "./copy-action";
+import { useSaveSettings, useStartNow } from "./server-actions";
 
 /** Lines drawn at once; the rest stay in memory, reachable by filtering. */
 const SHOWN = 500;
@@ -115,6 +120,11 @@ export function LogInspector({
   const [follow, setFollow] = useState(selectedSeq === null);
   const [wrap, setWrap] = useState(false);
   const [revealTick, setRevealTick] = useState(0);
+
+  // A line chosen elsewhere (another screen, the dock) is to be read too.
+  useEffect(() => {
+    if (selectedSeq !== null) setFollow(false);
+  }, [selectedSeq]);
 
   const filtered = useMemo(() => filterLogs(all, deferred), [all, deferred]);
   const counts = useMemo(() => countByLevel(all, deferred), [all, deferred]);
@@ -189,7 +199,7 @@ export function LogInspector({
 /** The filter row: the parts the caller puts inside sit in one hairline-bordered line. */
 export function LogInspectorBar({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-[46px] shrink-0 flex-wrap items-center gap-2 border-b px-5 py-1.5">
+    <div className="flex shrink-0 flex-wrap items-center gap-2 flex">
       {children}
     </div>
   );
@@ -419,10 +429,10 @@ export function LogInspectorTimeline() {
           ? `Events per ${formatSpan(first.endMs - first.startMs)}`
           : "Events over time"
       }
-      className="flex shrink-0 flex-col gap-1 border-b px-5 pt-2.5 pb-1.5"
+      className="flex shrink-0 flex-col gap-1"
     >
       {timeline.length === 0 ? (
-        <p className="py-3 text-muted-foreground text-xs">
+        <p className="py-2 text-muted-foreground text-xs">
           Events appear here once the server prints something.
         </p>
       ) : (
@@ -481,8 +491,8 @@ const LEVEL_CODE: Record<LogLevel, string> = {
 
 const LEVEL_PILLS: Record<LogLevel, string> = {
   info: "bg-rail text-foreground-2",
-  warn: "bg-warning-soft text-warning",
-  error: "bg-destructive-soft text-destructive",
+  warn: "bg-warning text-background",
+  error: "bg-destructive text-background",
 };
 
 function Marked({ text, query }: { text: string; query: string }) {
@@ -509,7 +519,7 @@ function Marked({ text, query }: { text: string; query: string }) {
 }
 
 const ROW_COLUMNS =
-  "flex items-start gap-3 px-5 font-mono text-[11.5px] leading-6";
+  "flex items-start gap-3 px-2 font-mono text-[11.5px] leading-6";
 
 /** The matching lines, newest at the bottom. Arrow keys move the selection. */
 export function LogInspectorLines({ className }: { className?: string }) {
@@ -649,31 +659,33 @@ export function LogInspectorLines({ className }: { className?: string }) {
   );
 }
 
-/** The selected line in full: advice, nearby lines and ways to copy it. */
-export function LogInspectorDetail({ className }: { className?: string }) {
+/** The selected line in full, in the page's inspector: what it means, fixes, nearby lines, ways to copy it. */
+export function LogInspectorDetail() {
   const { selected, all, select, showAround } = useInspector();
   const showServerTab = useLayout((s) => s.showServerTab);
+  const settings = useSettings();
+  const { save, pending } = useSaveSettings();
+  const { startIn } = useStartNow();
   const index = selected ? all.findIndex((l) => l.seq === selected.seq) : -1;
-  const related =
-    index === -1
-      ? []
-      : all
-          .slice(Math.max(0, index - 2), index + 3)
-          .filter((line) => line.seq !== selected?.seq);
+  const around =
+    index === -1 ? [] : all.slice(Math.max(0, index - 2), index + 3);
+  const port = settings.data?.server.port ?? null;
+  const canMovePort =
+    selected !== null &&
+    port !== null &&
+    port < MAX_PORT &&
+    isPortInUse(selected.message);
   return (
-    <aside
-      aria-label="Selected line"
-      className={cn(
-        "flex w-[350px] shrink-0 flex-col gap-3.5 overflow-auto border-l bg-pane p-4",
-        className,
-      )}
-    >
+    <AppShellInspector label="Log line detail">
+      <span className="font-semibold text-[11.5px] text-muted-foreground">
+        Log line
+      </span>
       {selected ? (
         <>
           <div className="flex items-center gap-2 text-xs">
             <span
               className={cn(
-                "inline-flex h-5 items-center rounded-full px-2 font-medium text-[11.5px]",
+                "inline-flex h-5 items-center rounded px-1.5 font-bold text-[11px]",
                 LEVEL_PILLS[selected.level],
               )}
             >
@@ -682,17 +694,26 @@ export function LogInspectorDetail({ className }: { className?: string }) {
             <span className="font-mono text-foreground-2">
               {formatLogTime(selected.atMs)}
             </span>
-            <span className="text-muted-foreground">
+            <span className="truncate text-muted-foreground">
               {selected.sourceLabel}
             </span>
           </div>
-          <p className="break-words rounded-md border bg-background p-2.5 font-mono text-[11.5px] leading-relaxed">
+          <p className="break-words rounded-lg border bg-background p-2.5 font-mono text-xs leading-relaxed">
             {selected.message}
           </p>
           {selected.hint ? (
-            <div className="border-primary border-l-2 py-0.5 pl-3">
-              <h3 className="mb-1 font-semibold text-[12.5px]">What to do</h3>
-              <p className="text-foreground-2 leading-normal">
+            <div
+              className={cn(
+                "rounded-r-lg border-l-[3px] bg-background py-2.5 pr-3 pl-3",
+                selected.level === "error"
+                  ? "border-destructive"
+                  : "border-warning",
+              )}
+            >
+              <h3 className="mb-1 font-semibold text-[12.5px]">
+                What happened
+              </h3>
+              <p className="text-[12.5px] text-foreground-2 leading-normal">
                 {selected.hint}
               </p>
             </div>
@@ -708,43 +729,59 @@ export function LogInspectorDetail({ className }: { className?: string }) {
               ))}
             </dl>
           ) : null}
-          <div className="flex flex-wrap gap-2">
-            {selected.hint ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => showServerTab("flags")}
-              >
-                Open launch flags
-              </Button>
-            ) : null}
-            <CopyAction size="sm" getText={() => selected.raw}>
-              Copy line
-            </CopyAction>
-            <CopyAction size="sm" getText={() => logLineJson(selected)}>
-              Copy as JSON
-            </CopyAction>
-            <Button variant="outline" size="sm" onClick={showAround}>
-              Show lines around it
-            </Button>
-          </div>
-          {related.length > 0 ? (
-            <div className="border-t pt-3">
-              <h3 className="mb-1.5 text-muted-foreground text-xs">
-                Related lines
+          {canMovePort || selected.hint ? (
+            <div className="flex flex-col gap-1.5">
+              <h3 className="font-semibold text-[11.5px] text-muted-foreground">
+                What to try
               </h3>
-              <ul className="flex flex-col font-mono text-[11.5px] text-foreground-2">
-                {related.map((line) => (
+              {canMovePort && port !== null ? (
+                <Button
+                  variant="outline"
+                  disabled={pending}
+                  className="justify-between"
+                  onClick={async () => {
+                    const saved = await save((current) => ({
+                      ...current,
+                      server: { ...current.server, port: port + 1 },
+                    }));
+                    startIn(saved.server.mode);
+                  }}
+                >
+                  Use port {port + 1}
+                  <span className="font-normal text-muted-foreground">
+                    restarts the server
+                  </span>
+                </Button>
+              ) : null}
+              {selected.hint ? (
+                <Button
+                  variant="outline"
+                  className="justify-start"
+                  onClick={() => showServerTab("flags")}
+                >
+                  Open launch options
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {around.length > 0 ? (
+            <div>
+              <h3 className="mb-1 font-semibold text-[11.5px] text-muted-foreground">
+                Lines around it
+              </h3>
+              <ul className="flex flex-col font-mono text-[11px] text-muted-foreground">
+                {around.map((line) => (
                   <li key={line.seq}>
                     <button
                       type="button"
                       onClick={() => select(line.seq)}
-                      className="flex w-full items-baseline gap-2 truncate rounded-sm py-1 text-left outline-none hover:bg-rail focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-current={line.seq === selected.seq}
+                      className={cn(
+                        "flex w-full items-baseline gap-2 rounded-sm py-0.5 text-left outline-none hover:bg-rail focus-visible:ring-2 focus-visible:ring-ring",
+                        line.seq === selected.seq && LEVEL_TEXT[line.level],
+                      )}
                     >
-                      <span className={cn("shrink-0", LEVEL_TEXT[line.level])}>
-                        {LEVEL_CODE[line.level]}
-                      </span>
-                      <span className="shrink-0 text-muted-foreground">
+                      <span className="shrink-0">
                         {formatLogTime(line.atMs)}
                       </span>
                       <span className="truncate">{line.message}</span>
@@ -754,13 +791,32 @@ export function LogInspectorDetail({ className }: { className?: string }) {
               </ul>
             </div>
           ) : null}
+          <div className="mt-auto flex flex-wrap gap-2 pt-2">
+            <CopyAction
+              size="default"
+              className="flex-1"
+              getText={() => selected.raw}
+            >
+              Copy line
+            </CopyAction>
+            <CopyAction
+              size="default"
+              className="flex-1"
+              getText={() => logLineJson(selected)}
+            >
+              Copy as JSON
+            </CopyAction>
+            <Button variant="outline" className="w-full" onClick={showAround}>
+              Show in full log
+            </Button>
+          </div>
         </>
       ) : (
         <p className="text-muted-foreground text-sm">
           Pick a line, or a bar in the histogram, to see it in full.
         </p>
       )}
-    </aside>
+    </AppShellInspector>
   );
 }
 

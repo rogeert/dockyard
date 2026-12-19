@@ -79,9 +79,11 @@ export function ModelDetailOnPc() {
     (router && loaded.length > 0) || diskAfter !== null || choice.fit !== "gpu";
 
   return (
-    <section aria-label="On your PC" className="border-b px-5 py-3.5">
+    <section aria-label="On your PC">
       <div className="flex items-baseline">
-        <h3 className="font-semibold text-[12.5px]">On your PC</h3>
+        <h3 className="font-semibold text-[11.5px] text-muted-foreground">
+          On your PC
+        </h3>
         <span className="ml-auto text-muted-foreground text-xs">
           {choice.option.label} with a 4K context cache, estimated
         </span>
@@ -166,7 +168,7 @@ export function ModelDetailProgress() {
   const { download } = useModelDetail();
   if (!download || download.state.state === "done") return null;
   return (
-    <section aria-label="Download" className="border-b px-5 py-3">
+    <section aria-label="Download">
       <DownloadRow download={download} />
     </section>
   );

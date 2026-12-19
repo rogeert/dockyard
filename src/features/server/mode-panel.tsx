@@ -30,18 +30,19 @@ import {
   ServerModelsTable,
 } from "./server-models";
 
-/** The Overview tab. */
+/** Which models apps can use, how many stay loaded, and the models themselves. */
 export function ModePanel() {
   const settings = useSettings();
   const mode: ServeMode = settings.data?.server.mode ?? "single";
   return (
-    <div className="flex flex-col gap-4">
+    <SectionCard label="Models for apps">
+      <SectionHeading>Models for apps</SectionHeading>
       <ModeChoice mode={mode} loaded={settings.data !== undefined} />
       <ServerModels mode={mode}>
         <ServerModelsHeading />
         <ServerModelsTable />
       </ServerModels>
-    </div>
+    </SectionCard>
   );
 }
 
@@ -72,38 +73,33 @@ function ModeChoice({ mode, loaded }: { mode: ServeMode; loaded: boolean }) {
   };
 
   return (
-    <SectionCard label="How apps pick a model">
-      <SectionHeading note="Switching restarts the server.">
-        Serving
-      </SectionHeading>
-      <SettingRow label="How apps pick a model">
-        <SegmentedChoice
-          label="How apps pick a model"
-          value={mode}
-          disabled={!loaded || pending}
-          onValueChange={choose}
-          options={[
-            {
-              value: "router",
-              title: "All models",
-              description:
-                "Apps name the model in each request and Dockyard loads it on demand.",
-            },
-            {
-              value: "single",
-              title: "Single model",
-              description:
-                "One model stays loaded. Requests that name another model get a 404.",
-            },
-          ]}
-        />
-        {error ? (
-          <p role="alert" className="text-destructive text-xs">
-            {error}
-          </p>
-        ) : null}
-        {note ? <p className="text-muted-foreground text-xs">{note}</p> : null}
-      </SettingRow>
+    <>
+      <SegmentedChoice
+        label="How apps pick a model"
+        value={mode}
+        disabled={!loaded || pending}
+        onValueChange={choose}
+        options={[
+          {
+            value: "router",
+            title: "All models",
+            description:
+              "Apps pick an installed model by name; it loads when asked for. Switching restarts the server.",
+          },
+          {
+            value: "single",
+            title: "Single model",
+            description:
+              "One model stays loaded. Requests that name another model get a 404. Switching restarts the server.",
+          },
+        ]}
+      />
+      {error ? (
+        <p role="alert" className="text-destructive text-xs">
+          {error}
+        </p>
+      ) : null}
+      {note ? <p className="text-muted-foreground text-xs">{note}</p> : null}
       {loaded ? (
         mode === "router" ? (
           <RouterLimits />
@@ -111,7 +107,7 @@ function ModeChoice({ mode, loaded }: { mode: ServeMode; loaded: boolean }) {
           <SingleModelPicker />
         )
       ) : null}
-    </SectionCard>
+    </>
   );
 }
 
@@ -137,20 +133,20 @@ function RouterLimits() {
   return (
     <>
       <SettingRow
-        label="Models kept loaded"
-        hint="At the limit, the least recently used model is unloaded first."
+        label="Keep at most loaded"
+        hint="At the limit, the least recently used model unloads first."
       >
         <fieldset
           aria-labelledby={labelId}
-          className="m-0 flex h-7 items-center overflow-hidden rounded-md border p-0"
+          className="m-0 flex items-center gap-1 border-0 p-0"
         >
           <span id={labelId} className="sr-only">
             Models kept loaded
           </span>
           <Button
-            variant="ghost"
+            variant="outline"
             size="icon-sm"
-            className="rounded-none"
+            className="rounded-full"
             aria-label="One fewer model"
             disabled={pending || maxLoaded <= 1}
             onClick={() => setMax(maxLoaded - 1)}
@@ -159,14 +155,14 @@ function RouterLimits() {
           </Button>
           <output
             aria-live="polite"
-            className="w-9 text-center font-medium tabular-nums"
+            className="w-7 text-center font-medium font-mono tabular-nums"
           >
             {maxLoaded}
           </output>
           <Button
-            variant="ghost"
+            variant="outline"
             size="icon-sm"
-            className="rounded-none"
+            className="rounded-full"
             aria-label="One more model"
             disabled={pending || maxLoaded >= MAX_LOADED_LIMIT}
             onClick={() => setMax(maxLoaded + 1)}
@@ -217,7 +213,7 @@ function MemoryCapField({ capMib }: { capMib: number }) {
           disabled={pending}
           aria-invalid={problem !== null}
           aria-describedby={problem ? `${id}-note` : undefined}
-          className="h-7 w-20 text-right tabular-nums"
+          className="h-7 w-20 text-right font-mono tabular-nums"
           onChange={(event) => setText(event.target.value)}
           onBlur={commit}
           onKeyDown={(event) => {
@@ -267,7 +263,7 @@ function SingleModelPicker() {
           else setLast(id);
         }}
       >
-        <SelectTrigger aria-label="Model to serve" className="h-7 min-w-64">
+        <SelectTrigger aria-label="Model to serve" className="h-7 w-44">
           <SelectValue
             placeholder={
               models.length === 0 ? "No models installed" : "Pick a model"

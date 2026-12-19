@@ -64,7 +64,7 @@ export function ServerAlerts() {
       {control.error ? (
         <p
           role="alert"
-          className="border-b px-5 py-2 text-destructive text-[13px]"
+          className="border-b px-6 py-2 text-destructive text-[13px]"
         >
           {control.error}
         </p>
@@ -89,7 +89,7 @@ function ServerCrashAlert() {
   return (
     <div
       role="alert"
-      className="flex items-center gap-3 border-b bg-destructive-soft px-5 py-3 text-[13px]"
+      className="flex items-center gap-3 border-b bg-destructive-soft px-6 py-3 text-[13px]"
     >
       <TriangleAlertIcon
         aria-hidden="true"

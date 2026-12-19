@@ -4,15 +4,22 @@ import { SplitViewDetail } from "@/components/split-view";
 /** One subpage: its title over its blocks, in the main area. */
 export function SettingsPage({
   title,
+  description,
   children,
 }: {
   title: string;
+  description?: string;
   children: ReactNode;
 }) {
   return (
     <SplitViewDetail>
-      <div className="flex max-w-2xl flex-col gap-4 px-6 py-5">
-        <h2 className="font-semibold text-[15px]">{title}</h2>
+      <div className="flex max-w-[760px] flex-col gap-5 px-10 py-6">
+        <header>
+          <h2 className="font-bold text-xl">{title}</h2>
+          {description ? (
+            <p className="mt-0.5 text-muted-foreground">{description}</p>
+          ) : null}
+        </header>
         {children}
       </div>
     </SplitViewDetail>
@@ -30,7 +37,7 @@ export function SettingsCard({
   return (
     <section
       aria-label={title}
-      className="flex flex-col gap-3.5 rounded-lg border bg-background p-4"
+      className="flex flex-col gap-3.5 rounded-xl border bg-card p-4"
     >
       {children}
     </section>

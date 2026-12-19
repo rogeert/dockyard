@@ -5,7 +5,6 @@ import {
   ACCENTS,
   isAccent,
   isMode,
-  MODES,
   type Mode,
 } from "@/domain/appearance";
 import { useAppearance } from "@/state/appearance";
@@ -14,16 +13,19 @@ import { SettingsCard } from "./settings-layout";
 export const MODE_NAMES: Record<Mode, string> = {
   light: "Light",
   dark: "Dark",
-  system: "System",
+  system: "Same as system",
 };
+
+/** Dark is the default, so it comes first. */
+const THEME_ORDER: readonly Mode[] = ["dark", "light", "system"];
 
 /**
  * The previews always show their own theme, whichever one the app is in, so
  * they carry their own colours instead of reading the live tokens.
  */
 const PREVIEW = {
-  light: { bg: "#ffffff", side: "#f5f5f6", line: "#e4e4e7", ink: "#a1a1aa" },
-  dark: { bg: "#17171a", side: "#1f1f23", line: "#2e2e34", ink: "#5a5a63" },
+  light: { bg: "#fafaf9", side: "#eeeeec", line: "#e7e7e4", ink: "#d9d9d5" },
+  dark: { bg: "#131315", side: "#202023", line: "#29292d", ink: "#3a3a40" },
 } as const;
 
 function MiniWindow({ theme }: { theme: keyof typeof PREVIEW }) {
@@ -82,7 +84,10 @@ export function SettingsAppearance() {
   return (
     <>
       <SettingsCard title="Theme">
-        <h3 id="theme-label" className="font-medium">
+        <h3
+          id="theme-label"
+          className="font-semibold text-muted-foreground text-xs"
+        >
           Theme
         </h3>
         <RadioGroup
@@ -91,23 +96,23 @@ export function SettingsAppearance() {
           onValueChange={(value) => {
             if (isMode(value)) setMode(value);
           }}
-          className="grid grid-cols-3 gap-3"
+          className="grid grid-cols-3 gap-3.5"
         >
-          {MODES.map((value) => (
+          {THEME_ORDER.map((value) => (
             // biome-ignore lint/a11y/noLabelWithoutControl: the radio inside is the control.
             <label
               key={value}
-              className="group relative flex cursor-pointer flex-col gap-2 rounded-lg border p-1.5 has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary has-data-checked:bg-accent-soft"
+              className="group relative flex cursor-pointer flex-col gap-2 rounded-xl border border-line-strong bg-card p-2 has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary has-data-checked:ring-1 has-data-checked:ring-primary"
             >
               <RadioGroupItem
                 value={value}
                 aria-label={MODE_NAMES[value]}
                 className="absolute inset-0 size-full border-0 bg-transparent opacity-0 data-checked:bg-transparent"
               />
-              <span className="block h-[72px] overflow-hidden rounded-md border">
+              <span className="block h-[92px] overflow-hidden rounded-md border">
                 <ThemePreview mode={value} />
               </span>
-              <span className="px-1 pb-0.5 font-medium group-has-data-checked:text-accent-text">
+              <span className="px-1 pb-0.5 font-semibold">
                 {MODE_NAMES[value]}
               </span>
             </label>
@@ -116,7 +121,10 @@ export function SettingsAppearance() {
       </SettingsCard>
 
       <SettingsCard title="Accent">
-        <h3 id="accent-label" className="font-medium">
+        <h3
+          id="accent-label"
+          className="font-semibold text-muted-foreground text-xs"
+        >
           Accent
         </h3>
         <RadioGroup
@@ -125,13 +133,13 @@ export function SettingsAppearance() {
           onValueChange={(value) => {
             if (isAccent(value)) setAccent(value);
           }}
-          className="grid grid-cols-4 gap-3"
+          className="flex flex-wrap gap-5"
         >
           {ACCENTS.map((value) => (
             // biome-ignore lint/a11y/noLabelWithoutControl: the radio inside is the control.
             <label
               key={value}
-              className="relative flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary has-data-checked:bg-accent-soft"
+              className="group relative flex cursor-pointer flex-col items-center gap-1.5 rounded-lg p-1 has-focus-visible:ring-2 has-focus-visible:ring-ring"
             >
               <RadioGroupItem
                 value={value}
@@ -141,9 +149,11 @@ export function SettingsAppearance() {
               <span
                 aria-hidden="true"
                 data-swatch={value}
-                className="accent-swatch size-4 shrink-0 rounded-full"
+                className="accent-swatch size-7 shrink-0 rounded-full group-has-data-checked:ring-2 group-has-data-checked:ring-primary group-has-data-checked:ring-offset-2 group-has-data-checked:ring-offset-background"
               />
-              <span className="font-medium">{ACCENT_LABELS[value]}</span>
+              <span className="font-medium text-foreground-2 text-xs group-has-data-checked:text-foreground">
+                {ACCENT_LABELS[value]}
+              </span>
             </label>
           ))}
         </RadioGroup>

@@ -5,9 +5,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { MAX_COMPARE } from "@/domain/compare";
+import { cn } from "@/lib/utils";
 import { useCompare } from "./compare-store";
 
-/** The "Add to compare" checkbox; a fourth model is blocked with a reason. */
+/** The "Compare" checkbox; a fourth model is blocked with a reason. */
 export function CompareToggle({
   repo,
   name,
@@ -23,20 +24,28 @@ export function CompareToggle({
   const full = useCompare((s) => s.entries.length >= MAX_COMPARE);
   const toggle = useCompare((s) => s.toggle);
   const blocked = full && !ticked;
-  const box = (
-    <Checkbox
-      checked={ticked}
-      disabled={blocked}
-      tabIndex={tabIndex}
-      aria-label={`Add ${name} to compare`}
-      onCheckedChange={() => toggle({ repo, name })}
-      className={className}
-    />
-  );
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex" />}>
-        {box}
+      <TooltipTrigger
+        render={
+          // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is its child, rendered by the trigger.
+          <label
+            className={cn(
+              "inline-flex items-center gap-1.5 text-foreground-2 text-xs",
+              blocked ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+              className,
+            )}
+          />
+        }
+      >
+        <Checkbox
+          checked={ticked}
+          disabled={blocked}
+          tabIndex={tabIndex}
+          aria-label={`Add ${name} to compare`}
+          onCheckedChange={() => toggle({ repo, name })}
+        />
+        Compare
       </TooltipTrigger>
       <TooltipContent>
         {blocked

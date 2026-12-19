@@ -1,4 +1,4 @@
-import { DownloadIcon, ExternalLinkIcon, LockIcon } from "lucide-react";
+import { DownloadIcon, LockIcon, XIcon } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -17,6 +17,7 @@ import {
   formatContext,
   formatCount,
   formatParameters,
+  formatUpdated,
   KIND_LABELS,
   modelKind,
   type SizeChoice,
@@ -37,6 +38,7 @@ import { useSettings } from "@/queries/settings";
 import { useDownloads } from "@/state/downloads";
 import { useLayout } from "@/state/layout";
 import { useCompare } from "./compare-store";
+import { ModelCover } from "./model-cover";
 import type { PcSummary } from "./use-hardware";
 
 type DetailContext = {
@@ -48,6 +50,7 @@ type DetailContext = {
   error: string | null;
   retry: () => void;
   pc: PcSummary | null;
+  close: () => void;
   choices: SizeChoice[];
   choice: SizeChoice | null;
   best: SizeChoice | null;
@@ -75,12 +78,14 @@ export function ModelDetail({
   title,
   summary,
   pc,
+  onClose,
   children,
 }: {
   repo: string;
   title: string;
   summary: string | null;
   pc: PcSummary | null;
+  onClose: () => void;
   children: ReactNode;
 }) {
   const files = useRepoFiles(repo);
@@ -125,6 +130,7 @@ export function ModelDetail({
       files.refetch();
     },
     pc,
+    close: onClose,
     choices,
     choice,
     best,
@@ -164,7 +170,7 @@ function downloadLabel(download: DownloadInfo): string {
   }
 }
 
-/** The name, what it is for, and a link to its page on Hugging Face. */
+/** The panel's label with its close button, then the name and where it lives. */
 export function ModelDetailHeader() {
   const d = useModelDetail();
   const kind = modelKind({
@@ -177,35 +183,46 @@ export function ModelDetailHeader() {
   if (d.info?.gated) caps.push("Gated");
 
   return (
-    <div className="flex flex-col gap-0.5">
-      <div className="flex items-center gap-2">
-        <h2 className="min-w-0 break-words font-semibold text-[17px] leading-6">
-          {d.title}
-        </h2>
-        <ul className="flex shrink-0 flex-wrap gap-1.5">
-          {caps.map((cap) => (
-            <li
-              key={cap}
-              className="inline-flex h-5 items-center rounded-full bg-rail px-2 font-medium text-[11.5px] text-foreground-2"
-            >
-              {cap}
-            </li>
-          ))}
-        </ul>
+    <>
+      <div className="flex items-center justify-between">
+        <span className="font-semibold text-[11.5px] text-muted-foreground">
+          Model
+        </span>
         <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto h-[26px] shrink-0 border-line-strong"
-          onClick={() => openExternal(`https://huggingface.co/${d.repo}`)}
+          variant="ghost"
+          size="icon-xs"
+          className="-mr-1.5 text-foreground-2"
+          aria-label="Close"
+          aria-keyshortcuts="Escape"
+          title="Close (Esc)"
+          onClick={d.close}
         >
-          Hugging Face
-          <ExternalLinkIcon />
+          <XIcon />
         </Button>
       </div>
-      <span className="truncate font-mono text-muted-foreground text-xs">
-        {d.repo}
-      </span>
-    </div>
+      <div className="flex items-center gap-3">
+        <ModelCover repo={d.repo} className="size-[52px]" />
+        <div className="flex min-w-0 flex-col">
+          <h2 className="break-words font-bold text-lg leading-6">{d.title}</h2>
+          <span
+            className="truncate font-mono text-muted-foreground text-xs"
+            title={d.repo}
+          >
+            {d.repo}
+          </span>
+        </div>
+      </div>
+      <ul className="-mt-1 flex flex-wrap gap-1.5">
+        {caps.map((cap) => (
+          <li
+            key={cap}
+            className="inline-flex h-5 items-center rounded-full bg-rail px-2 font-medium text-[11.5px] text-foreground-2"
+          >
+            {cap}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -214,11 +231,11 @@ export function ModelDetailNotices() {
   const d = useModelDetail();
   if (!d.info?.gated && !d.start.error) return null;
   return (
-    <div className="flex flex-col gap-2 border-b px-5 py-3">
+    <div className="flex flex-col gap-2">
       {d.info?.gated ? (
         <div
           role="note"
-          className="flex items-start gap-2.5 rounded-md bg-warning-soft px-3 py-2 text-[12.5px] text-warning"
+          className="flex items-start gap-2.5 rounded-lg bg-warning-soft px-3 py-2 text-[12.5px] text-warning"
         >
           <LockIcon className="mt-0.5 size-3.5 shrink-0" />
           <span>
@@ -237,42 +254,56 @@ export function ModelDetailNotices() {
   );
 }
 
+/** Parameters, context, likes and licence, then the rest in one line. */
 export function ModelDetailStats() {
   const d = useModelDetail();
   const about = d.info?.about;
   const stats: [string, string | null][] = [
-    ["Parameters", about ? formatParameters(about.parameters) : null],
+    [
+      "Params",
+      about ? formatParameters(about.parameters).replace(" ", "") : null,
+    ],
     ["Context", about ? formatContext(about.contextLength) : null],
-    ["Licence", about ? (about.licence ?? "—") : null],
-    ["Downloads", about ? formatCount(about.downloads) : null],
     ["Likes", about ? formatCount(about.likes) : null],
-    ["Architecture", about ? (about.architecture ?? "—") : null],
+    ["Licence", about ? (about.licence ?? "—") : null],
   ];
+  const rest = about
+    ? [
+        `${formatCount(about.downloads)} downloads`,
+        about.architecture,
+        about.lastModified
+          ? `updated ${formatUpdated(about.lastModified, Date.now())}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : null;
   return (
-    <dl className="mt-3.5 grid grid-cols-3 gap-x-4 gap-y-2.5">
-      {stats.map(([label, value]) => (
-        <div key={label} className="flex min-w-0 flex-col">
-          <dt className="text-muted-foreground text-xs">{label}</dt>
-          <dd className="truncate font-medium" title={value ?? undefined}>
-            {value ?? <Skeleton className="mt-1 h-4 w-12" />}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="flex flex-col gap-1.5">
+      <dl className="grid grid-cols-4 gap-px overflow-hidden rounded-lg border bg-border text-center text-xs">
+        {stats.map(([label, value]) => (
+          <div key={label} className="min-w-0 bg-pane px-1 py-1.5">
+            <dt className="font-semibold text-[11.5px] text-muted-foreground">
+              {label}
+            </dt>
+            <dd className="truncate" title={value ?? undefined}>
+              {value ?? <Skeleton className="mx-auto mt-1 h-3.5 w-8" />}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {rest ? <p className="text-muted-foreground text-xs">{rest}</p> : null}
+    </div>
   );
 }
 
 export function ModelDetailSummary() {
   const { summary } = useModelDetail();
   if (!summary) return null;
-  return (
-    <p className="mt-3 max-w-[70ch] text-foreground-2 leading-relaxed">
-      {summary}
-    </p>
-  );
+  return <p className="text-[12.5px] text-foreground-2">{summary}</p>;
 }
 
-/** Where the file goes, and the actions: compare and download. */
+/** Download and Compare, with where the file goes. */
 export function ModelDetailActions() {
   const d = useModelDetail();
   const settings = useSettings();
@@ -309,67 +340,76 @@ export function ModelDetailActions() {
 
   const free = d.pc?.diskFree ?? null;
   return (
-    <div className="flex min-h-14 shrink-0 items-center gap-2.5 border-t bg-pane px-5 py-2">
-      <div className="flex min-w-0 flex-col">
-        <span className="text-muted-foreground text-xs">Saves to</span>
-        <span
-          className="truncate font-mono text-[11.5px]"
-          title={settings.data?.modelsDir}
+    <div className="flex flex-col gap-2.5">
+      <div className="flex gap-2">
+        {d.installed ? (
+          <Button
+            variant="outline"
+            className="h-9 flex-1 border-line-strong"
+            onClick={() =>
+              d.installed?.modelId
+                ? showModel(d.installed.modelId)
+                : showSection("library")
+            }
+          >
+            Open in Library
+          </Button>
+        ) : activeDownload ? (
+          <Button
+            variant="outline"
+            className="h-9 flex-1 border-line-strong"
+            onClick={() => showSection("downloads")}
+          >
+            {downloadLabel(activeDownload)}
+          </Button>
+        ) : choice ? (
+          <Button
+            className="h-9 flex-1"
+            disabled={start.isPending || d.info?.gated === true}
+            onClick={download}
+          >
+            <DownloadIcon />
+            Download {choice.option.label}, {formatBytes(choice.option.size)}
+          </Button>
+        ) : (
+          <span className="flex-1" />
+        )}
+        <Button
+          variant="outline"
+          className="h-9 border-line-strong"
+          disabled={full && !ticked}
+          aria-keyshortcuts="C"
+          onClick={() => toggle({ repo, name: d.title })}
         >
-          {settings.data?.modelsDir ?? "Models folder"}
-          {free !== null ? ` · ${formatBytes(free)} free` : ""}
-        </span>
+          {ticked ? "Remove" : "Compare"}
+          <Shortcut keys={DISCOVER_KEYS.addToCompare} />
+        </Button>
       </div>
-      <Button
-        variant="outline"
-        size="sm"
-        className="ml-auto h-7 border-line-strong"
-        disabled={full && !ticked}
-        aria-keyshortcuts="C"
-        onClick={() => toggle({ repo, name: d.title })}
+      <p className="text-muted-foreground text-xs">
+        SHA-256 from Hugging Face, checked after download.
+        {free !== null ? ` ${formatBytes(free)} free on the models drive.` : ""}
+      </p>
+      <p
+        className="truncate font-mono text-[11px] text-muted-foreground"
+        title={settings.data?.modelsDir}
       >
-        {ticked ? "Remove from compare" : "Add to compare"}
-        <Shortcut keys={DISCOVER_KEYS.addToCompare} />
-      </Button>
-      {d.installed ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7 border-line-strong"
-          onClick={() =>
-            d.installed?.modelId
-              ? showModel(d.installed.modelId)
-              : showSection("library")
-          }
-        >
-          Open in Models
-        </Button>
-      ) : activeDownload ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7 border-line-strong"
-          onClick={() => showSection("downloads")}
-        >
-          {downloadLabel(activeDownload)}
-        </Button>
-      ) : choice ? (
-        <Button
-          size="sm"
-          className="h-7"
-          disabled={start.isPending || d.info?.gated === true}
-          onClick={download}
-        >
-          <DownloadIcon />
-          Download {formatBytes(choice.option.size)}
-          {canDownload ? (
-            <Shortcut
-              keys={DISCOVER_KEYS.download}
-              className="border-current bg-transparent text-inherit opacity-80"
-            />
-          ) : null}
-        </Button>
-      ) : null}
+        {settings.data?.modelsDir ?? ""}
+      </p>
     </div>
+  );
+}
+
+/** The link to the model card, at the foot of the inspector. */
+export function ModelDetailLink() {
+  const d = useModelDetail();
+  return (
+    <Button
+      variant="link"
+      size="sm"
+      className="mt-auto h-6 self-start px-0 font-medium text-foreground-2 text-xs"
+      onClick={() => openExternal(`https://huggingface.co/${d.repo}`)}
+    >
+      Open on Hugging Face
+    </Button>
   );
 }

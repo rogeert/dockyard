@@ -3,34 +3,14 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes } from "@/domain/bytes";
-import { formatUpdated, qualityPips } from "@/domain/discover";
+import { qualityPips } from "@/domain/discover";
+import { qualityWord } from "@/domain/discover-pick";
 import { cn } from "@/lib/utils";
-import { FitPill } from "./fit-pill";
+import { FitIcon } from "./fit-pill";
 import { useModelDetail } from "./model-detail";
 
 const COLUMNS =
-  "grid grid-cols-[22px_minmax(0,1fr)_72px_92px_84px] items-center gap-x-2 px-2.5";
-
-function Pips({ label }: { label: string }) {
-  const filled = qualityPips(label);
-  return (
-    <span
-      role="img"
-      aria-label={`Quality ${filled} of 5`}
-      className="flex gap-[3px]"
-    >
-      {[1, 2, 3, 4, 5].map((n) => (
-        <span
-          key={n}
-          className={cn(
-            "h-1 w-3",
-            n <= filled ? "bg-primary" : "bg-line-strong",
-          )}
-        />
-      ))}
-    </span>
-  );
-}
+  "grid grid-cols-[18px_76px_62px_minmax(0,1fr)] items-center gap-x-1.5 px-2";
 
 /** The size table: one radio row per file or shard set. */
 export function ModelDetailSizes() {
@@ -38,35 +18,41 @@ export function ModelDetailSizes() {
   const { pc } = d;
   const where = pc
     ? pc.gpuName && pc.gpuTotal !== null
-      ? `Estimates for your ${pc.gpuName} ${formatBytes(pc.gpuTotal)} and ${formatBytes(pc.hardware.ramFree)} free RAM`
-      : `Unknown GPU. Judged by ${formatBytes(pc.hardware.ramFree)} free RAM only`
+      ? `${pc.gpuName}, ${formatBytes(pc.gpuTotal)}`
+      : `no GPU found, ${formatBytes(pc.hardware.ramFree)} free RAM`
     : null;
 
   return (
-    <section
-      className="flex flex-col gap-1.5 border-b px-5 py-3.5"
-      aria-label="Size"
-    >
-      <div className="flex flex-wrap items-baseline gap-x-2.5">
-        <h3 className="font-semibold text-[12.5px]">Size</h3>
-        <span className="text-muted-foreground text-xs">
-          Use arrow keys to choose
-        </span>
+    <section className="flex flex-col gap-1.5" aria-label="Size">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="font-semibold text-[11.5px] text-muted-foreground">
+          Choose size
+        </h3>
         {where ? (
-          <span className="ml-auto text-muted-foreground text-xs">{where}</span>
+          <span
+            className="truncate text-[11.5px] text-muted-foreground"
+            title={`Estimates for ${where}`}
+          >
+            fit for {where}
+          </span>
         ) : null}
       </div>
       {d.loading && !d.error ? (
-        <div aria-busy="true" className="flex flex-col gap-2">
+        <div aria-busy="true" className="flex flex-col gap-1.5">
           <span className="sr-only">Loading sizes</span>
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-[30px] w-full" />
+          <Skeleton className="h-[30px] w-full" />
+          <Skeleton className="h-[30px] w-full" />
         </div>
       ) : d.error ? (
-        <div role="alert" className="flex items-center gap-3 text-sm">
-          <span className="flex-1 text-destructive">{d.error}</span>
-          <Button variant="outline" size="sm" onClick={d.retry}>
+        <div role="alert" className="flex flex-col gap-2 text-sm">
+          <span className="text-destructive">{d.error}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="self-start"
+            onClick={d.retry}
+          >
             <RefreshCwIcon />
             Try again
           </Button>
@@ -76,32 +62,29 @@ export function ModelDetailSizes() {
           This repository has no GGUF files Dockyard can verify.
         </p>
       ) : (
-        <div>
-          <div
-            aria-hidden="true"
-            className={cn(COLUMNS, "h-[26px] text-muted-foreground text-xs")}
-          >
-            <span />
-            <span>Quant</span>
-            <span className="text-right">Size</span>
-            <span className="pl-5">Quality</span>
-            <span>Fit</span>
-          </div>
-          <RadioGroup
-            aria-label="Size"
-            value={d.choice?.option.key ?? ""}
-            onValueChange={(value) => {
-              if (typeof value === "string") d.pick(value);
-            }}
-            className="gap-0"
-          >
-            {d.choices.map((c) => (
+        <RadioGroup
+          aria-label="Size"
+          value={d.choice?.option.key ?? ""}
+          onValueChange={(value) => {
+            if (typeof value === "string") d.pick(value);
+          }}
+          className="gap-0.5"
+        >
+          {d.choices.map((c) => {
+            const best = c.option.key === d.best?.option.key;
+            const word = qualityWord(qualityPips(c.option.label));
+            return (
               // biome-ignore lint/a11y/noLabelWithoutControl: the radio inside is the control.
               <label
                 key={c.option.key}
+                title={`Quality: ${word}${
+                  c.option.files.length > 1
+                    ? `, ${c.option.files.length} parts`
+                    : ""
+                }`}
                 className={cn(
                   COLUMNS,
-                  "min-h-[34px] cursor-pointer rounded-md border border-transparent border-t-border py-1.5 first:border-t-transparent has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary has-data-checked:bg-background",
+                  "h-[30px] cursor-pointer rounded-[7px] border border-transparent text-xs has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary has-data-checked:bg-accent-soft",
                   !c.option.complete && "cursor-not-allowed opacity-60",
                 )}
               >
@@ -109,44 +92,35 @@ export function ModelDetailSizes() {
                   value={c.option.key}
                   disabled={!c.option.complete}
                 />
-                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                  <span
-                    className="truncate font-medium font-mono text-xs"
-                    title={c.option.label}
-                  >
-                    {c.option.label}
-                  </span>
-                  {c.option.key === d.best?.option.key ? (
-                    <span className="text-muted-foreground text-xs">
-                      recommended
-                    </span>
-                  ) : null}
-                  {d.isInstalled(c) ? (
-                    <span className="text-success text-xs">
-                      In your library
-                    </span>
-                  ) : null}
-                  {!c.option.complete ? (
-                    <span className="text-muted-foreground text-xs">
-                      Parts missing on Hugging Face
-                    </span>
-                  ) : c.option.files.length > 1 ? (
-                    <span className="text-muted-foreground text-xs">
-                      {c.option.files.length} parts
-                    </span>
-                  ) : null}
-                </span>
-                <span className="text-right font-mono text-xs tabular-nums">
+                <span className="truncate font-mono">{c.option.label}</span>
+                <span className="font-mono text-foreground-2 tabular-nums">
                   {formatBytes(c.option.size)}
                 </span>
-                <span className="pl-5">
-                  <Pips label={c.option.label} />
+                <span className="flex items-center justify-between gap-1.5">
+                  {!c.option.complete ? (
+                    <span className="truncate text-muted-foreground">
+                      Parts missing
+                    </span>
+                  ) : d.isInstalled(c) ? (
+                    <span className="truncate text-success">
+                      In your library
+                    </span>
+                  ) : (
+                    <span
+                      className={cn(
+                        "truncate",
+                        best ? "text-accent-text" : "text-muted-foreground",
+                      )}
+                    >
+                      {best ? "Recommended" : word}
+                    </span>
+                  )}
+                  <FitIcon fit={c.fit} />
                 </span>
-                <FitPill fit={c.fit} className="w-fit" />
               </label>
-            ))}
-          </RadioGroup>
-        </div>
+            );
+          })}
+        </RadioGroup>
       )}
     </section>
   );
@@ -156,28 +130,18 @@ export function ModelDetailSizes() {
 export function ModelDetailFiles() {
   const d = useModelDetail();
   if (!d.choice) return null;
-  const updated = d.info?.about.lastModified
-    ? formatUpdated(d.info.about.lastModified, Date.now())
-    : null;
   return (
-    <section className="flex flex-col gap-2 px-5 py-3.5" aria-label="Files">
-      <div className="flex items-baseline">
-        <h3 className="font-semibold text-[12.5px]">
-          {d.choice.option.files.length > 1 ? "Files" : "File"}
-        </h3>
-        {updated ? (
-          <span className="ml-auto text-muted-foreground text-xs">
-            updated {updated}
-          </span>
-        ) : null}
-      </div>
+    <section className="flex flex-col gap-1.5" aria-label="Files">
+      <h3 className="font-semibold text-[11.5px] text-muted-foreground">
+        {d.choice.option.files.length > 1 ? "Files" : "File"}
+      </h3>
       <ul className="flex flex-col gap-1.5">
         {d.choice.option.files.map((file) => (
           <li
             key={file.path}
-            className="flex flex-col gap-0.5 rounded-lg border bg-background px-3 py-2"
+            className="flex flex-col gap-0.5 rounded-lg border bg-background px-2.5 py-1.5"
           >
-            <div className="flex items-baseline gap-2.5">
+            <div className="flex items-baseline gap-2">
               <span
                 className="min-w-0 flex-1 truncate font-mono text-xs"
                 title={file.path}
@@ -193,17 +157,15 @@ export function ModelDetailFiles() {
               title={file.sha256}
             >
               {file.sha256
-                ? `SHA-256 ${file.sha256.slice(0, 6)}…${file.sha256.slice(-6)} · checked after download`
-                : "No checksum from Hugging Face · unverified"}
+                ? `SHA-256 ${file.sha256.slice(0, 6)}…${file.sha256.slice(-6)}`
+                : "No checksum from Hugging Face, unverified"}
             </span>
           </li>
         ))}
         {d.info?.about.hasProjector ? (
-          <li className="flex items-center gap-2.5 rounded-lg border border-dashed px-3 py-2 text-muted-foreground text-xs">
-            <span className="min-w-0 flex-1 truncate font-mono">
-              Vision projector (mmproj)
-            </span>
-            <span>Not downloaded: images will not work</span>
+          <li className="rounded-lg border border-dashed px-2.5 py-1.5 text-muted-foreground text-xs">
+            Vision projector (mmproj) is not downloaded, so images will not
+            work.
           </li>
         ) : null}
       </ul>

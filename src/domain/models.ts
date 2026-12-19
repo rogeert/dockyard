@@ -119,7 +119,7 @@ export function parseDeleteResult(value: unknown): DeleteResult {
 }
 
 /** Mirrors `clean_alias` in `src-tauri/src/server/router.rs`. */
-function cleanAlias(raw: string): string {
+export function cleanAlias(raw: string): string {
   return [...raw]
     .filter((c) => !/[\p{Cc}[\];#=]/u.test(c))
     .join("")

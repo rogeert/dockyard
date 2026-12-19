@@ -16,7 +16,7 @@ export function CompareTray() {
   return (
     <section
       aria-label="Compare"
-      className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t bg-pane px-4 py-2"
+      className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-[10px] border bg-card px-3 py-2"
     >
       <span className="text-muted-foreground text-xs">Compare</span>
       <ul className="flex min-w-0 flex-wrap items-center gap-1.5">

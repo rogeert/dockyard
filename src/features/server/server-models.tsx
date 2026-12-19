@@ -3,14 +3,6 @@ import { createContext, type ReactNode, use, useState } from "react";
 import { ModelLoadButton } from "@/components/server-controls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { UnavailableAction } from "@/components/unavailable-action";
 import { formatBytes } from "@/domain/bytes";
 import type { LocalModel } from "@/domain/models";
@@ -26,7 +18,6 @@ import { cn } from "@/lib/utils";
 import { useModelScan } from "@/queries/models";
 import { useStartServer } from "@/queries/server";
 import { useServer } from "@/state/server";
-import { SectionCard, SectionHeading } from "./section-card";
 
 type ServerModelsContextValue = {
   mode: ServeMode;
@@ -91,7 +82,12 @@ export function ServerModels({
         setQuery,
       }}
     >
-      <SectionCard label="Models on the server">{children}</SectionCard>
+      <section
+        aria-label="Models on the server"
+        className="flex flex-col gap-1"
+      >
+        {children}
+      </section>
     </ServerModelsContext>
   );
 }
@@ -100,16 +96,18 @@ export function ServerModelsHeading() {
   const { rows, mode } = useServerModels();
   const loaded = loadedCount(rows);
   return (
-    <SectionHeading
-      note={
-        mode === "router"
+    <div className="flex min-h-7 items-center gap-2">
+      <h3 className="font-semibold text-[11.5px] text-muted-foreground">
+        Models
+      </h3>
+      <span className="text-muted-foreground text-xs tabular-nums">
+        {mode === "router"
           ? `${loaded} of ${rows.length} loaded`
-          : `${rows.length} installed`
-      }
-      aside={<ServerModelsFilter />}
-    >
-      Models
-    </SectionHeading>
+          : `${rows.length} installed`}
+      </span>
+      <span className="flex-1" />
+      <ServerModelsFilter />
+    </div>
   );
 }
 
@@ -128,7 +126,7 @@ function ServerModelsFilter() {
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Filter models"
         aria-label="Filter models"
-        className="h-7 w-48 pl-7 text-xs"
+        className="h-7 w-40 pl-7 text-xs"
       />
     </div>
   );
@@ -138,50 +136,38 @@ export function ServerModelsTable() {
   const { shown, rows, loading, error, mode, query } = useServerModels();
   if (loading) {
     return (
-      <p className="px-3.5 py-6 text-muted-foreground text-sm">
+      <p className="py-3 text-muted-foreground text-xs">
         Reading the models folder…
       </p>
     );
   }
   if (error) {
     return (
-      <p role="alert" className="px-3.5 py-6 text-destructive text-sm">
+      <p role="alert" className="py-3 text-destructive text-xs">
         {error}
       </p>
     );
   }
   if (rows.length === 0) {
     return (
-      <p className="px-3.5 py-6 text-muted-foreground text-sm">
+      <p className="py-3 text-muted-foreground text-xs">
         No models installed yet. Download one from Discover and it appears here.
       </p>
     );
   }
   return (
-    <div className="max-h-[420px] overflow-auto">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-[46%] pl-3.5">Model</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="text-right">GPU memory</TableHead>
-            <TableHead className="pr-3.5 text-right">
-              <span className="sr-only">Action</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {shown.map((row) => (
-            <ModelRowView key={row.id} row={row} mode={mode} />
-          ))}
-        </TableBody>
-      </Table>
+    <>
+      <ul className="max-h-72 overflow-auto border-t">
+        {shown.map((row) => (
+          <ModelRowView key={row.id} row={row} mode={mode} />
+        ))}
+      </ul>
       {shown.length === 0 ? (
-        <p className="px-3.5 py-4 text-muted-foreground text-sm">
+        <p className="py-3 text-muted-foreground text-xs">
           No model matches “{query.trim()}”.
         </p>
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -189,31 +175,26 @@ function ModelRowView({ row, mode }: { row: ModelRow; mode: ServeMode }) {
   const { models } = useServerModels();
   const model = models.find((m) => m.id === row.id);
   return (
-    <TableRow>
-      <TableCell className="pl-3.5">
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate font-medium">{row.title}</span>
-          <span className="truncate font-mono text-muted-foreground text-xs">
-            {row.alias}
-          </span>
+    <li className="flex min-h-[34px] items-center gap-2 border-b py-1">
+      <span className="min-w-0 flex-1">
+        <span
+          className="block truncate font-medium text-[12.5px]"
+          title={row.alias}
+        >
+          {row.title}
         </span>
-      </TableCell>
-      <TableCell>
-        <StatusPill status={row.status} />
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {row.gpuMemory !== null ? formatBytes(row.gpuMemory) : "–"}
-      </TableCell>
-      <TableCell className="pr-3.5 text-right">
+      </span>
+      <StatusText status={row.status} gpuMemory={row.gpuMemory} />
+      <span className="flex w-16 justify-end">
         {model ? (
           mode === "router" ? (
-            <ModelLoadButton model={model} />
+            <ModelLoadButton model={model} size="xs" />
           ) : (
             <ServeButton row={row} />
           )
         ) : null}
-      </TableCell>
-    </TableRow>
+      </span>
+    </li>
   );
 }
 
@@ -228,10 +209,10 @@ const LOAD_PILL: Record<LoadState, { label: string; tone: Tone }> = {
 type Tone = "muted" | "success" | "warning" | "error";
 
 const TONES: Record<Tone, string> = {
-  muted: "bg-muted text-muted-foreground",
-  success: "bg-success-soft text-success",
-  warning: "bg-warning-soft text-warning",
-  error: "bg-destructive-soft text-destructive",
+  muted: "text-muted-foreground",
+  success: "text-accent-text",
+  warning: "text-warning",
+  error: "text-destructive",
 };
 
 function pillFor(status: RowStatus): { label: string; tone: Tone } {
@@ -247,16 +228,18 @@ function pillFor(status: RowStatus): { label: string; tone: Tone } {
   }
 }
 
-function StatusPill({ status }: { status: RowStatus }) {
+function StatusText({
+  status,
+  gpuMemory,
+}: {
+  status: RowStatus;
+  gpuMemory: number | null;
+}) {
   const { label, tone } = pillFor(status);
   return (
-    <span
-      className={cn(
-        "inline-flex h-5 items-center rounded-full px-2 font-medium text-[11.5px]",
-        TONES[tone],
-      )}
-    >
+    <span className={cn("shrink-0 text-xs tabular-nums", TONES[tone])}>
       {label}
+      {gpuMemory !== null ? ` ${formatBytes(gpuMemory)}` : ""}
     </span>
   );
 }
@@ -267,7 +250,7 @@ function ServeButton({ row }: { row: ModelRow }) {
   const start = useStartServer();
   if (row.status.kind === "serving") {
     return (
-      <Button size="sm" variant="ghost" disabled>
+      <Button size="xs" variant="ghost" disabled>
         <CheckIcon />
         Serving
       </Button>
@@ -276,7 +259,7 @@ function ServeButton({ row }: { row: ModelRow }) {
   if (row.status.kind === "offline") {
     return (
       <UnavailableAction
-        size="sm"
+        size="xs"
         reason={
           isBusy(status)
             ? "Wait for the server to finish starting or stopping."
@@ -289,7 +272,7 @@ function ServeButton({ row }: { row: ModelRow }) {
   }
   return (
     <Button
-      size="sm"
+      size="xs"
       variant="outline"
       disabled={start.isPending}
       onClick={() => start.mutate(row.id)}

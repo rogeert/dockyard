@@ -28,17 +28,17 @@ export function SearchField({
   ref: Ref<HTMLInputElement>;
 }) {
   return (
-    <label className="flex h-7 w-[210px] shrink-0 items-center gap-1.5 rounded-md border border-line-strong bg-background pr-1 pl-2 focus-within:border-primary focus-within:ring-3 focus-within:ring-accent-soft">
-      <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+    <label className="flex h-[34px] w-[330px] max-w-full shrink-0 items-center gap-2 rounded-lg border border-line-strong bg-card pr-2 pl-2.5 text-muted-foreground focus-within:border-primary focus-within:ring-3 focus-within:ring-accent-soft">
+      <SearchIcon className="size-[15px] shrink-0" />
       <input
         ref={ref}
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="Search Hugging Face"
+        placeholder="Search GGUF models on Hugging Face"
         aria-label="Search Hugging Face"
         aria-keyshortcuts="/"
-        className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+        className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
       />
       <Shortcut keys={DISCOVER_KEYS.search} />
     </label>
@@ -66,7 +66,7 @@ export function KindSegments({
     <ToggleGroup
       aria-label="Filter"
       spacing={0.5}
-      className="h-7 shrink-0 rounded-md border border-line-strong p-0.5"
+      className="min-w-0 flex-wrap"
       value={[value]}
       onValueChange={(values) => {
         const next = SEGMENTS.find((segment) => segment.value === values[0]);
@@ -78,7 +78,7 @@ export function KindSegments({
         <ToggleGroupItem
           key={segment.value}
           value={segment.value}
-          className="h-6 min-w-0 rounded-[4px] px-2 font-medium text-foreground-2 text-xs aria-pressed:bg-rail aria-pressed:text-foreground"
+          className="h-8 min-w-0 rounded-[7px] px-3.5 font-medium text-[13px] text-foreground-2 aria-pressed:bg-rail aria-pressed:font-semibold aria-pressed:text-foreground"
         >
           {segment.label}
         </ToggleGroupItem>
@@ -115,9 +115,9 @@ export function SortSelect({
       <SelectTrigger
         size="sm"
         aria-label="Sort"
-        className="h-7 gap-2 rounded-md border-line-strong bg-background px-2.5 font-medium text-[12.5px]"
+        className="h-[30px] gap-2 rounded-lg border-line-strong bg-card px-3 font-semibold text-[13px]"
       >
-        <span className="font-normal text-muted-foreground">Sort</span>
+        <span className="font-normal text-muted-foreground text-xs">Sort</span>
         <SelectValue>
           {(current: string) =>
             SORTS.find((sort) => sort.value === current)?.label

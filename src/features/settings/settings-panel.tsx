@@ -12,7 +12,7 @@ import {
   SETTINGS_PAGES,
   type SettingsPage as SettingsPageId,
 } from "@/domain/settings-pages";
-import { AppShellPanel, AppShellToolbar } from "@/features/shell/app-shell";
+import { AppShellPanel } from "@/features/shell/app-shell";
 import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
 import { useAppearance } from "@/state/appearance";
@@ -25,6 +25,13 @@ import { SettingsPage } from "./settings-layout";
 import { useSettingsNav } from "./settings-nav";
 import { SettingsStorage } from "./settings-storage";
 
+const DESCRIPTIONS: Record<SettingsPageId, string> = {
+  appearance: "Changes apply right away.",
+  storage: "Where models are kept on this computer.",
+  engine: "The program that runs your models.",
+  about: "No accounts and no telemetry.",
+};
+
 /** The line under each section's name: what it is set to right now. */
 function useSectionValues(): Record<SettingsPageId, string> {
   const mode = useAppearance((s) => s.mode);
@@ -36,12 +43,12 @@ function useSectionValues(): Record<SettingsPageId, string> {
   const storage = folder
     ? diskFree === null
       ? folder
-      : `${folder} · ${formatBytes(diskFree)} free`
+      : `${folder}, ${formatBytes(diskFree)} free`
     : "Loading…";
   return {
-    appearance: `${MODE_NAMES[mode]} · ${ACCENT_LABELS[accent]}`,
+    appearance: `${MODE_NAMES[mode]}, ${ACCENT_LABELS[accent]}`,
     storage,
-    engine: `llama-server · ${BUILD.name}`,
+    engine: `llama-server, ${BUILD.name} build`,
     about: `Dockyard ${pkg.version}`,
   };
 }
@@ -73,9 +80,14 @@ export function SettingsPanel() {
 
   return (
     <AppShellPanel label="Settings">
-      <AppShellToolbar title="Settings" />
       <SplitView>
-        <SplitViewList label="Settings sections" className="w-[260px]">
+        <SplitViewList
+          label="Settings sections"
+          className="w-[268px] border-r bg-background px-3.5 pt-5 pb-4"
+        >
+          <h1 className="px-3 pb-2.5 font-bold text-[22px] tracking-tight">
+            Settings
+          </h1>
           <SplitViewListBody>
             <div
               ref={list}
@@ -83,7 +95,7 @@ export function SettingsPanel() {
               aria-label="Settings pages"
               tabIndex={-1}
               onKeyDown={onKeyDown}
-              className="flex flex-col"
+              className="flex flex-col gap-1"
             >
               {SETTINGS_PAGES.map((value) => (
                 <button
@@ -94,9 +106,9 @@ export function SettingsPanel() {
                   tabIndex={value === page ? 0 : -1}
                   data-page={value}
                   onClick={() => setPage(value)}
-                  className="relative flex flex-col gap-0.5 border-b px-4 py-2.5 text-left outline-none before:absolute before:inset-y-0 before:left-0 before:w-0.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft aria-selected:before:bg-primary"
+                  className="relative flex flex-col gap-0.5 rounded-lg px-3 py-2 text-left outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-accent-soft aria-selected:shadow-[inset_2px_0_0_var(--primary)]"
                 >
-                  <span className="font-medium">
+                  <span className="font-semibold text-[13.5px]">
                     {SETTINGS_PAGE_LABELS[value]}
                   </span>
                   <span
@@ -110,7 +122,10 @@ export function SettingsPanel() {
             </div>
           </SplitViewListBody>
         </SplitViewList>
-        <SettingsPage title={SETTINGS_PAGE_LABELS[page]}>
+        <SettingsPage
+          title={SETTINGS_PAGE_LABELS[page]}
+          description={DESCRIPTIONS[page]}
+        >
           {page === "appearance" ? <SettingsAppearance /> : null}
           {page === "storage" ? <SettingsStorage /> : null}
           {page === "engine" ? <SettingsEngine /> : null}

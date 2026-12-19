@@ -46,7 +46,10 @@ export function ChartCard({
   return (
     <section
       aria-label={title}
-      className={cn("flex min-w-0 flex-col gap-3 px-5 py-4", className)}
+      className={cn(
+        "flex min-w-0 flex-col gap-3 rounded-xl border bg-card px-4 py-4",
+        className,
+      )}
     >
       <div className="flex flex-col gap-0.5">
         <h3 className="font-semibold text-[12.5px]">{title}</h3>
@@ -69,7 +72,6 @@ export function CompareFitChart() {
   } satisfies ChartConfig;
   return (
     <ChartCard
-      className="border-b"
       title={
         pc.gpuTotal !== null ? "GPU memory needed vs your GPU" : "Memory needed"
       }

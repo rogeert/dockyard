@@ -77,15 +77,21 @@ export function CompareView({
 export function CompareViewHeader() {
   const { back, models } = useCompareView();
   return (
-    <div className="flex h-12 shrink-0 items-center gap-3 border-b px-5">
-      <Button variant="ghost" size="sm" className="-ml-2 h-7" onClick={back}>
+    <div className="flex shrink-0 items-center gap-3 px-7 pt-5 pb-3">
+      <h1 className="font-bold text-[22px] tracking-tight">
+        Compare {models.length > 0 ? `${models.length} models` : "models"}
+      </h1>
+      <Button
+        variant="outline"
+        size="sm"
+        className="ml-auto h-8 border-line-strong"
+        onClick={back}
+        aria-keyshortcuts="Control+E Meta+E"
+      >
         <ArrowLeftIcon />
         Back to results
+        <Shortcut keys={DISCOVER_KEYS.compare} />
       </Button>
-      <h2 className="font-semibold text-[15px]">
-        Compare {models.length > 0 ? `${models.length} models` : "models"}
-      </h2>
-      <Shortcut keys={DISCOVER_KEYS.compare} className="ml-auto" />
     </div>
   );
 }
@@ -96,7 +102,7 @@ export function CompareViewBody({ children }: { children: ReactNode }) {
   let content: ReactNode = children;
   if (error) {
     content = (
-      <div role="alert" className="flex items-center gap-3 px-5 py-4 text-sm">
+      <div role="alert" className="flex items-center gap-3 py-2 text-sm">
         <span className="flex-1 text-destructive">{error}</span>
         <Button variant="outline" size="sm" onClick={retry}>
           <RefreshCwIcon />
@@ -106,7 +112,7 @@ export function CompareViewBody({ children }: { children: ReactNode }) {
     );
   } else if (loading) {
     content = (
-      <div aria-busy="true" className="flex flex-col gap-3 px-5 py-4">
+      <div aria-busy="true" className="flex flex-col gap-3">
         <span className="sr-only">Loading models</span>
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-48 w-full" />
@@ -114,7 +120,11 @@ export function CompareViewBody({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  return <div className="min-h-0 flex-1 overflow-auto">{content}</div>;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-7 pb-6">
+      {content}
+    </div>
+  );
 }
 
 /** One column per model: who it is and how to get it. */
@@ -122,13 +132,16 @@ export function CompareColumns() {
   const { models } = useCompareView();
   return (
     <ul
-      className="grid divide-x border-b"
+      className="grid gap-3"
       style={{
         gridTemplateColumns: `repeat(${models.length}, minmax(0, 1fr))`,
       }}
     >
       {models.map((model) => (
-        <li key={model.repo} className="min-w-0 px-5 py-4">
+        <li
+          key={model.repo}
+          className="min-w-0 rounded-xl border bg-card px-4 py-3.5"
+        >
           <CompareColumn model={model} />
         </li>
       ))}

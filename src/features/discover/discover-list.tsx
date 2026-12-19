@@ -1,4 +1,6 @@
+import { CheckIcon, DownloadIcon } from "lucide-react";
 import { type KeyboardEvent, useRef } from "react";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes } from "@/domain/bytes";
 import {
@@ -9,33 +11,32 @@ import {
   KIND_LABELS,
   repoAuthor,
 } from "@/domain/discover";
-import { cn } from "@/lib/utils";
 import { CompareToggle } from "./compare-toggle";
 import { FitPill } from "./fit-pill";
+import { ModelCover } from "./model-cover";
 
 export type DiscoverRowData = DiscoverItem & {
   note: string;
   noteTone: "muted" | "success" | "accent";
+  licence: string | null;
+  gated: boolean;
+  /** Files of the suggested size, once the repository's files are known. */
+  getFiles: string[] | null;
 };
 
-const NOTE_TONE: Record<DiscoverRowData["noteTone"], string> = {
-  muted: "text-muted-foreground",
-  success: "text-success",
-  accent: "text-accent-text",
-};
-
-/** Skeleton rows while a list loads. */
+/** Placeholder cards while a list loads. */
 export function DiscoverListSkeleton() {
   return (
-    <div aria-busy="true">
+    <div aria-busy="true" className="grid grid-cols-2 gap-2.5">
       <span className="sr-only">Loading models</span>
       {["a", "b", "c", "d", "e", "f"].map((key) => (
-        <div
-          key={key}
-          className="flex h-14 flex-col justify-center gap-2 border-b px-4 pl-11"
-        >
-          <Skeleton className="h-3.5 w-3/5" />
-          <Skeleton className="h-2.5 w-2/5" />
+        <div key={key} className="flex gap-3 rounded-xl border bg-card p-3">
+          <Skeleton className="size-[58px] rounded-[9px]" />
+          <div className="flex flex-1 flex-col gap-2 pt-1">
+            <Skeleton className="h-3.5 w-3/5" />
+            <Skeleton className="h-3 w-2/5" />
+            <Skeleton className="h-3 w-3/4" />
+          </div>
         </div>
       ))}
     </div>
@@ -51,11 +52,13 @@ export function DiscoverListbox({
   selected,
   onPick,
   onToggleCompare,
+  onGet,
 }: {
   rows: DiscoverRowData[];
   selected: string | null;
   onPick: (repo: string) => void;
   onToggleCompare: (row: DiscoverRowData) => void;
+  onGet: (row: DiscoverRowData) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -70,7 +73,14 @@ export function DiscoverListbox({
       }
       return;
     }
-    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+    const keys = [
+      "ArrowDown",
+      "ArrowUp",
+      "ArrowRight",
+      "ArrowLeft",
+      "Home",
+      "End",
+    ];
     if (!keys.includes(event.key)) return;
     const options = Array.from(
       ref.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [],
@@ -86,7 +96,13 @@ export function DiscoverListbox({
           ? last
           : Math.min(
               last,
-              Math.max(0, current + (event.key === "ArrowDown" ? 1 : -1)),
+              Math.max(
+                0,
+                current +
+                  (event.key === "ArrowDown" || event.key === "ArrowRight"
+                    ? 1
+                    : -1),
+              ),
             );
     const target = options[next];
     const repo = target?.dataset.repo;
@@ -103,7 +119,7 @@ export function DiscoverListbox({
       aria-label="Models"
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      className="flex flex-col"
+      className="grid grid-cols-2 gap-2.5"
     >
       {rows.map((row) => (
         <DiscoverRow
@@ -111,6 +127,7 @@ export function DiscoverListbox({
           row={row}
           selected={row.repo === selected}
           onPick={onPick}
+          onGet={onGet}
         />
       ))}
     </div>
@@ -120,25 +137,93 @@ export function DiscoverListbox({
 function metaOf(row: DiscoverRowData): string {
   return [
     repoAuthor(row.repo),
-    row.parameters ? formatParameters(row.parameters) : null,
-    row.context ? `${formatContext(row.context)} ctx` : null,
-    KIND_LABELS[row.kind],
+    row.parameters ? formatParameters(row.parameters).replace(" ", "") : null,
+    row.context ? `${formatContext(row.context)} context` : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
+}
+
+function factsOf(row: DiscoverRowData): string {
+  return [
+    row.downloads !== null ? `${formatCount(row.downloads)} downloads` : null,
+    row.likes !== null ? `${formatCount(row.likes)} likes` : null,
+    row.licence,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** What the card offers on the right: its state, Get, or a way to pick a size. */
+function CardAction({
+  row,
+  onPick,
+  onGet,
+}: {
+  row: DiscoverRowData;
+  onPick: (repo: string) => void;
+  onGet: (row: DiscoverRowData) => void;
+}) {
+  if (row.noteTone === "accent") {
+    return <span className="text-accent-text text-xs">{row.note}</span>;
+  }
+  if (row.noteTone === "success") {
+    return (
+      <span className="flex items-center gap-1.5 text-success text-xs">
+        <CheckIcon className="size-3.5" aria-hidden="true" />
+        {row.note}
+      </span>
+    );
+  }
+  if (row.gated) {
+    return <span className="text-muted-foreground text-xs">Gated</span>;
+  }
+  if (row.getFiles && row.size !== null && row.fit !== "none") {
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-7 border-line-strong text-xs"
+        onClick={() => onGet(row)}
+      >
+        <DownloadIcon />
+        Get
+        <span className="font-medium text-muted-foreground">
+          {formatBytes(row.size)}
+        </span>
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant="link"
+      size="sm"
+      className="h-7 px-0 text-accent-text text-xs"
+      onClick={() => onPick(row.repo)}
+    >
+      Choose size
+    </Button>
+  );
 }
 
 function DiscoverRow({
   row,
   selected,
   onPick,
+  onGet,
 }: {
   row: DiscoverRowData;
   selected: boolean;
   onPick: (repo: string) => void;
+  onGet: (row: DiscoverRowData) => void;
 }) {
+  const facts = factsOf(row);
   return (
-    <div className="relative border-b [contain-intrinsic-size:auto_56px] [content-visibility:auto]">
+    <div
+      data-selected={selected}
+      className="flex flex-col rounded-xl border bg-card [contain-intrinsic-size:auto_150px] [content-visibility:auto] data-[selected=true]:border-primary data-[selected=true]:bg-accent-soft"
+    >
+      {/* The option holds text only: a checkbox or button cannot sit inside it. */}
       <button
         type="button"
         role="option"
@@ -146,52 +231,44 @@ function DiscoverRow({
         tabIndex={selected ? 0 : -1}
         data-repo={row.repo}
         onClick={() => onPick(row.repo)}
-        className="flex h-14 w-full items-center gap-3 pr-4 pl-11 text-left outline-none hover:bg-pane focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft aria-selected:shadow-[inset_2px_0_0_var(--primary)]"
+        className="flex gap-3 rounded-t-xl px-3 pt-3 pb-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
+        <ModelCover repo={row.repo} className="size-[58px]" />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-semibold">{row.name}</span>
-          <span
-            className={cn(
-              "truncate text-xs",
-              row.noteTone === "muted"
-                ? "text-muted-foreground"
-                : NOTE_TONE[row.noteTone],
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="truncate font-semibold text-[13.5px]">
+              {row.name}
+            </span>
+            <span className="shrink-0 text-muted-foreground text-xs">
+              {KIND_LABELS[row.kind]}
+            </span>
+          </span>
+          <span className="truncate text-muted-foreground text-xs">
+            {metaOf(row)}
+          </span>
+          <span className="mt-1 flex items-center gap-2 text-xs">
+            {row.fit ? (
+              <FitPill fit={row.fit} />
+            ) : (
+              <span className="text-muted-foreground">Sizes unknown</span>
             )}
-          >
-            {row.noteTone === "muted" ? metaOf(row) : row.note}
-          </span>
-        </span>
-        <span className="flex w-20 shrink-0 flex-col items-end">
-          {row.size !== null ? (
-            <>
-              <span className="font-mono text-xs tabular-nums">
-                {formatBytes(row.size)}
+            {row.size !== null ? (
+              <span className="font-mono text-muted-foreground">
+                {row.quant} {formatBytes(row.size)}
               </span>
-              <span className="font-mono text-muted-foreground text-xs">
-                {row.quant}
-              </span>
-            </>
-          ) : (
-            <span className="text-muted-foreground text-xs">Sizes unknown</span>
-          )}
-        </span>
-        <span className="flex w-[84px] shrink-0 justify-center">
-          {row.fit ? <FitPill fit={row.fit} className="w-full" /> : null}
-        </span>
-        <span className="flex w-14 shrink-0 flex-col items-end text-muted-foreground text-xs tabular-nums">
-          <span>
-            {row.downloads !== null ? formatCount(row.downloads) : "—"}
+            ) : null}
           </span>
-          <span>
-            {row.likes !== null ? `${formatCount(row.likes)} likes` : ""}
-          </span>
+          {facts ? (
+            <span className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
+              {facts}
+            </span>
+          ) : null}
         </span>
       </button>
-      {/* Outside the option: a checkbox cannot sit inside a button. The "c" key
-        does the same from the list. */}
-      <span className="absolute top-1/2 left-4 -translate-y-1/2">
+      <div className="flex items-center justify-between gap-2 py-1.5 pr-3 pb-3 pl-[82px]">
         <CompareToggle repo={row.repo} name={row.name} tabIndex={-1} />
-      </span>
+        <CardAction row={row} onPick={onPick} onGet={onGet} />
+      </div>
     </div>
   );
 }

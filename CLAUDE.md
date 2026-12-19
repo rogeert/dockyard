@@ -2,7 +2,7 @@
 
 A local desktop utility for managing GGUF models and controlling a bundled `llama-server` (llama.cpp) sidecar. It is not a chat app: there is no conversational UI and no chat history.
 
-**Status:** following `docs/build-plan.md`. Built: phase 0, the C1 Classic rail shell with a custom title bar, phase 1 (local models), phase 2 (llama-server), phases 3 and 4 (Hugging Face downloads and Discover), and phase 2b (live usage on Home; GPU readings from NVML, NVIDIA only so far), and the tray (icon, menu, quick panel; closing the window hides to the tray). Next: polish (shortcuts audit, long lists, accessibility) and phase 6 (release). Update this line when a phase ships.
+**Status:** following `docs/build-plan.md`. Built: phase 0, the C1 Classic rail shell with a custom title bar, phase 1 (local models), phase 2 (llama-server), phases 3 and 4 (Hugging Face downloads and Discover), and phase 2b (live usage on Home; GPU readings from NVML, NVIDIA only so far), and the tray (icon, menu, quick panel; closing the window hides to the tray). Next: phase 5b (router mode: API clients pick any installed model), then polish (shortcuts audit, long lists, accessibility) and phase 6 (release). Update this line when a phase ships.
 
 ## Product
 
@@ -24,6 +24,7 @@ Use the question form (`AskUserQuestion`) before building the feature that needs
 - Which `llama-server` build ships per platform (CPU, CUDA, Vulkan, Metal) and how it is updated.
 - Which llama-server build ships: decided 2026-12-19, Vulkan on Windows and Linux, Metal on macOS, pinned in `scripts/llama-server.lock.json`; CUDA may come later as an optional download.
 - The tray is required (owner, 2026-12-19): closing the main window keeps Dockyard running in the tray; Quit is in the tray menu.
+- Several models (owner, 2026-12-19): API clients choose the model from all installed ones, loaded on demand by llama-server's router mode with least-recently-used unloading; single-model mode stays as an option. Plan: phase 5b.
 
 ### Design bar
 

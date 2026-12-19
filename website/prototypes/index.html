@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dockyard website prototypes</title>
+<meta name="claude:search" content="A gallery of five website prototypes for Dockyard, a desktop app for local GGUF models and llama.cpp's server. Each card shows the first screen of one design in the app's own palette, with what makes it different, and opens the full page.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="../icon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f4f1,#111113);--card:light-dark(#fdfcfa,#1f1f22);--line:light-dark(#e2e2de,#323236);--ink:light-dark(#1a1a19,#f1f1f2);--muted:light-dark(#5e6064,#a3a6ad);--accent:light-dark(#b8262c,#ff8f8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,p{margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:56px 24px 72px}
+.head{display:flex;align-items:center;gap:14px}
+.head img{border-radius:8px}
+h1{font-size:clamp(30px,4vw,44px);letter-spacing:-.03em;line-height:1.05}
+.lead{color:var(--muted);font-size:17px;margin-top:14px;max-width:44em}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:18px;margin-top:40px}
+a.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;color:inherit;text-decoration:none}
+a.card:hover{border-color:var(--accent)}
+a.card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.card img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;object-position:top;border-bottom:1px solid var(--line)}
+.card div{padding:18px 20px 22px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card h2{font-size:19px;letter-spacing:-.01em}
+.card .pal{font-size:14px;color:var(--accent);font-weight:600}
+.card p{color:var(--muted);font-size:15px}
+.card .open{margin-top:auto;padding-top:10px;font-weight:600;color:var(--accent)}
+.foot{color:var(--muted);font-size:14px;margin-top:32px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head"><img src="../icon.png" width="40" height="40" alt=""><h1>Five directions for the Dockyard website</h1></div>
+  <p class="lead">Each one uses real screenshots of the app and its own palettes and accents. Open one to scroll through the whole page; every page is complete, from navigation to footer, and works on a phone.</p>
+  <div class="grid" id="grid"></div>
+  <p class="foot">The screenshots show Dockyard with sample models and readings.</p>
+</div>
+<script>
+{
+  const pages = [
+    ["1-harbor-night", "Harbor night", "Harbor dark, Ember", "A centred headline over a big Home screenshot with the tray panel overlapping it, then a tabbed tour of all five screens."],
+    ["2-harbor-day", "Harbor day", "Harbor light, Ember; follows dark mode", "Editorial and calm: the screenshot bleeds off the edge, then alternating rows explain each screen. Python sample in a dark band."],
+    ["3-graphite-monitor", "Monitor", "Graphite dark, Ember with the usage colours", "Opens like a system monitor with moving readouts, then the Server screen, a four-step path and a spec sheet."],
+    ["4-slate-story", "Scroll story", "Slate dark, Ember", "A five-step story: the screenshot beside it changes as you scroll. Code samples in curl, Python and JavaScript."],
+    ["5-graphite-bento", "Bento", "Graphite light, every theme and accent", "A grid of cropped screenshots, and a section where visitors try Dockyard's three themes and four accents on the page itself."],
+  ];
+  document.getElementById("grid").innerHTML = pages.map(([f, name, pal, text], i) => `
+    <a class="card" href="${f}.html">
+      <img src="thumbs/${f}.jpg" width="1440" height="900" alt="The first screen of the ${name} prototype.">
+      <div><span class="pal">${i + 1}. ${pal}</span><h2>${name}</h2><p>${text}</p><span class="open">Open the page</span></div>
+    </a>`).join("");
+}
+</script>
+</body>
+</html>

@@ -265,7 +265,15 @@ pub async fn start_server(
         let path = models.resolve_entry(Path::new(&model.id))?;
         let host = settings.server.host;
         let port = settings.server.port;
-        let args = server::build_args(&display_path(path), host, port, &settings.server.launch);
+        // Apps see the file name without its shard suffix, such as
+        // "Qwen3-0.6B-Q8_0", instead of a path on this computer.
+        let args = server::build_args(
+            &display_path(path),
+            &model.stem,
+            host,
+            port,
+            &settings.server.launch,
+        );
         let name = model
             .gguf
             .as_ref()

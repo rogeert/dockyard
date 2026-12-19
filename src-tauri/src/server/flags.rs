@@ -117,6 +117,8 @@ const RESERVED: &[&str] = &[
     "--port",
     "--offline",
     "--log-file",
+    "-a",
+    "--alias",
 ];
 
 pub fn validate(options: &LaunchOptions) -> AppResult<()> {
@@ -142,10 +144,20 @@ pub fn validate(options: &LaunchOptions) -> AppResult<()> {
 }
 
 /// Builds llama-server's arguments for one model.
-pub fn build_args(model: &Path, host: IpAddr, port: u16, options: &LaunchOptions) -> Vec<OsString> {
+/// `alias` is the name apps see in `/v1/models`; without it llama-server
+/// reports the model's file path.
+pub fn build_args(
+    model: &Path,
+    alias: &str,
+    host: IpAddr,
+    port: u16,
+    options: &LaunchOptions,
+) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec![
         "--model".into(),
         model.as_os_str().to_owned(),
+        "--alias".into(),
+        alias.into(),
         "--host".into(),
         host.to_string().into(),
         "--port".into(),
@@ -197,6 +209,7 @@ mod tests {
         };
         let args = strings(build_args(
             Path::new("/m/model with space.gguf"),
+            "model-Q4_K_M",
             IpAddr::from([127, 0, 0, 1]),
             8080,
             &options,
@@ -206,6 +219,8 @@ mod tests {
             [
                 "--model",
                 "/m/model with space.gguf",
+                "--alias",
+                "model-Q4_K_M",
                 "--host",
                 "127.0.0.1",
                 "--port",
@@ -230,6 +245,7 @@ mod tests {
     fn leaves_out_automatic_values() {
         let args = strings(build_args(
             Path::new("m.gguf"),
+            "m",
             IpAddr::from([127, 0, 0, 1]),
             1,
             &LaunchOptions::default(),

@@ -1,3 +1,4 @@
+use crate::downloads::{DownloadEvent, DownloadInfo, DownloadManager, hf};
 use crate::error::{AppError, AppResult};
 use crate::models::{self, DeleteResult, ModelFile, ModelsWatcher, ScanResult};
 use crate::paths::{ModelsDir, display_path};
@@ -19,6 +20,7 @@ pub struct AppState {
     /// overlapping walks of a large folder.
     disk: Arc<Mutex<()>>,
     pub server: ServerManager,
+    pub downloads: DownloadManager,
 }
 
 impl AppState {
@@ -34,6 +36,7 @@ impl AppState {
             watcher: Mutex::new(None),
             disk: Arc::new(Mutex::new(())),
             server: ServerManager::new(server_pid_file),
+            downloads: DownloadManager::new(),
         }
     }
 
@@ -77,6 +80,15 @@ pub fn update_settings(
     settings.validate()?;
     // Hold the lock throughout so two saves cannot interleave.
     let mut current = state.lock()?;
+    let folder_changes = current
+        .as_ref()
+        .map_or(true, |old| old.models_dir != settings.models_dir);
+    if folder_changes && (state.downloads.any_active() || state.server.busy_model_id().is_some()) {
+        return Err(AppError::InvalidInput(
+            "Stop the server and finish or pause downloads before changing the models folder."
+                .into(),
+        ));
+    }
     // Store the resolved folder without Windows' `\\?\` prefix; ModelsDir
     // canonicalises again whenever it checks a path.
     settings.models_dir = display_path(
@@ -142,6 +154,11 @@ pub async fn delete_model(
 
 #[tauri::command]
 pub async fn delete_partial(state: State<'_, AppState>, path: String) -> AppResult<DeleteResult> {
+    if state.downloads.is_busy(&path) {
+        return Err(AppError::InvalidInput(
+            "That file is downloading right now. Pause or cancel it first.".into(),
+        ));
+    }
     let dir = state.models_dir()?;
     blocking(&state, move || {
         models::delete_partial(&ModelsDir::existing(&dir)?, &path)
@@ -267,4 +284,67 @@ pub async fn start_server(
 #[tauri::command]
 pub fn stop_server(state: State<'_, AppState>) -> ServerStatus {
     state.server.stop()
+}
+
+#[tauri::command]
+pub fn recommended_models() -> Vec<hf::Recommended> {
+    hf::recommended()
+}
+
+#[tauri::command]
+pub async fn search_models(query: String) -> AppResult<Vec<hf::SearchHit>> {
+    hf::search(&query).await
+}
+
+#[tauri::command]
+pub async fn repo_files(repo: String) -> AppResult<hf::RepoInfo> {
+    hf::repo_files(&repo).await
+}
+
+#[tauri::command]
+pub fn downloads_connect(
+    webview: tauri::Webview,
+    state: State<'_, AppState>,
+    on_event: Channel<DownloadEvent>,
+) -> Vec<DownloadInfo> {
+    state.downloads.connect(webview.label(), on_event)
+}
+
+/// Queues the chosen files of a repository; sizes and checksums are looked
+/// up again in Rust.
+#[tauri::command]
+pub async fn start_download(
+    state: State<'_, AppState>,
+    repo: String,
+    files: Vec<String>,
+) -> AppResult<u64> {
+    let dir = state.models_dir()?;
+    ModelsDir::create(&dir)?;
+    state.downloads.add(dir, &repo, &files).await
+}
+
+#[tauri::command]
+pub fn resume_partial(state: State<'_, AppState>, path: String) -> AppResult<u64> {
+    let dir = state.models_dir()?;
+    state.downloads.resume_partial(dir, &path)
+}
+
+#[tauri::command]
+pub fn pause_download(state: State<'_, AppState>, id: u64) {
+    state.downloads.pause(id);
+}
+
+#[tauri::command]
+pub fn resume_download(state: State<'_, AppState>, id: u64) {
+    state.downloads.resume(id);
+}
+
+#[tauri::command]
+pub fn cancel_download(state: State<'_, AppState>, id: u64) {
+    state.downloads.cancel(id);
+}
+
+#[tauri::command]
+pub fn clear_download(state: State<'_, AppState>, id: u64) {
+    state.downloads.clear(id);
 }

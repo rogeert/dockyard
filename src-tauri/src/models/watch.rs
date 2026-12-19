@@ -26,11 +26,15 @@ pub fn watch(app: AppHandle, dir: &Path) -> AppResult<ModelsWatcher> {
         new_debouncer_opt::<_, RecommendedWatcher>(config, move |result: DebounceEventResult| {
             let relevant = match result {
                 Ok(DebouncedEventBatch::Events(events)) => events.iter().any(|event| {
-                    // The write probe Dockyard itself makes is not a change.
-                    event
-                        .path
-                        .file_name()
-                        .is_none_or(|n| n != ".dockyard-write-test")
+                    // Dockyard's write probe and a download's growing .part
+                    // file are not changes worth a rescan; the download
+                    // reports its own progress and the finished file is.
+                    event.path.file_name().is_none_or(|n| {
+                        let n = n.to_string_lossy();
+                        n != ".dockyard-write-test"
+                            && !n.ends_with(".part")
+                            && !n.ends_with(".part.json")
+                    })
                 }),
                 Ok(_) => true,
                 Err(_) => true,

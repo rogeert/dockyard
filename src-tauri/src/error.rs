@@ -19,6 +19,8 @@ pub enum AppError {
     Io(String),
     /// Starting or stopping llama-server failed.
     Server(String),
+    /// Hugging Face could not be reached or refused a request.
+    Network(String),
 }
 
 impl AppError {
@@ -29,7 +31,8 @@ impl AppError {
             | AppError::Settings(m)
             | AppError::InvalidInput(m)
             | AppError::Io(m)
-            | AppError::Server(m) => m,
+            | AppError::Server(m)
+            | AppError::Network(m) => m,
         }
     }
 }

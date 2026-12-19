@@ -1,4 +1,5 @@
 mod commands;
+mod downloads;
 mod error;
 mod models;
 mod paths;
@@ -54,6 +55,16 @@ pub fn run() {
             commands::server_connect,
             commands::start_server,
             commands::stop_server,
+            commands::recommended_models,
+            commands::search_models,
+            commands::repo_files,
+            commands::downloads_connect,
+            commands::start_download,
+            commands::resume_partial,
+            commands::pause_download,
+            commands::resume_download,
+            commands::cancel_download,
+            commands::clear_download,
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Dockyard")

@@ -1,0 +1,79 @@
+[
+  {
+    "repo": "Qwen/Qwen3-0.6B-GGUF",
+    "name": "Qwen3 0.6B",
+    "summary": "Tiny and quick. Good for testing the server and for simple rewrites on any computer.",
+    "licence": "Apache 2.0",
+    "tags": ["small"]
+  },
+  {
+    "repo": "bartowski/Llama-3.2-3B-Instruct-GGUF",
+    "name": "Llama 3.2 3B Instruct",
+    "summary": "Small general assistant from Meta. Fast on a laptop GPU or even the CPU.",
+    "licence": "Llama 3.2 Community",
+    "tags": ["small"]
+  },
+  {
+    "repo": "unsloth/gemma-3-4b-it-GGUF",
+    "name": "Gemma 3 4B",
+    "summary": "Google's small multilingual model, strong for its size.",
+    "licence": "Gemma",
+    "tags": ["small"]
+  },
+  {
+    "repo": "Qwen/Qwen3-4B-GGUF",
+    "name": "Qwen3 4B",
+    "summary": "Capable small model with a thinking mode; a good default for 8 GB GPUs.",
+    "licence": "Apache 2.0",
+    "tags": ["small", "code"]
+  },
+  {
+    "repo": "Qwen/Qwen3-8B-GGUF",
+    "name": "Qwen3 8B",
+    "summary": "All-rounder for code, tools and long documents on a 12 GB GPU.",
+    "licence": "Apache 2.0",
+    "tags": ["code"]
+  },
+  {
+    "repo": "unsloth/Qwen2.5-Coder-7B-Instruct-GGUF",
+    "name": "Qwen2.5 Coder 7B",
+    "summary": "Tuned for code completion and editing in editors.",
+    "licence": "Apache 2.0",
+    "tags": ["code"]
+  },
+  {
+    "repo": "unsloth/gemma-3-12b-it-GGUF",
+    "name": "Gemma 3 12B",
+    "summary": "Larger Gemma with better reasoning and writing.",
+    "licence": "Gemma",
+    "tags": []
+  },
+  {
+    "repo": "Qwen/Qwen3-14B-GGUF",
+    "name": "Qwen3 14B",
+    "summary": "Stronger reasoning; needs a 12 GB GPU at 4-bit, or splits into RAM.",
+    "licence": "Apache 2.0",
+    "tags": ["code"]
+  },
+  {
+    "repo": "ggml-org/gpt-oss-20b-GGUF",
+    "name": "gpt-oss 20B",
+    "summary": "OpenAI's open-weight mixture of experts. Runs quickly on a mid-range GPU.",
+    "licence": "Apache 2.0",
+    "tags": ["code"]
+  },
+  {
+    "repo": "unsloth/Qwen3-30B-A3B-GGUF",
+    "name": "Qwen3 30B A3B",
+    "summary": "Mixture of experts with only 3B active: big-model quality at small-model speed if it fits in RAM.",
+    "licence": "Apache 2.0",
+    "tags": ["code"]
+  },
+  {
+    "repo": "mistralai/Devstral-Small-2507_gguf",
+    "name": "Devstral Small 24B",
+    "summary": "Mistral's model for agentic coding in editors and terminals.",
+    "licence": "Apache 2.0",
+    "tags": ["code"]
+  }
+]

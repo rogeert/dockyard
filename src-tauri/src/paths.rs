@@ -91,13 +91,6 @@ impl ModelsDir {
     /// Resolves a path relative to the models folder and proves it stays
     /// inside. The target need not exist yet (a new `.part` file), but its
     /// parent folder must, so the check runs on a canonical path.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the models scanner and downloads use it from phase 1"
-        )
-    )]
     pub fn resolve(&self, relative: &Path) -> AppResult<PathBuf> {
         let outside = || {
             AppError::OutsideModelsFolder(format!(

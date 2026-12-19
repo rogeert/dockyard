@@ -232,8 +232,10 @@ fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<Anchor>) {
         top + i64::from(area.size.height),
     );
     let gap = (12.0 * scale).round() as i64;
-    // Close to the icon, as a menu would be.
+    // Close to the icon, as a menu would be: under a top menu bar the panel
+    // hangs from the bar's bottom edge, as the system's own panels do.
     let near = (6.0 * scale).round() as i64;
+    let drop = (2.0 * scale).round() as i64;
     let (x, y) = match at {
         Some(a) => {
             let pos = a.icon.position.to_physical::<f64>(scale);
@@ -257,7 +259,7 @@ fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<Anchor>) {
             } else if cy > top + (bottom - top) / 2 {
                 (cx - w / 2, itop - h - near)
             } else {
-                (cx - w / 2, ibottom + near)
+                (cx - w / 2, ibottom + drop)
             }
         }
         // From the menu: the corner where tray icons usually live.

@@ -31,6 +31,8 @@ Use the question form (`AskUserQuestion`) before building the feature that needs
 - Common actions take one step: download, cancel, delete (with confirmation and the space it frees), start, stop.
 - Every action has a keyboard path, and shortcuts show in menus and tooltips (Cmd on macOS, Ctrl elsewhere).
 - Light and dark themes together, using the tokens in `src/index.css`. No hard-coded colours in components.
+- **Chosen direction: C1 Classic rail** (owner, 2026-12-19; prototype: https://claude.ai/artifact/7qcmDcTj7rBzxv5W6Mx6gy, page "C family with Home"). A 60 px icon rail (Home, Models, Discover, Settings) with tooltips and shortcuts; Models and Discover are list-and-details split views; the server is docked along the bottom of every screen except Home. Red Hat Display for headings, Red Hat Text for UI, Red Hat Mono for file names, flags and endpoints. Light and dark modes plus accents Cobalt (default), Moss, Signal and Rose, set on `<html>` as the `dark` class and `data-accent`. 6 px corners, hairline borders, no shadows except menus and dialogs.
+- **Home** shows live CPU, memory, GPU, GPU memory, models drive space and GPU temperature with a short history, the server with a model picker and one Start/Stop button, recent requests, downloads and quick start.
 - Design the empty, loading, error and very long (hundreds of models, thousands of log lines) states, not only the ideal one.
 - WCAG AA contrast, visible focus, and respect for reduced motion.
 

@@ -13,6 +13,7 @@ This plan turns the scaffold (Tauri 2, React 19, shadcn on Base UI, Zustand, Tan
 | 2. Server          | Start and stop `llama-server`, logs, health, flags                 | 0, 1       | Q4 (which build ships)         |
 | 3. Downloads       | Queue, streamed transfer, resume, SHA-256, cancel                  | 0, 1       | Q3 (cancelled `.part` files)   |
 | 4. Browse          | Curated manifest and Hugging Face search feeding downloads         | 3          | Q1 (manifest), Q2 (HF token)   |
+| 2b. Home           | Live CPU, RAM, GPU, GPU memory, disk and temperature; server panel; recent requests | 2      | GPU vendors to support first   |
 | 5. Tray and polish | Tray status and stop, shortcuts, long lists, themes, a11y audit    | 2          | Q5 (close to tray)             |
 | 6. Release         | Per-OS installers with sidecars, CI, version bumps                 | all        | Q4                             |
 
@@ -67,6 +68,15 @@ Goal: start and stop `llama-server` cleanly on every OS.
   - Live log view: virtualised, follows the tail unless the user scrolls up, filter box, copy and save. Built for thousands of lines.
   - Status badge with uptime, model, port and approximate memory if available.
 - **Done when:** start, stop, quit and kill-the-app-from-Task-Manager all leave no `llama-server` process on Windows, macOS and Linux, and the log view stays responsive under a chatty server.
+
+## Phase 2b: Home and live system stats
+
+Goal: the Home screen from the chosen prototype (C1 Classic rail).
+
+- **Rust (`src/system/`)**: a sampler that reads CPU load, memory and disk with the `sysinfo` crate once a second, only while a window is listening, and sends batches over a `Channel`. GPU load, GPU memory and temperature need a backend per vendor: NVML for NVIDIA (`nvml-wrapper`), and for AMD, Intel and Apple whatever each platform offers (sysfs on Linux, IOKit on macOS, DXGI or vendor libraries on Windows). Unsupported readings come back as `unavailable`, never as zero.
+- Recent requests come from parsing `llama-server` log lines (phase 2), kept in a small ring buffer.
+- **Frontend**: live readings go into a Zustand store with a 60-sample history, never into the query cache. Charts are small SVG lines drawn from that history; with reduced motion they still update but do not animate.
+- **Done when**: Home shows real figures on Windows with an NVIDIA GPU, marks what is unavailable elsewhere, and costs under 1% CPU while open.
 
 ## Phase 3: Downloads
 

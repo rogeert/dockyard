@@ -1,0 +1,140 @@
+# Dockyard
+
+A local desktop utility for managing GGUF models and controlling a bundled `llama-server` (llama.cpp) sidecar. It is not a chat app: there is no conversational UI and no chat history.
+
+**Status:** scaffold only. Tauri 2, React, shadcn/ui, Zustand and TanStack Query are set up with an empty shell of three sections (Browse, Local models, Server). The sections below describe the plan. Update this file when a decision changes or a planned item ships.
+
+## Product
+
+- **Browse and download.** List public GGUF models from a curated manifest or from Hugging Face. Stream multi-GB downloads to local storage with progress, speed, cancel and integrity checks.
+- **Manage local weights.** Scan the models folder, show each model's files and sizes, and delete unused models to free disk space.
+- **Start and stop inference.** Spawn `llama-server` on a local port with the chosen model and flags, stream its logs, and stop it cleanly so RAM and VRAM are released.
+- **Stay out of the way.** The running server is a local HTTP endpoint (llama.cpp's OpenAI-compatible API) for other tools, editors and scripts. Optional tray controls show status and stop the server.
+- **Local first.** No accounts or telemetry. The network is used only to fetch the manifest, search Hugging Face and download models.
+- **No chat.** No prompt box, conversation view or message history, now or as a "quick test". Anything that needs a chat goes to another tool through the endpoint.
+- **Windows, macOS and Linux.** Never rely on one platform's paths, shortcuts, process signals or tray behaviour.
+
+### Decisions still to settle with the owner
+
+Use the question form (`AskUserQuestion`) before building the feature that needs each one:
+
+- Where the curated manifest lives (bundled, fetched from the repository, or both) and its exact format.
+- Whether Hugging Face access takes an optional token for gated models, kept in the system keychain.
+- What happens to a cancelled download's `.part` file (kept for resume, or deleted).
+- Which `llama-server` build ships per platform (CPU, CUDA, Vulkan, Metal) and how it is updated.
+- Whether Dockyard keeps running in the tray when its window is closed.
+
+### Design bar
+
+- A quiet, dense utility in the spirit of a good system monitor: sizes, progress, speeds, ports and states readable at a glance.
+- Dropdowns follow shadcn's combobox. Use shadcn components on Base UI (`base-nova`) before writing our own.
+- Common actions take one step: download, cancel, delete (with confirmation and the space it frees), start, stop.
+- Every action has a keyboard path, and shortcuts show in menus and tooltips (Cmd on macOS, Ctrl elsewhere).
+- Light and dark themes together, using the tokens in `src/index.css`. No hard-coded colours in components.
+- Design the empty, loading, error and very long (hundreds of models, thousands of log lines) states, not only the ideal one.
+- WCAG AA contrast, visible focus, and respect for reduced motion.
+
+## Stack
+
+| Concern      | Choice                                                         |
+| ------------ | -------------------------------------------------------------- |
+| Shell        | Tauri 2 (Rust in `src-tauri/`)                                 |
+| UI           | React 19, TypeScript strict, Vite                              |
+| Components   | shadcn/ui on Base UI (`base-nova`), Tailwind 4, lucide icons   |
+| Client state | Zustand                                                        |
+| Server state | TanStack Query                                                 |
+| Inference    | `llama-server` from llama.cpp, as a Tauri sidecar              |
+| Quality      | Biome, Vitest, `cargo clippy`, `cargo test`                    |
+
+Package manager is **Bun**. Do not use npm, pnpm or yarn, and do not commit their lockfiles.
+
+## Commands
+
+```sh
+bun run tauri dev     # desktop app
+bun run dev           # frontend only, http://localhost:1420
+bun run check         # typecheck + lint + tests; must pass before work is done
+bun run format        # apply Biome fixes
+bun run build         # frontend production build
+bun run tauri build   # installer for the current OS only
+bun x shadcn@latest add <component>
+cargo clippy --all-targets -- -D warnings   # in src-tauri/
+cargo test                                  # in src-tauri/
+```
+
+## Architecture (planned)
+
+```
+src/
+  components/        shared UI; components/ui/ holds generated shadcn parts (compose, avoid editing)
+  domain/            pure TypeScript: model and file types, manifest parsing, quantisation, sizes, server flags
+  lib/tauri/         typed wrappers around invoke, channels and events; the only place that calls invoke
+  queries/           TanStack Query hooks and query keys
+  state/             Zustand stores: layout, downloads (live progress), server (live status and logs), settings
+  features/<name>/   browse, library, server, settings, tray
+src-tauri/
+  src/downloads/     streamed downloads, resume, checksums, cancel
+  src/models/        scanning and deleting inside the models folder
+  src/server/        the llama-server sidecar: spawn, logs, health, stop
+  src/tray.rs        tray menu and status
+  binaries/          llama-server-<target triple>, not committed
+```
+
+Rules:
+
+- **Dependencies point inwards.** `domain` imports no React, Zustand, TanStack Query or Tauri. Features do not import each other.
+- **TanStack Query owns server state, Zustand owns client state.** Anything read from Rust or the network (manifest, Hugging Face search, local models, server status) is a query; changes are mutations that invalidate what they touch. Live streams (download progress, logs) go into Zustand stores, never into query caches.
+- **Rust does what the webview cannot**: network transfers, the file system and child processes. Commands are thin and return typed results with plain-language errors. Progress and logs travel over a `tauri::ipc::Channel` per operation, throttled.
+- **Downloads are safe**: write to `<name>.part`, resume with `Range`, verify size and SHA-256, then rename into place. A file without a known checksum is marked unverified, never silently trusted.
+- **Deletes stay inside the models folder**, checked on canonical paths in Rust.
+- **The sidecar never outlives Dockyard.** Start it through `tauri-plugin-shell`'s sidecar API with typed arguments, bind to `127.0.0.1` unless the user chooses otherwise, and stop it on stop, quit and crash.
+- **Grant the narrowest capability** in `src-tauri/capabilities/` for each plugin and command.
+
+### Things that are easy to get wrong
+
+- Tauri sidecars must be named `<name>-<target triple>` (for example `llama-server-x86_64-pc-windows-msvc.exe`) and listed under `bundle.externalBin`. llama.cpp builds also need their shared libraries beside the binary.
+- Windows has no SIGTERM: stopping a child there is a kill, so make sure nothing is left half-written. Use a job object or equivalent so the server dies with Dockyard.
+- Hugging Face file sizes and SHA-256 come from the API's LFS metadata (`lfs.sha256`), not the ETag of a redirect.
+- A large GGUF may be split into shards (`-00001-of-00003.gguf`); treat the set as one model.
+- Keep the `tauri` crate and the `@tauri-apps/*` packages on the same minor version, or `tauri dev` reports a mismatch.
+- `security.csp` in `tauri.conf.json` only applies to built apps, not to `tauri dev`. Try anything that loads data in a built app too.
+
+## Code standards
+
+- **Use the compound component pattern** for any component with several cooperating parts: a root that owns state through context, and named parts the caller arranges. Prefer it to boolean props and `renderX` props. Simple leaf components stay simple.
+- Function components and named exports only. One component family per file.
+- No `any`, no non-null `!`, no unchecked `as`. Parse data from outside (manifest, Hugging Face, Rust) at the boundary.
+- Model variants as discriminated unions and handle every case (a download is queued, running, paused, verifying, done or failed; the server is stopped, starting, running, stopping or crashed).
+- Derive values during render. Use an effect only to synchronise with something outside React.
+- Keep logic out of components: pure functions in `domain` with tests beside them.
+- Comments explain why, not what.
+- Add a dependency only when it clearly beats a small amount of our own code.
+
+## Working with agents
+
+You, the main agent, own the task: understand it, split it, delegate, integrate, and report. Subagents do not see this conversation, so each brief states the goal, the files, the constraints and what done looks like.
+
+| Agent       | Model  | Use for                                                                                                                                       |
+| ----------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `architect` | opus   | Decisions that are expensive to undo: the download pipeline, the sidecar lifecycle, command and event contracts, the manifest format. Returns a plan and writes no code. |
+| `frontend`  | sonnet | React, shadcn, TanStack Query hooks, Zustand stores, styling, interaction                                                                     |
+| `rust`      | sonnet | Tauri commands, downloads, file system, the sidecar, the tray, capabilities                                                                   |
+| `reviewer`  | sonnet | Checking a finished change. Reports findings and edits nothing.                                                                               |
+
+**Spend usage where it matters:**
+
+- Do small work yourself. A one-file fix, a rename or a question costs more to delegate than to do.
+- Use `architect` only when a choice spans the webview and Rust or is hard to reverse. Skip it when this file already answers the question.
+- Use the built-in `Explore` agent for broad searches, with `model: haiku`.
+- Run `reviewer` once per finished feature, not after every edit. Pass `model: opus` for risky changes, such as deletes, downloads or process control.
+
+**Usual flow for a feature:**
+
+1. Settle open product questions with the owner, using the question form, not a list in prose.
+2. `architect`, if the criteria above are met.
+3. `rust` and `frontend`. Run them in parallel only when the command and event contracts are already agreed.
+4. Run `bun run check`, and in `src-tauri/` `cargo clippy` and `cargo test`.
+5. `reviewer`, then fix what it confirms.
+6. Commit in small, focused steps as you go, using the owner's configured git identity. No `Co-Authored-By` or other attribution lines. Push only when the owner asks.
+
+**Project skills** (`.claude/skills/`, pinned in `skills-lock.json`): `frontend-design` for new UI, `grill-me` and `grilling` to stress-test a plan, `handoff` to pass work to a new session, `mcp-builder` and `skill-creator` when building those, `caveman` for terse replies when the owner asks, and the `speckit-*` skills for spec-driven work (`.specify/`).

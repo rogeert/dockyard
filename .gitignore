@@ -27,4 +27,4 @@ dist-ssr
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
-tauri.release.conf.json
+tauri.build.conf.json

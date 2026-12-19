@@ -1,108 +1,132 @@
+import {
+  CircleCheckIcon,
+  DownloadIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { formatBytes } from "@/domain/bytes";
-import { downloadShare, pendingUpdate } from "@/domain/updates";
+import type { UpdateStatus } from "@/domain/updates";
+import { canUpdate } from "@/lib/tauri/updater";
 import { useUpdates } from "@/state/updates";
 import pkg from "../../../package.json";
 import { SettingsCard, SettingsRow } from "./settings-layout";
 
 export function SettingsAbout() {
+  const status = useUpdates((s) => s.status);
+  const check = useUpdates((s) => s.check);
+  const checkOnStart = useUpdates((s) => s.checkOnStart);
+  const setCheckOnStart = useUpdates((s) => s.setCheckOnStart);
+  const isBusy = status.kind === "checking" || status.kind === "installing";
+
   return (
     <>
       <SettingsCard title="About">
         <SettingsRow
           label={`Dockyard ${pkg.version}`}
-          description="Runs models on this computer. No accounts, no telemetry."
-        />
+          description={<StatusText status={status} />}
+        >
+          <Button
+            variant="outline"
+            disabled={!canUpdate || isBusy}
+            onClick={() => void check()}
+          >
+            <RefreshCwIcon
+              className={status.kind === "checking" ? "animate-spin" : ""}
+            />
+            Check now
+          </Button>
+        </SettingsRow>
+        <UpdateDetails status={status} />
       </SettingsCard>
-      <SettingsUpdates />
+      <SettingsCard title="Automatic checks">
+        <SettingsRow
+          label="Check when Dockyard starts"
+          description="Asks GitHub for the latest version. Nothing about you or your models is sent."
+        >
+          <Switch
+            checked={checkOnStart}
+            onCheckedChange={setCheckOnStart}
+            aria-label="Check when Dockyard starts"
+          />
+        </SettingsRow>
+      </SettingsCard>
     </>
   );
 }
 
-function statusLine(
-  status: ReturnType<typeof useUpdates.getState>["status"],
-  lastCheckedAt: number | null,
-): string {
-  switch (status.state) {
+function StatusText({ status }: { status: UpdateStatus }) {
+  const common = "flex items-center gap-1.5";
+  if (!canUpdate) {
+    return (
+      <span className={common}>
+        Only an installed Dockyard can update itself.
+      </span>
+    );
+  }
+  switch (status.kind) {
+    case "unknown":
+      return <span className={common}>Not checked yet.</span>;
     case "checking":
-      return "Checking for updates…";
+      return <span className={common}>Checking…</span>;
     case "current":
-      return "Dockyard is up to date.";
+      return (
+        <span className={common}>
+          <CircleCheckIcon className="size-3.5 text-success" aria-hidden />
+          This is the latest version.
+        </span>
+      );
     case "available":
-      return `Dockyard ${status.update.version} is ready to install.`;
-    case "downloading":
-      return status.total
-        ? `Downloading ${formatBytes(status.received)} of ${formatBytes(status.total)}`
-        : `Downloading ${formatBytes(status.received)}`;
+      return (
+        <span className={common}>Version {status.version} is available.</span>
+      );
     case "installing":
-      return "Installing. Dockyard restarts in a moment.";
+      return (
+        <span className={common}>Installing version {status.version}…</span>
+      );
     case "failed":
-      return status.message;
-    case "idle":
-      return lastCheckedAt
-        ? `Last checked ${new Date(lastCheckedAt).toLocaleString()}.`
-        : "Not checked yet.";
+      return (
+        <span className={common}>
+          <TriangleAlertIcon className="size-3.5 text-warning" aria-hidden />
+          {status.message}
+        </span>
+      );
   }
 }
 
-function SettingsUpdates() {
-  const { status, autoCheck, lastCheckedAt, setAutoCheck, check, install } =
-    useUpdates();
-  const update = pendingUpdate(status);
-  const share = downloadShare(status);
-  const busy =
-    status.state === "checking" ||
-    status.state === "downloading" ||
-    status.state === "installing";
-
-  return (
-    <SettingsCard title="Updates">
-      <SettingsRow
-        label="Check for updates automatically"
-        description="Once a day, Dockyard asks GitHub whether a newer version is out. Nothing installs without you."
-      >
-        <Switch
-          checked={autoCheck}
-          onCheckedChange={setAutoCheck}
-          aria-label="Check for updates automatically"
+function UpdateDetails({ status }: { status: UpdateStatus }) {
+  const install = useUpdates((s) => s.install);
+  if (status.kind === "available") {
+    return (
+      <div className="grid gap-3 border-t pt-3">
+        {status.notes ? (
+          <div className="grid gap-1">
+            <h3 className="font-medium text-[13px]">What’s new</h3>
+            <p className="max-h-60 select-text overflow-y-auto whitespace-pre-wrap text-muted-foreground text-xs leading-relaxed">
+              {status.notes}
+            </p>
+          </div>
+        ) : null}
+        <p className="text-muted-foreground text-xs">
+          The server stops while Dockyard restarts.
+        </p>
+        <Button className="justify-self-start" onClick={() => void install()}>
+          <DownloadIcon />
+          Install and restart
+        </Button>
+      </div>
+    );
+  }
+  if (status.kind === "installing") {
+    return (
+      <div className="border-t pt-3">
+        <Progress
+          value={status.progress === null ? null : status.progress * 100}
+          aria-label="Download"
         />
-      </SettingsRow>
-      <SettingsRow
-        divided
-        label={statusLine(status, lastCheckedAt)}
-        description={
-          update
-            ? "The server stops while Dockyard restarts, and starts again only if you start it."
-            : undefined
-        }
-      >
-        {update && status.state !== "installing" ? (
-          <Button onClick={() => void install()} disabled={busy}>
-            {status.state === "failed" ? "Try again" : "Install and restart"}
-          </Button>
-        ) : (
-          <Button
-            variant="outline"
-            onClick={() => void check()}
-            disabled={busy}
-          >
-            Check now
-          </Button>
-        )}
-      </SettingsRow>
-      {share !== null ? (
-        <Progress value={share * 100} aria-label="Update download" />
-      ) : null}
-      {update?.notes ? (
-        <div className="flex flex-col gap-1.5 border-t pt-3">
-          <span className="font-medium">What's new in {update.version}</span>
-          <p className="max-h-60 overflow-y-auto whitespace-pre-wrap text-muted-foreground text-xs leading-relaxed">
-            {update.notes}
-          </p>
-        </div>
-      ) : null}
-    </SettingsCard>
-  );
+      </div>
+    );
+  }
+  return null;
 }

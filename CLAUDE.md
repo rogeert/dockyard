@@ -10,7 +10,7 @@ A local desktop utility for managing GGUF models and controlling a bundled `llam
 - **Manage local weights.** Scan the models folder, show each model's files and sizes, and delete unused models to free disk space.
 - **Start and stop inference.** Spawn `llama-server` on a local port with the chosen model and flags, stream its logs, and stop it cleanly so RAM and VRAM are released.
 - **Stay out of the way.** The running server is a local HTTP endpoint (llama.cpp's OpenAI-compatible API) for other tools, editors and scripts. Dockyard lives in the system tray (the hidden icons on Windows). Clicking the tray icon opens a small tray panel with the essentials: Start/Stop, the current model and live usage; it also opens the main window.
-- **Local first.** No accounts or telemetry. The network is used only to fetch the manifest, search Hugging Face, download models and check GitHub Releases for app updates (daily, can be turned off in Settings, About; nothing installs without the person).
+- **Local first.** No accounts or telemetry. The network is used only to fetch the manifest, search Hugging Face, download models and check GitHub Releases for an app update when Dockyard starts (can be turned off in Settings, About; nothing installs without the person).
 - **No chat.** No prompt box, conversation view or message history, now or as a "quick test". Anything that needs a chat goes to another tool through the endpoint.
 - **Windows, macOS and Linux.** Never rely on one platform's paths, shortcuts, process signals or tray behaviour.
 
@@ -24,7 +24,7 @@ Use the question form (`AskUserQuestion`) before building the feature that needs
 - Which `llama-server` build ships per platform (CPU, CUDA, Vulkan, Metal) and how it is updated.
 - Which llama-server build ships: decided 2026-12-19, Vulkan on Windows and Linux, Metal on macOS, pinned in `scripts/llama-server.lock.json`; CUDA may come later as an optional download.
 - The tray is required (owner, 2026-12-19): closing the main window keeps Dockyard running in the tray; Quit is in the tray menu.
-- Automatic updates (owner, 2026-12-19): Tauri's updater reads `latest.json` from the latest GitHub release, signed with the updater key (secrets `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, variable `TAURI_UPDATER_PUBKEY`, injected by `.github/workflows/release.yml`). Losing the private key means installed copies can no longer update.
+- Automatic updates (owner, 2026-12-19), the same way as karta: a quiet check at start, an Update button in the title bar, Settings, About with Check now, What's new and Install and restart (the server stops first, as the Windows installer ends the app). `.github/workflows/release.yml` builds and signs every platform into a draft, then writes `latest.json` from the `.sig` files (`scripts/write-manifest.ts`), commits and tags the version and publishes the release as latest. It needs the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets and the public key in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. The updater reads the latest release, so the repository stays public. Never read, print or commit the private key; losing it means installed copies can no longer update.
 - Several models (owner, 2026-12-19): API clients choose the model from all installed ones, loaded on demand by llama-server's router mode with least-recently-used unloading; single-model mode stays as an option. Plan: phase 5b.
 
 ### Design bar

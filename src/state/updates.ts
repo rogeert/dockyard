@@ -1,84 +1,88 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { isRecord } from "@/domain/parse";
+import { installProgress, type UpdateStatus } from "@/domain/updates";
+import { stopServer } from "@/lib/tauri/server";
 import {
-  pendingUpdate,
-  type UpdateState,
-  updateErrorMessage,
-} from "@/domain/updates";
-import {
+  canUpdate,
   checkForUpdate,
-  type FoundUpdate,
-  installUpdate,
   restartApp,
+  type Update,
 } from "@/lib/tauri/updater";
 
-type UpdatesStore = {
-  /** Check by itself once a day; the person can turn it off. */
-  autoCheck: boolean;
-  lastCheckedAt: number | null;
-  status: UpdateState;
-  setAutoCheck: (on: boolean) => void;
-  check: () => Promise<void>;
-  install: () => Promise<void>;
-};
+interface UpdatesState {
+  status: UpdateStatus;
+  /** Ask GitHub for a newer version each time Dockyard starts. */
+  checkOnStart: boolean;
+  setCheckOnStart(on: boolean): void;
+  /** A quiet check keeps problems to itself, such as having no internet. */
+  check(options?: { quiet: boolean }): Promise<void>;
+  install(): Promise<void>;
+}
 
-// The plugin's handle to a found update; not data, so kept out of the store.
-let found: FoundUpdate | null = null;
+let found: Update | null = null;
 
-export const useUpdates = create<UpdatesStore>()(
+export const useUpdates = create<UpdatesState>()(
   persist(
     (set, get) => ({
-      autoCheck: true,
-      lastCheckedAt: null,
-      status: { state: "idle" },
-      setAutoCheck: (autoCheck) => set({ autoCheck }),
-      check: async () => {
-        const busy = get().status.state;
-        if (busy === "checking" || busy === "downloading") return;
-        if (busy === "installing") return;
-        set({ status: { state: "checking" } });
+      status: { kind: "unknown" },
+      checkOnStart: true,
+      setCheckOnStart: (checkOnStart) => set({ checkOnStart }),
+
+      async check({ quiet } = { quiet: false }) {
+        const { kind } = get().status;
+        if (!canUpdate || kind === "checking" || kind === "installing") return;
+        set({ status: { kind: "checking" } });
         try {
           found = await checkForUpdate();
-          const now = Date.now();
           set({
-            lastCheckedAt: now,
             status: found
-              ? { state: "available", update: found.info }
-              : { state: "current", checkedAt: now },
+              ? {
+                  kind: "available",
+                  version: found.version,
+                  notes: found.body ?? "",
+                }
+              : { kind: "current" },
           });
         } catch (error) {
-          found = null;
+          console.error("Checking for updates failed", error);
+          const message =
+            "GitHub could not be reached, or it has no release yet. Check your connection and try again.";
           set({
-            status: {
-              state: "failed",
-              message: updateErrorMessage(error),
-              update: null,
-            },
+            status: quiet ? { kind: "unknown" } : { kind: "failed", message },
           });
         }
       },
-      install: async () => {
-        const update = pendingUpdate(get().status);
-        if (!found || !update) return;
-        const target = found;
-        set({
-          status: { state: "downloading", update, received: 0, total: null },
-        });
+
+      async install() {
+        if (!found) return;
+        const update = found;
+        const { version } = update;
+        set({ status: { kind: "installing", version, progress: null } });
         try {
-          await installUpdate(target, (received, total) =>
-            set({ status: { state: "downloading", update, received, total } }),
-          );
-          set({ status: { state: "installing", update } });
+          // On Windows the installer ends the app without asking it to
+          // close: stop the server first, so the model is unloaded cleanly.
+          await stopServer();
+          let total = 0;
+          let received = 0;
+          await update.downloadAndInstall((event) => {
+            if (event.event === "Started")
+              total = event.data.contentLength ?? 0;
+            if (event.event !== "Progress") return;
+            received += event.data.chunkLength;
+            set({
+              status: {
+                kind: "installing",
+                version,
+                progress: installProgress(received, total),
+              },
+            });
+          });
           await restartApp();
         } catch (error) {
-          set({
-            status: {
-              state: "failed",
-              message: updateErrorMessage(error),
-              update,
-            },
-          });
+          console.error("Installing the update failed", error);
+          const message = `Version ${version} could not be installed. Try again, or download it from GitHub.`;
+          set({ status: { kind: "failed", message } });
         }
       },
     }),
@@ -86,25 +90,12 @@ export const useUpdates = create<UpdatesStore>()(
       name: "dockyard.updates",
       version: 1,
       storage: createJSONStorage(() => localStorage),
-      partialize: ({ autoCheck, lastCheckedAt }) => ({
-        autoCheck,
-        lastCheckedAt,
-      }),
+      partialize: ({ checkOnStart }) => ({ checkOnStart }),
       // Stored data is outside input: keep only values we recognise.
-      merge: (stored, current) => {
-        if (!isRecord(stored)) return current;
-        return {
-          ...current,
-          autoCheck:
-            typeof stored.autoCheck === "boolean"
-              ? stored.autoCheck
-              : current.autoCheck,
-          lastCheckedAt:
-            typeof stored.lastCheckedAt === "number"
-              ? stored.lastCheckedAt
-              : null,
-        };
-      },
+      merge: (stored, current) =>
+        isRecord(stored) && typeof stored.checkOnStart === "boolean"
+          ? { ...current, checkOnStart: stored.checkOnStart }
+          : current,
     },
   ),
 );

@@ -42,7 +42,9 @@ pub fn run() {
             state.restart_watcher(app.handle());
             // A crash of an earlier run may have left a server behind on
             // systems that cannot tie it to Dockyard (macOS).
-            if let Some(binary) = server::find_binary(paths.resource_dir().ok().as_deref()) {
+            if let Some(binary) =
+                server::find_binary(paths.resource_dir().ok().as_deref(), &data_dir)
+            {
                 state.server.clear_leftover(&binary);
             }
             // A panic must not leave llama-server holding RAM and VRAM. No
@@ -67,6 +69,7 @@ pub fn run() {
             commands::reveal_model,
             commands::open_models_folder,
             commands::server_connect,
+            commands::install_llama_server,
             commands::start_server,
             commands::stop_server,
             commands::export_server_log,

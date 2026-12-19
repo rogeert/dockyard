@@ -5,7 +5,9 @@ import { toAppError } from "@/domain/app-error";
 import type { ServerStatus } from "@/domain/server";
 import {
   connectServer,
+  installLlamaServer,
   loadModel,
+  onServerInstalled,
   startRouter,
   startServer,
   stopServer,
@@ -22,7 +24,24 @@ export function useServerConnection(): void {
     connectServer(receive, setEventError)
       .then(connect)
       .catch((error: unknown) => setEventError(toAppError(error).message));
+    return onServerInstalled(useServer.getState().installed);
   }, []);
+}
+
+/**
+ * Downloads llama-server when it is missing. Progress lives in the server
+ * store, since it is a live stream rather than a query result.
+ */
+export function useInstallServer() {
+  const setInstall = useServer((s) => s.setInstall);
+  const installed = useServer((s) => s.installed);
+  return useMutation<void, AppError, void>({
+    mutationKey: ["install-llama-server"],
+    mutationFn: () => installLlamaServer(setInstall),
+    onMutate: () => setInstall({ state: "downloading", received: 0, total: 0 }),
+    onSuccess: installed,
+    onError: (error) => setInstall({ state: "failed", message: error.message }),
+  });
 }
 
 const SERVER_MUTATION = ["server"];

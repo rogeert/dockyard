@@ -1,12 +1,26 @@
-import { MemoryStickIcon, PlayIcon, SquareIcon, XIcon } from "lucide-react";
+import {
+  DownloadIcon,
+  LoaderCircleIcon,
+  MemoryStickIcon,
+  PlayIcon,
+  RotateCwIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { UnavailableAction } from "@/components/unavailable-action";
 import { formatBytes } from "@/domain/bytes";
 import { type LocalModel, modelTitle } from "@/domain/models";
 import {
   activeModels,
   formatDuration,
+  installLabel,
   isBusy,
   isRouter,
   type RouterModel,
@@ -19,6 +33,7 @@ import type { ServeMode } from "@/domain/settings";
 import { useNow } from "@/lib/use-now";
 import { useModelScan } from "@/queries/models";
 import {
+  useInstallServer,
   useModelAction,
   useServerCommandPending,
   useStartRouter,
@@ -65,6 +80,7 @@ export function useServerControl(preferredModelId?: string | null) {
     status,
     mode,
     target,
+    binaryAvailable,
     blocker,
     error: error?.message ?? null,
     start: () => {
@@ -162,6 +178,9 @@ export function ServerStartStop({
       </Button>
     );
   }
+  if (!control.binaryAvailable) {
+    return <InstallServerButton size={size} className={className} />;
+  }
   if (blocker) {
     return (
       <UnavailableAction reason={blocker} size={size} className={className}>
@@ -180,6 +199,53 @@ export function ServerStartStop({
       <PlayIcon />
       {status.state === "crashed" ? "Start again" : "Start server"}
     </Button>
+  );
+}
+
+/**
+ * Shown in place of Start when llama-server is missing: says so, and
+ * downloads the pinned build on click, with its progress on the button.
+ */
+export function InstallServerButton({
+  size = "sm",
+  className,
+}: {
+  size?: "sm" | "lg";
+  className?: string;
+}) {
+  const install = useServer((s) => s.install);
+  const mutation = useInstallServer();
+  const busy = install.state === "downloading" || install.state === "unpacking";
+  const reason =
+    install.state === "failed"
+      ? install.message
+      : busy
+        ? "Downloading the llama.cpp server Dockyard runs models with."
+        : "Dockyard needs llama.cpp's server to run models. Click to download it.";
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size={size}
+            variant={install.state === "failed" ? "outline" : "default"}
+            className={className}
+            disabled={busy || mutation.isPending}
+            onClick={() => mutation.mutate()}
+          />
+        }
+      >
+        {busy ? (
+          <LoaderCircleIcon className="motion-safe:animate-spin" />
+        ) : install.state === "failed" ? (
+          <RotateCwIcon />
+        ) : (
+          <DownloadIcon />
+        )}
+        <span className="tabular-nums">{installLabel(install)}</span>
+      </TooltipTrigger>
+      <TooltipContent>{reason}</TooltipContent>
+    </Tooltip>
   );
 }
 

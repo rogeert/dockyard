@@ -172,6 +172,47 @@ export function parseServerConnection(value: unknown): ServerConnection {
   };
 }
 
+/** Progress of downloading the pinned llama-server build. */
+export type InstallEvent =
+  | { state: "downloading"; received: number; total: number }
+  | { state: "unpacking" };
+
+/** Where downloading llama-server stands in this window. */
+export type InstallState =
+  { state: "idle" } | InstallEvent | { state: "failed"; message: string };
+
+export function parseInstallEvent(value: unknown): InstallEvent {
+  const r = record(value, "An install event");
+  if (r.state === "unpacking") return { state: "unpacking" };
+  if (r.state === "downloading") {
+    return {
+      state: "downloading",
+      received: integer(r.received, "The bytes received"),
+      total: integer(r.total, "The download size"),
+    };
+  }
+  throw new ParseError("An install event has an unknown state.");
+}
+
+/** The label of the install button for each state. */
+export function installLabel(install: InstallState): string {
+  switch (install.state) {
+    case "idle":
+      return "llama-server missing";
+    case "failed":
+      return "Retry llama-server download";
+    case "unpacking":
+      return "Installing llama-server…";
+    case "downloading": {
+      const percent =
+        install.total > 0
+          ? Math.min(100, Math.floor((install.received / install.total) * 100))
+          : 0;
+      return `Downloading llama-server ${percent}%`;
+    }
+  }
+}
+
 export const STATUS_LABELS: Record<ServerStatus["state"], string> = {
   stopped: "Stopped",
   starting: "Starting",
@@ -275,7 +316,7 @@ export function startBlocker(input: {
   installed: number;
 }): string | null {
   if (!input.binaryAvailable) {
-    return "llama-server is not installed. In development, run bun run fetch:llama.";
+    return "llama-server is missing. Download it first.";
   }
   if (isBusy(input.status))
     return "Wait for the server to finish starting or stopping.";

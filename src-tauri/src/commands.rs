@@ -11,7 +11,7 @@ use crate::system::{SystemMonitor, SystemSample};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub struct AppState {
     settings_file: PathBuf,
@@ -259,8 +259,29 @@ pub fn server_connect(
 ) -> ServerConnection {
     ServerConnection {
         snapshot: state.server.connect(webview.label(), on_event),
-        binary_available: server::find_binary(resource_dir(&app).as_deref()).is_some(),
+        binary_available: server::find_binary(resource_dir(&app).as_deref(), &state.data_dir)
+            .is_some(),
     }
+}
+
+/// Sent to every window once llama-server has been downloaded.
+pub const SERVER_INSTALLED: &str = "llama-server-installed";
+
+/// Downloads the pinned llama-server build when Dockyard has none, with
+/// progress on the channel; every window hears when it is ready.
+#[tauri::command]
+pub async fn install_llama_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    on_event: Channel<server::InstallEvent>,
+) -> AppResult<()> {
+    let data_dir = state.data_dir.clone();
+    server::install_binary(&data_dir, |event| {
+        let _ = on_event.send(event);
+    })
+    .await?;
+    let _ = app.emit(SERVER_INSTALLED, ());
+    Ok(())
 }
 
 /// Serves one model, replacing whatever was being served.
@@ -271,11 +292,12 @@ pub async fn start_server(
     model_id: String,
 ) -> AppResult<ServerStatus> {
     let settings = state.lock()?.clone()?;
-    let binary = server::find_binary(resource_dir(&app).as_deref()).ok_or_else(|| {
-        AppError::Server(
-            "llama-server is not installed. In development, run bun run fetch:llama.".into(),
-        )
-    })?;
+    let binary =
+        server::find_binary(resource_dir(&app).as_deref(), &state.data_dir).ok_or_else(|| {
+            AppError::Server(
+                "llama-server is not installed. Download it from the Start button.".into(),
+            )
+        })?;
     let manager = state.server.clone();
     let dir = settings.models_dir.clone();
     blocking(&state, move || {
@@ -346,11 +368,12 @@ fn preset_file(data_dir: &Path) -> PathBuf {
 #[tauri::command]
 pub async fn start_router(app: AppHandle, state: State<'_, AppState>) -> AppResult<ServerStatus> {
     let settings = state.lock()?.clone()?;
-    let binary = server::find_binary(resource_dir(&app).as_deref()).ok_or_else(|| {
-        AppError::Server(
-            "llama-server is not installed. In development, run bun run fetch:llama.".into(),
-        )
-    })?;
+    let binary =
+        server::find_binary(resource_dir(&app).as_deref(), &state.data_dir).ok_or_else(|| {
+            AppError::Server(
+                "llama-server is not installed. Download it from the Start button.".into(),
+            )
+        })?;
     let manager = state.server.clone();
     let dir = settings.models_dir.clone();
     let data_dir = state.data_dir.clone();

@@ -219,6 +219,7 @@ mod platform {
 
 #[cfg(unix)]
 mod platform {
+    #[cfg(target_os = "linux")]
     use std::os::unix::process::CommandExt;
     use std::path::PathBuf;
     use std::process::{Child, Command};

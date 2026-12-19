@@ -83,7 +83,13 @@ fn build(app: &AppHandle, server: &ServerManager) -> tauri::Result<()> {
                     if OPEN_ON_PRESS.swap(false, Ordering::SeqCst) || visible {
                         hide_panel(app);
                     } else {
-                        show_panel(app, Some(Anchor { click: position, icon: rect }));
+                        show_panel(
+                            app,
+                            Some(Anchor {
+                                click: position,
+                                icon: rect,
+                            }),
+                        );
                     }
                 }
             }
@@ -209,10 +215,7 @@ fn show_panel(app: &AppHandle, at: Option<Anchor>) {
 /// bottom, beside it when the bar is on a side, kept inside the screen.
 fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<Anchor>) {
     let monitor = match at {
-        Some(a) => app
-            .monitor_from_point(a.click.x, a.click.y)
-            .ok()
-            .flatten(),
+        Some(a) => app.monitor_from_point(a.click.x, a.click.y).ok().flatten(),
         None => app.primary_monitor().ok().flatten(),
     };
     let Some(monitor) = monitor else {

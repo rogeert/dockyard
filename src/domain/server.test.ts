@@ -4,9 +4,11 @@ import {
   appendLogs,
   canStop,
   formatDuration,
+  installLabel,
   isBusy,
   type LogLine,
   logTone,
+  parseInstallEvent,
   parseServerConnection,
   parseServerEvent,
   parseServerStatus,
@@ -122,7 +124,7 @@ describe("startBlocker", () => {
         installed: 1,
         model: { complete: true },
       }),
-    ).toMatch(/not installed/);
+    ).toMatch(/missing/);
     expect(
       startBlocker({
         binaryAvailable: true,
@@ -282,5 +284,24 @@ describe("requestTimings", () => {
       state: "stopping",
       model: { mode: "router", host: "h", port: 1 },
     });
+  });
+});
+
+describe("installs", () => {
+  it("parses progress and labels each state", () => {
+    expect(
+      parseInstallEvent({ state: "downloading", received: 50, total: 200 }),
+    ).toEqual({ state: "downloading", received: 50, total: 200 });
+    expect(parseInstallEvent({ state: "unpacking" })).toEqual({
+      state: "unpacking",
+    });
+    expect(() => parseInstallEvent({ state: "nope" })).toThrow();
+    expect(installLabel({ state: "idle" })).toBe("llama-server missing");
+    expect(
+      installLabel({ state: "downloading", received: 50, total: 200 }),
+    ).toBe("Downloading llama-server 25%");
+    expect(installLabel({ state: "downloading", received: 0, total: 0 })).toBe(
+      "Downloading llama-server 0%",
+    );
   });
 });

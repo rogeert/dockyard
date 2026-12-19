@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
   appendLogs,
+  type InstallState,
   type LogLine,
   type RouterModel,
   type ServerConnection,
@@ -16,6 +17,8 @@ type ServerState = {
   /** False until the first connection to Rust succeeds. */
   connected: boolean;
   binaryAvailable: boolean;
+  /** Downloading llama-server when it is missing. */
+  install: InstallState;
   status: ServerStatus;
   logs: LogLine[];
   /** Router mode: every model and whether it is loaded. */
@@ -27,12 +30,16 @@ type ServerState = {
   receive: (event: ServerEvent) => void;
   connect: (connection: ServerConnection) => void;
   setEventError: (message: string) => void;
+  setInstall: (install: InstallState) => void;
+  /** llama-server is now on disk, downloaded from this or another window. */
+  installed: () => void;
 };
 
 /** Live server status and output, fed by the Rust channel. */
 export const useServer = create<ServerState>()((set) => ({
   connected: false,
   binaryAvailable: true,
+  install: { state: "idle" },
   status: { state: "stopped" },
   logs: [],
   models: [],
@@ -59,6 +66,8 @@ export const useServer = create<ServerState>()((set) => ({
       logs: appendLogs(state.logs, logs, LOG_CAPACITY),
     })),
   setEventError: (eventError) => set({ eventError }),
+  setInstall: (install) => set({ install }),
+  installed: () => set({ binaryAvailable: true, install: { state: "idle" } }),
 }));
 
 type ServerPrefs = {

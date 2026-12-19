@@ -392,7 +392,5 @@ pub fn show_main_window(app: AppHandle) {
 
 #[tauri::command]
 pub fn hide_tray_panel(app: AppHandle) {
-    if let Some(panel) = app.get_webview_window(crate::tray::PANEL) {
-        let _ = panel.hide();
-    }
+    crate::tray::hide_panel(&app);
 }

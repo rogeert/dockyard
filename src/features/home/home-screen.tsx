@@ -1,5 +1,5 @@
 import { ActivityIcon, DownloadIcon } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { DownloadRow } from "@/components/download-row";
 import {
@@ -38,6 +38,7 @@ import { modelQuant, modelTitle } from "@/domain/models";
 import { type RequestTiming, requestTimings } from "@/domain/server";
 import { endpointUrl } from "@/domain/settings";
 import { type Reading, readings, series } from "@/domain/system";
+import { watchVisibility } from "@/lib/tauri/window";
 import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
 import { useSystemSamples } from "@/queries/system";
@@ -47,7 +48,10 @@ import { useServer, useServerPrefs } from "@/state/server";
 import { useSystem } from "@/state/system";
 
 export function HomeScreen() {
-  useSystemSamples();
+  // Stop sampling while the window sits hidden in the tray.
+  const [visible, setVisible] = useState(true);
+  useEffect(() => watchVisibility(setVisible), []);
+  useSystemSamples(visible);
   const history = useSystem((s) => s.history);
   const latest = history.at(-1) ?? null;
   // Parsing the log is the costly part; redo it only when lines arrive,

@@ -66,3 +66,27 @@ export function watchFocus(onChange: (focused: boolean) => void): () => void {
     unlisten?.();
   };
 }
+
+/**
+ * Calls back when Rust hides this window to the tray or shows it again.
+ * Returns a stop function.
+ */
+export function watchVisibility(
+  onChange: (visible: boolean) => void,
+): () => void {
+  if (!hasNativeWindow) return () => {};
+  let stopped = false;
+  let unlisten: (() => void) | null = null;
+  getCurrentWindow()
+    .listen<unknown>("window-visibility", ({ payload }) => {
+      if (typeof payload === "boolean") onChange(payload);
+    })
+    .then((stop) => {
+      if (stopped) stop();
+      else unlisten = stop;
+    });
+  return () => {
+    stopped = true;
+    unlisten?.();
+  };
+}

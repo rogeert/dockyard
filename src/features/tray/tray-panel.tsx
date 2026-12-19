@@ -48,15 +48,19 @@ export function TrayPanel() {
   const accent = useAppearance((s) => s.accent);
   const shownMode = resolveMode(mode, useSystemDark());
 
-  useEffect(
-    () =>
-      watchFocus((now) => {
-        setFocused(now);
-        // The main window may have changed the theme meanwhile.
-        if (now) useAppearance.persist.rehydrate();
-      }),
-    [],
-  );
+  useEffect(() => {
+    const stop = watchFocus((now) => {
+      setFocused(now);
+      if (now) {
+        // The main window may have changed these meanwhile.
+        useAppearance.persist.rehydrate();
+        useServerPrefs.persist.rehydrate();
+      }
+    });
+    // A focus change before the listener was ready would otherwise be lost.
+    setFocused(document.hasFocus());
+    return stop;
+  }, []);
 
   useEffect(() => {
     applyAppearance(shownMode, accent);
@@ -64,7 +68,10 @@ export function TrayPanel() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") hideTrayPanel().catch(() => {});
+      // Escape that closed an open dropdown is not meant for the panel.
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        hideTrayPanel().catch(() => {});
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

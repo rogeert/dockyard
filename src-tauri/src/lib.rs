@@ -48,7 +48,7 @@ pub fn run() {
                 server.emergency_kill();
                 previous(info);
             }));
-            tray::setup(app.handle(), &state.server)?;
+            tray::setup(app.handle(), &state.server);
             app.manage(state);
             Ok(())
         })
@@ -81,11 +81,18 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Dockyard")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => {
                 app.state::<commands::AppState>()
                     .server
                     .stop_and_wait(std::time::Duration::from_secs(3));
             }
+            // macOS: clicking the Dock icon brings the hidden window back.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => tray::show_main(app),
+            _ => {}
         });
 }

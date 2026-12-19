@@ -215,9 +215,10 @@ fn show_panel(app: &AppHandle, at: Option<Anchor>) {
 /// bottom, beside it when the bar is on a side, kept inside the screen.
 fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<Anchor>) {
     let monitor = match at {
-        Some(a) => app.monitor_from_point(a.click.x, a.click.y).ok().flatten(),
-        None => app.primary_monitor().ok().flatten(),
-    };
+        Some(a) => monitor_at(app, a.click),
+        None => None,
+    }
+    .or_else(|| app.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else {
         let _ = panel.center();
         return;
@@ -276,17 +277,22 @@ fn place(app: &AppHandle, panel: &WebviewWindow, at: Option<Anchor>) {
     };
     let x = x.clamp(left + near, (right - w - near).max(left));
     let y = y.clamp(top, (bottom - h).max(top));
-    #[cfg(debug_assertions)]
-    eprintln!(
-        "tray panel: click {:?}, icon {:?}, work area {:?}, scale {scale}, at ({x}, {y})",
-        at.map(|a| a.click),
-        at.map(|a| a.icon),
-        area
-    );
     // Logical, so the move does not depend on the scale the hidden panel
     // believes it has; macOS converts physical positions with the window's
     // own factor, which is not the monitor's until it has been shown there.
     let _ = panel.set_position(LogicalPosition::new(x as f64 / scale, y as f64 / scale));
+}
+
+/// The monitor holding a point in physical pixels. Not `monitor_from_point`:
+/// on macOS it reads the point as logical, so on a Retina screen a click in
+/// the menu bar lands past the screen's edge and finds no monitor.
+fn monitor_at(app: &AppHandle, point: PhysicalPosition<f64>) -> Option<tauri::Monitor> {
+    app.available_monitors().ok()?.into_iter().find(|m| {
+        let (pos, size) = (m.position(), m.size());
+        let (x, y) = (f64::from(pos.x), f64::from(pos.y));
+        (x..x + f64::from(size.width)).contains(&point.x)
+            && (y..y + f64::from(size.height)).contains(&point.y)
+    })
 }
 
 /// The icon's bounds in physical pixels as x, y, width and height, or None

@@ -116,6 +116,9 @@ pub fn update_settings(
     *current = Ok(settings.clone());
     drop(current);
     state.restart_watcher(&app);
+    state
+        .system
+        .set_models_dir(Some(settings.models_dir.clone()));
     Ok(settings)
 }
 
@@ -372,9 +375,8 @@ pub fn system_connect(
     state: State<'_, AppState>,
     on_event: Channel<SystemSample>,
 ) {
-    state
-        .system
-        .connect(webview.label(), on_event, state.models_dir().ok());
+    state.system.set_models_dir(state.models_dir().ok());
+    state.system.connect(webview.label(), on_event);
 }
 
 #[tauri::command]

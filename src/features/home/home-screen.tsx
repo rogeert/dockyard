@@ -1,5 +1,5 @@
 import { ActivityIcon, DownloadIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { DownloadRow } from "@/components/download-row";
 import {
@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/table";
 import { formatBytes } from "@/domain/bytes";
 import { modelQuant, modelTitle } from "@/domain/models";
-import { requestTimings } from "@/domain/server";
+import { type RequestTiming, requestTimings } from "@/domain/server";
 import { endpointUrl } from "@/domain/settings";
 import { type Reading, readings, series } from "@/domain/system";
 import { useModelScan } from "@/queries/models";
@@ -50,10 +50,14 @@ export function HomeScreen() {
   useSystemSamples();
   const history = useSystem((s) => s.history);
   const latest = history.at(-1) ?? null;
+  // Parsing the log is the costly part; redo it only when lines arrive,
+  // not on every usage sample.
+  const logs = useServer((s) => s.logs);
+  const requests = useMemo(() => requestTimings(logs), [logs]);
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-3.5 overflow-auto px-[26px] py-[22px]">
       <h1 className="font-bold text-2xl">Home</h1>
-      <HomeServer />
+      <HomeServer requests={requests} />
       <section aria-label="Usage" className="grid grid-cols-3 gap-3">
         {readings(latest).map((reading) => (
           <ReadingTile
@@ -65,7 +69,7 @@ export function HomeScreen() {
       </section>
       <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-3">
         <Panel title="Recent requests">
-          <RecentRequests />
+          <RecentRequests requests={requests} />
         </Panel>
         <Panel title="Downloads">
           <HomeDownloads />
@@ -76,7 +80,7 @@ export function HomeScreen() {
 }
 
 /** The server, with a model picker and one Start or Stop button. */
-function HomeServer() {
+function HomeServer({ requests }: { requests: RequestTiming[] }) {
   const settings = useSettings();
   const scan = useModelScan();
   const served = useServer((s) => s.status);
@@ -117,7 +121,7 @@ function HomeServer() {
             <CopyButton text={endpoint} label="Copy endpoint" />
           ) : null}
           <ServerUptime status={status} />
-          <ServerActivity />
+          <ServerActivity requests={requests} />
         </div>
         {models.length > 0 ? (
           <Select
@@ -206,11 +210,9 @@ function ReadingTile({
 }
 
 /** Speed of the last answer and how many were served, from the log. */
-function ServerActivity() {
-  const logs = useServer((s) => s.logs);
+function ServerActivity({ requests }: { requests: RequestTiming[] }) {
   const status = useServer((s) => s.status);
   if (status.state !== "running") return null;
-  const requests = requestTimings(logs);
   const last = requests[0];
   return (
     <span className="text-muted-foreground text-sm tabular-nums">
@@ -220,9 +222,8 @@ function ServerActivity() {
   );
 }
 
-function RecentRequests() {
-  const logs = useServer((s) => s.logs);
-  const requests = requestTimings(logs).slice(0, 6);
+function RecentRequests({ requests: all }: { requests: RequestTiming[] }) {
+  const requests = all.slice(0, 6);
   if (requests.length === 0) {
     return (
       <Empty className="py-8">

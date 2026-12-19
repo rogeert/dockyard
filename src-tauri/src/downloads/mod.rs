@@ -2,6 +2,6 @@
 
 pub mod hf;
 mod manager;
-mod space;
+pub mod space;
 
 pub use manager::{DownloadEvent, DownloadInfo, DownloadManager};

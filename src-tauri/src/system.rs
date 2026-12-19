@@ -5,11 +5,12 @@
 //! GPU readings come from NVML for NVIDIA cards. Other vendors report
 //! `gpu: None`, shown as unavailable rather than as zero.
 
+use crate::downloads::space;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use sysinfo::{Disks, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tauri::ipc::Channel;
 
 const EVERY: Duration = Duration::from_secs(1);
@@ -74,25 +75,27 @@ impl SystemMonitor {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub fn connect(
-        &self,
-        window: &str,
-        channel: Channel<SystemSample>,
-        models_dir: Option<PathBuf>,
-    ) {
+    /// The models folder whose drive is reported; kept current by Settings.
+    pub fn set_models_dir(&self, models_dir: Option<PathBuf>) {
+        self.lock().models_dir = models_dir;
+    }
+
+    pub fn connect(&self, window: &str, channel: Channel<SystemSample>) {
         let start = {
             let mut inner = self.lock();
             inner.subscribers.retain(|(label, _)| label != window);
             inner.subscribers.push((window.to_owned(), channel));
-            inner.models_dir = models_dir;
             !std::mem::replace(&mut inner.running, true)
         };
         if start {
             let monitor = self.clone();
-            std::thread::Builder::new()
+            let spawned = std::thread::Builder::new()
                 .name("system sampler".into())
-                .spawn(move || monitor.run())
-                .ok();
+                .spawn(move || monitor.run());
+            if spawned.is_err() {
+                // Let the next connect try again.
+                self.lock().running = false;
+            }
         }
     }
 
@@ -101,8 +104,16 @@ impl SystemMonitor {
     }
 
     fn run(&self) {
-        let (Ok(mut system), Ok(mut disks)) = (System::new(), Disks::new()) else {
-            self.lock().running = false;
+        // However this thread ends, even by a panic in a system call, the
+        // next connect must be able to start a new one.
+        struct Stopped<'a>(&'a SystemMonitor);
+        impl Drop for Stopped<'_> {
+            fn drop(&mut self) {
+                self.0.lock().running = false;
+            }
+        }
+        let _stopped = Stopped(self);
+        let Ok(mut system) = System::new() else {
             return;
         };
         let nvml = nvml_wrapper::Nvml::init().ok();
@@ -116,13 +127,11 @@ impl SystemMonitor {
                 .map(|cpu| cpu.brand().trim().to_owned())
                 .unwrap_or_default()
         };
-        let mut tick: u64 = 0;
         loop {
             std::thread::sleep(EVERY);
             let models_dir = {
-                let mut inner = self.lock();
+                let inner = self.lock();
                 if inner.subscribers.is_empty() {
-                    inner.running = false;
                     return;
                 }
                 inner.models_dir.clone()
@@ -130,17 +139,7 @@ impl SystemMonitor {
 
             system.refresh_cpu_usage();
             system.refresh_memory();
-            if tick.is_multiple_of(10) {
-                disks.refresh(true);
-            }
-            tick += 1;
-            let disk = models_dir.as_deref().and_then(|dir| {
-                disks
-                    .iter()
-                    .filter(|d| dir.starts_with(d.mount_point()))
-                    .max_by_key(|d| d.mount_point().as_os_str().len())
-                    .map(|d| (d.available_space(), d.total_space()))
-            });
+            let disk = models_dir.as_deref().and_then(space::free_and_total);
             let server_memory = (self.server_pid)().and_then(|pid| {
                 let pid = Pid::from_u32(pid);
                 system.refresh_processes_specifics(
@@ -163,10 +162,18 @@ impl SystemMonitor {
                 gpu: nvml.as_ref().and_then(gpu_sample),
                 server_memory,
             };
-            let mut inner = self.lock();
-            inner
-                .subscribers
-                .retain(|(_, channel)| channel.send(sample.clone()).is_ok());
+            // Send without holding the lock, then drop windows that are gone.
+            let subscribers = self.lock().subscribers.clone();
+            let gone: Vec<String> = subscribers
+                .into_iter()
+                .filter(|(_, channel)| channel.send(sample.clone()).is_err())
+                .map(|(label, _)| label)
+                .collect();
+            if !gone.is_empty() {
+                self.lock()
+                    .subscribers
+                    .retain(|(label, _)| !gone.contains(label));
+            }
         }
     }
 }

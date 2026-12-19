@@ -27,7 +27,7 @@ describe("appearance", () => {
   it("recognises known values only", () => {
     expect(isMode("system")).toBe(true);
     expect(isMode("sepia")).toBe(false);
-    expect(isAccent("moss")).toBe(true);
+    expect(isAccent("teal")).toBe(true);
     expect(isAccent("harbour")).toBe(false);
     expect(isSection("home")).toBe(true);
     expect(isSection("server")).toBe(true);

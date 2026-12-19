@@ -4,6 +4,7 @@ export type ShortcutAction =
   | { kind: "go"; section: Section }
   | { kind: "toggleMode" }
   | { kind: "logs" }
+  | { kind: "palette" }
   | { kind: "startServer" }
   | { kind: "stopServer" };
 
@@ -25,6 +26,7 @@ export const SHORTCUTS = {
   settings: ["Mod", ","],
   toggleMode: ["Mod", "Shift", "L"],
   logs: ["Mod", "J"],
+  palette: ["Mod", "K"],
   startServer: ["Mod", "Enter"],
   stopServer: ["Mod", "."],
 } as const;
@@ -54,6 +56,7 @@ export function matchShortcut(
     return press.key.toLowerCase() === "l" ? { kind: "toggleMode" } : null;
   }
   if (press.key.toLowerCase() === "j") return { kind: "logs" };
+  if (press.key.toLowerCase() === "k") return { kind: "palette" };
   if (press.key === "Enter") return { kind: "startServer" };
   if (press.key === ".") return { kind: "stopServer" };
   const section = SECTION_KEYS[press.key];

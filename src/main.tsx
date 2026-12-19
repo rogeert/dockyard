@@ -13,9 +13,9 @@ import "./index.css";
 // Paint the saved theme before React renders, so a dark-mode user never sees
 // a white flash on start.
 {
-  const { mode, accent, palette } = useAppearance.getState();
+  const { mode, accent } = useAppearance.getState();
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  applyAppearance(resolveMode(mode, prefersDark), accent, palette);
+  applyAppearance(resolveMode(mode, prefersDark), accent);
 }
 
 const root = document.getElementById("root");

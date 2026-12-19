@@ -5,11 +5,8 @@ import {
   ACCENTS,
   isAccent,
   isMode,
-  isPalette,
   MODES,
   type Mode,
-  PALETTE_LABELS,
-  PALETTES,
 } from "@/domain/appearance";
 import { useAppearance } from "@/state/appearance";
 import { SettingsCard } from "./settings-layout";
@@ -24,10 +21,8 @@ const LABEL_WIDTH = "w-[70px] shrink-0 font-medium";
 
 export function SettingsAppearance() {
   const mode = useAppearance((s) => s.mode);
-  const palette = useAppearance((s) => s.palette);
   const accent = useAppearance((s) => s.accent);
   const setMode = useAppearance((s) => s.setMode);
-  const setPalette = useAppearance((s) => s.setPalette);
   const setAccent = useAppearance((s) => s.setAccent);
 
   return (
@@ -54,40 +49,6 @@ export function SettingsAppearance() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-      </div>
-
-      <div className="flex gap-3">
-        <span id="theme-label" className={`${LABEL_WIDTH} pt-1.5`}>
-          Theme
-        </span>
-        <RadioGroup
-          aria-labelledby="theme-label"
-          value={palette}
-          onValueChange={(value) => {
-            if (isPalette(value)) setPalette(value);
-          }}
-          className="grid-cols-3 gap-2"
-        >
-          {PALETTES.map((value) => (
-            // biome-ignore lint/a11y/noLabelWithoutControl: the radio inside is the control.
-            <label
-              key={value}
-              className="flex cursor-pointer flex-col gap-2 rounded-lg border p-2 has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary has-data-checked:bg-accent-soft"
-            >
-              <span
-                aria-hidden="true"
-                data-swatch={value}
-                className="palette-swatch h-[38px] rounded-[5px] border"
-              />
-              <span className="flex items-center gap-2">
-                <RadioGroupItem value={value} />
-                <span className="font-semibold text-[13px]">
-                  {PALETTE_LABELS[value]}
-                </span>
-              </span>
-            </label>
-          ))}
-        </RadioGroup>
       </div>
 
       <div className="flex items-center gap-3">

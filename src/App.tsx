@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerControl } from "@/components/server-controls";
 import { isActive } from "@/domain/downloads";
 import { isSection, type Section } from "@/domain/sections";
@@ -14,14 +14,14 @@ import {
   AppShellMain,
   AppShellNavRow,
   AppShellSidebar,
-  AppShellSidebarFooter,
   AppShellTitleBar,
   NAV,
+  type ShellCommand,
 } from "@/features/shell/app-shell";
+import { CommandPalette } from "@/features/shell/command-palette";
 import {
   SidebarLoadedNow,
   SidebarServerCard,
-  TitleBarServerPill,
 } from "@/features/shell/sidebar-server";
 import { watchNavigate } from "@/lib/tauri/window";
 import { useDownloadsConnection } from "@/queries/downloads";
@@ -74,7 +74,12 @@ export function App() {
   // The shortcut listener is bound once; it reads the latest control here.
   const latest = useRef(control);
   latest.current = control;
-  const onServerShortcut = useCallback((action: "start" | "stop") => {
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const onCommand = useCallback((action: ShellCommand) => {
+    if (action === "palette") {
+      setPaletteOpen((open) => !open);
+      return;
+    }
     const { status, blocker, pending, start, stop } = latest.current;
     if (action === "stop") {
       if (status.state === "running" || status.state === "starting") stop();
@@ -88,10 +93,9 @@ export function App() {
   }, []);
 
   return (
-    <AppShell onServerShortcut={onServerShortcut}>
-      <AppShellTitleBar>
-        <TitleBarServerPill />
-      </AppShellTitleBar>
+    <AppShell onCommand={onCommand}>
+      <AppShellTitleBar onOpenPalette={() => setPaletteOpen(true)} />
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
       <AppShellBody>
         <AppShellSidebar>
           {NAV.map((item) => (
@@ -102,9 +106,7 @@ export function App() {
             />
           ))}
           <SidebarLoadedNow />
-          <div className="flex-1" />
           <SidebarServerCard />
-          <AppShellSidebarFooter />
         </AppShellSidebar>
         <AppShellMain>
           <Screen section={section} />

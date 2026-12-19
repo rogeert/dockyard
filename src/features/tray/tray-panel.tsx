@@ -89,7 +89,6 @@ export function TrayPanel() {
   useSystemSamples(focused);
   const mode = useAppearance((s) => s.mode);
   const accent = useAppearance((s) => s.accent);
-  const palette = useAppearance((s) => s.palette);
   const shownMode = resolveMode(mode, useSystemDark());
 
   const scan = useModelScan();
@@ -117,8 +116,8 @@ export function TrayPanel() {
   }, []);
 
   useEffect(() => {
-    applyAppearance(shownMode, accent, palette);
-  }, [shownMode, accent, palette]);
+    applyAppearance(shownMode, accent);
+  }, [shownMode, accent]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

@@ -1,23 +1,18 @@
 import { PlayIcon, SquareIcon } from "lucide-react";
-import { useServeMode, useServerControl } from "@/components/server-controls";
-import { Kbd } from "@/components/ui/kbd";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { useServerControl } from "@/components/server-controls";
+import { Shortcut } from "@/components/shortcut";
+import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/domain/bytes";
-import { modelTitle } from "@/domain/models";
 import {
   activeModels,
+  formatDuration,
   isBusy,
   type ServerStatus,
   STATUS_LABELS,
-  servedLabel,
 } from "@/domain/server";
 import { endpointUrl } from "@/domain/settings";
-import { formatShortcut, SHORTCUTS } from "@/domain/shortcuts";
-import { isMac } from "@/lib/platform";
+import { SHORTCUTS } from "@/domain/shortcuts";
+import { useNow } from "@/lib/use-now";
 import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
@@ -29,47 +24,12 @@ export function statusDotClass(status: ServerStatus): string {
   if (status.state === "running") return "bg-success";
   if (status.state === "crashed") return "bg-destructive";
   if (isBusy(status)) return "bg-warning";
-  return "bg-chrome-muted";
-}
-
-function useInstalledCount(): number {
-  const scan = useModelScan();
-  return (scan.data?.models ?? []).filter((m) => m.complete).length;
-}
-
-/** "Running · 2 loaded", for the title bar. */
-function pillText(status: ServerStatus, loaded: number, installed: number) {
-  if (installed === 0 && status.state === "stopped") return "No models";
-  if (status.state !== "running") return STATUS_LABELS[status.state];
-  return status.model.mode === "router"
-    ? `Running · ${loaded} loaded`
-    : `Running · ${servedLabel(status.model)}`;
-}
-
-/** The server's state at a glance, in the title bar; opens Server. */
-export function TitleBarServerPill() {
-  const status = useServer((s) => s.status);
-  const loaded = activeModels(useServer((s) => s.models)).length;
-  const installed = useInstalledCount();
-  const showSection = useLayout((s) => s.showSection);
-  return (
-    <button
-      type="button"
-      onClick={() => showSection("server")}
-      className="inline-flex h-[26px] items-center gap-[7px] whitespace-nowrap rounded-full bg-chrome-raised px-[11px] font-medium text-chrome-strong text-xs outline-none hover:bg-chrome-raised-2 focus-visible:ring-2 focus-visible:ring-primary"
-    >
-      <span
-        aria-hidden="true"
-        className={`size-2 rounded-full ${statusDotClass(status)}`}
-      />
-      {pillText(status, loaded, installed)}
-    </button>
-  );
+  return "bg-line-strong";
 }
 
 /**
- * The models in memory right now. In router mode empty slots up to the
- * limit show too, so the limit is visible; one model shows in single mode.
+ * The models in memory now, by the name apps use. In router mode the
+ * heading also counts them against the limit.
  */
 export function SidebarLoadedNow() {
   const status = useServer((s) => s.status);
@@ -78,11 +38,9 @@ export function SidebarLoadedNow() {
   const scan = useModelScan();
   const showModel = useLayout((s) => s.showModel);
   const maxLoaded = settings.data?.server.router.maxLoaded ?? 2;
-  const titleOf = (id: string, fallback: string) => {
-    const model = scan.data?.models.find((m) => m.id === id);
-    return model ? modelTitle(model) : fallback;
-  };
 
+  const stemOf = (id: string) =>
+    scan.data?.models.find((m) => m.id === id)?.stem;
   const running = status.state === "running" || status.state === "starting";
   const router = running && status.model.mode === "router";
   const rows: { id: string; name: string; note: string; loading: boolean }[] =
@@ -92,58 +50,46 @@ export function SidebarLoadedNow() {
         ? [
             {
               id: status.model.id,
-              name: titleOf(status.model.id, status.model.name),
+              name: stemOf(status.model.id) ?? status.model.name,
               note: "",
               loading: status.state === "starting",
             },
           ]
         : activeModels(routerModels).map((m) => ({
             id: m.id,
-            name: titleOf(m.id, m.alias),
+            name: m.alias,
             note: m.gpuMemory === null ? "" : formatBytes(m.gpuMemory),
             loading: m.state === "loading",
           }));
-  const free = router ? Math.max(0, maxLoaded - rows.length) : 0;
 
   return (
     <>
       <AppShellSidebarHeading
         note={router ? `${rows.length} of ${maxLoaded}` : undefined}
       >
-        Loaded now
+        Loaded on GPU
       </AppShellSidebarHeading>
       {rows.map((row) => (
         <button
           key={row.id}
           type="button"
           onClick={() => showModel(row.id)}
-          className="flex h-[26px] w-full shrink-0 items-center gap-2.5 rounded-[7px] px-2 text-left font-medium outline-none hover:bg-chrome-raised hover:text-white focus-visible:ring-2 focus-visible:ring-primary"
+          className="flex h-[26px] w-full shrink-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left text-foreground-2 text-xs outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span
             aria-hidden="true"
-            className={`size-2 shrink-0 rounded-full ${row.loading ? "bg-warning" : "bg-primary"}`}
+            className={`size-1.5 shrink-0 rounded-full ${row.loading ? "bg-warning" : "bg-success"}`}
           />
-          <span className="min-w-0 flex-1 truncate">{row.name}</span>
-          <span className="text-[11px] text-chrome-muted tabular-nums">
+          <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]">
+            {row.name}
+          </span>
+          <span className="whitespace-nowrap text-muted-foreground">
             {row.loading ? "Loading" : row.note}
           </span>
         </button>
       ))}
-      {Array.from({ length: free }, (_, i) => (
-        <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: empty slots have nothing else to tell them apart.
-          key={i}
-          className="flex h-[26px] shrink-0 items-center gap-2.5 px-2 font-medium text-chrome-muted"
-        >
-          <span
-            aria-hidden="true"
-            className="size-2 shrink-0 rounded-full border border-[#6b6b72] border-dashed"
-          />
-          Free slot
-        </span>
-      ))}
-      {rows.length === 0 && free === 0 ? (
-        <span className="flex h-[26px] shrink-0 items-center px-2 font-medium text-chrome-muted">
+      {rows.length === 0 ? (
+        <span className="px-2.5 text-muted-foreground text-xs">
           Nothing loaded
         </span>
       ) : null}
@@ -151,88 +97,85 @@ export function SidebarLoadedNow() {
   );
 }
 
-/** "Running, all models", for the sidebar card. */
-function shortStatus(status: ServerStatus, installed: number): string {
-  if (installed === 0 && status.state === "stopped") return "No models yet";
-  if (status.state !== "running") return STATUS_LABELS[status.state];
-  return status.model.mode === "router"
-    ? "Running, all models"
-    : `Running ${servedLabel(status.model)}`;
+function statusTitle(status: ServerStatus): string {
+  if (status.state === "running") return "Server running";
+  if (status.state === "stopped") return "Server stopped";
+  return STATUS_LABELS[status.state];
 }
 
 /** The server card at the sidebar's foot: state, endpoint, Start or Stop. */
 export function SidebarServerCard() {
   const control = useServerControl();
   const settings = useSettings();
-  const installed = useInstalledCount();
-  const mode = useServeMode();
   const { status } = control;
+  const running = status.state === "running";
+  const now = useNow(1000, running);
   const endpoint =
     status.state === "stopped"
       ? settings.data
         ? endpointUrl(settings.data.server)
         : null
       : endpointUrl(status.model);
-  const button =
-    "inline-flex h-[30px] items-center justify-center gap-1.5 rounded-lg px-2.5 font-semibold text-xs outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60";
 
   return (
-    <div className="mx-1 mb-1.5 flex flex-col gap-2 rounded-xl bg-chrome-card p-3">
-      <div className="flex items-center gap-2 font-semibold text-chrome-strong">
+    <div className="mt-auto flex flex-col rounded-lg border px-[11px] py-2.5">
+      <div className="flex items-center gap-[7px]">
         <span
           aria-hidden="true"
-          className={`size-2 shrink-0 rounded-full ${statusDotClass(status)}`}
+          className={`size-[7px] shrink-0 rounded-full ${statusDotClass(status)}`}
         />
-        <span className="min-w-0 truncate">
-          {shortStatus(status, installed)}
+        <span className="font-semibold text-[12.5px]">
+          {statusTitle(status)}
         </span>
+        {running ? (
+          <span className="ml-auto text-muted-foreground text-xs tabular-nums">
+            {formatDuration(now - status.readyMs)}
+          </span>
+        ) : null}
       </div>
       {endpoint ? (
-        <span className="truncate font-mono text-[#9a9aa0] text-[11px]">
-          {endpoint}
+        <span className="mt-1.5 truncate font-mono text-[11.5px] text-foreground-2">
+          {endpoint.replace(/^https?:\/\//, "")}
         </span>
       ) : null}
-      {status.state === "running" || status.state === "starting" ? (
-        <Tooltip>
-          <TooltipTrigger
+      <div className="mt-2">
+        {status.state === "running" || status.state === "starting" ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-[26px] w-full justify-start"
             onClick={control.stop}
-            className={`${button} bg-chrome-raised-2 text-chrome-danger hover:bg-[#3e3e45]`}
           >
-            <SquareIcon className="size-3 fill-current" />
-            Stop server
-          </TooltipTrigger>
-          <TooltipContent side="right">
-            Stop the server
-            <Kbd>{formatShortcut(SHORTCUTS.stopServer, isMac)}</Kbd>
-          </TooltipContent>
-        </Tooltip>
-      ) : isBusy(status) ? (
-        <button
-          type="button"
-          disabled
-          className={`${button} bg-chrome-raised-2 text-[#9a9aa0]`}
-        >
-          {STATUS_LABELS[status.state]}…
-        </button>
-      ) : (
-        <Tooltip>
-          <TooltipTrigger
+            <SquareIcon className="size-3 text-destructive" />
+            Stop
+            <Shortcut keys={SHORTCUTS.stopServer} className="ml-auto" />
+          </Button>
+        ) : isBusy(status) ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-[26px] w-full"
+            disabled
+          >
+            {STATUS_LABELS[status.state]}…
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            className="h-[26px] w-full justify-start"
             onClick={control.start}
             disabled={control.blocker !== null || control.pending}
-            className={`${button} bg-primary text-primary-foreground hover:bg-primary/90`}
+            title={control.blocker ?? undefined}
           >
-            <PlayIcon className="size-3 fill-current" />
-            {status.state === "crashed" ? "Start again" : "Start server"}
-          </TooltipTrigger>
-          <TooltipContent side="right">
-            {control.blocker ??
-              (mode === "router"
-                ? "Serve every installed model"
-                : "Serve the chosen model")}
-            <Kbd>{formatShortcut(SHORTCUTS.startServer, isMac)}</Kbd>
-          </TooltipContent>
-        </Tooltip>
-      )}
+            <PlayIcon className="size-3" />
+            {status.state === "crashed" ? "Start again" : "Start"}
+            <Shortcut
+              keys={SHORTCUTS.startServer}
+              className="ml-auto border-current bg-transparent text-current opacity-80"
+            />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

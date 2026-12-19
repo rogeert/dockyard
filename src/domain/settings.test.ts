@@ -105,7 +105,9 @@ describe("toAppError", () => {
     expect(toAppError("invalid args").kind).toBe("unknown");
     expect(toAppError({ kind: "made-up", message: "x" }).kind).toBe("unknown");
     expect(toAppError({ kind: "made-up", message: "x" }).message).toBe("x");
-    expect(toAppError({ kind: "server", message: "Port busy" }).kind).toBe("server");
+    expect(toAppError({ kind: "server", message: "Port busy" }).kind).toBe(
+      "server",
+    );
     expect(toAppError(42).message).toBe("Something went wrong.");
   });
 });

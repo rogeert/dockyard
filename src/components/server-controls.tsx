@@ -16,7 +16,6 @@ import {
   startBlocker,
 } from "@/domain/server";
 import type { ServeMode } from "@/domain/settings";
-import { getSettings } from "@/lib/tauri/settings";
 import { useNow } from "@/lib/use-now";
 import { useModelScan } from "@/queries/models";
 import {
@@ -26,7 +25,7 @@ import {
   useStartServer,
   useStopServer,
 } from "@/queries/server";
-import { useSettings, useUpdateSettings } from "@/queries/settings";
+import { usePatchSettings, useSettings } from "@/queries/settings";
 import { useServer, useServerPrefs } from "@/state/server";
 
 /** The serve mode chosen in settings; one model until settings load. */
@@ -195,7 +194,7 @@ const MODE_LABELS: Record<ServeMode, string> = {
  */
 export function ServeModeSwitch({ className }: { className?: string }) {
   const settings = useSettings();
-  const update = useUpdateSettings();
+  const update = usePatchSettings();
   const mode = settings.data?.server.mode ?? "single";
   return (
     <ToggleGroup
@@ -206,18 +205,14 @@ export function ServeModeSwitch({ className }: { className?: string }) {
       className={className}
       value={[mode]}
       disabled={!settings.data || update.isPending}
-      onValueChange={async (values) => {
+      onValueChange={(values) => {
         const next = values[0];
         if (next !== "single" && next !== "router") return;
         if (next === mode) return;
-        // Read settings afresh: another window may have changed them, and
-        // a stale copy would write the old values back.
-        const current = await getSettings().catch(() => null);
-        if (!current) return;
-        update.mutate({
+        update.mutate((current) => ({
           ...current,
           server: { ...current.server, mode: next },
-        });
+        }));
       }}
     >
       {(["single", "router"] as const).map((value) => (

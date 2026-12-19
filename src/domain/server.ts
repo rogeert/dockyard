@@ -200,3 +200,59 @@ export function startBlocker(input: {
   if (!input.model.complete) return "This model is missing parts.";
   return null;
 }
+
+/** One answered request, from llama-server's timing lines. */
+export type RequestTiming = {
+  task: number;
+  atMs: number;
+  promptTokens: number;
+  generatedTokens: number;
+  tokensPerSecond: number;
+};
+
+const TIMING =
+  /print_timing: id\s+\d+ \| task (\d+) \|\s+(prompt eval|eval|total) time =\s+[\d.]+ ms \/\s+(\d+) tokens(?: \(\s*[\d.]+ ms per token,\s+([\d.]+) tokens per second\))?/;
+
+/**
+ * Reads the requests of the current run from the log, newest first.
+ * llama-server prints a prompt, a generation and a total line per request.
+ */
+export function requestTimings(logs: readonly LogLine[]): RequestTiming[] {
+  // Only lines since the last start belong to this run.
+  let from = 0;
+  logs.forEach((line, index) => {
+    if (line.stream === "dockyard" && line.text.startsWith("Starting "))
+      from = index;
+  });
+  const byTask = new Map<number, Partial<RequestTiming> & { done?: boolean }>();
+  for (const line of logs.slice(from)) {
+    const match = TIMING.exec(line.text);
+    if (!match) continue;
+    const task = Number(match[1]);
+    const entry = byTask.get(task) ?? { task };
+    const tokens = Number(match[3]);
+    if (match[2] === "prompt eval") entry.promptTokens = tokens;
+    if (match[2] === "eval") {
+      entry.generatedTokens = tokens;
+      entry.tokensPerSecond = Number(match[4] ?? 0);
+    }
+    if (match[2] === "total") {
+      entry.done = true;
+      entry.atMs = line.atMs;
+    }
+    byTask.set(task, entry);
+  }
+  const done: RequestTiming[] = [];
+  for (const entry of byTask.values()) {
+    if (!entry.done || entry.task === undefined || entry.atMs === undefined)
+      continue;
+    done.push({
+      task: entry.task,
+      atMs: entry.atMs,
+      promptTokens: entry.promptTokens ?? 0,
+      generatedTokens: entry.generatedTokens ?? 0,
+      tokensPerSecond: entry.tokensPerSecond ?? 0,
+    });
+  }
+  return done.sort((a, b) => b.atMs - a.atMs || b.task - a.task);
+}

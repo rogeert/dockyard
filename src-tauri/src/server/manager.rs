@@ -194,6 +194,14 @@ impl ServerManager {
         let _ = std::fs::remove_file(file);
     }
 
+    /// The running llama-server's process id, readable without a lock.
+    pub fn running_pid() -> Option<u32> {
+        match CURRENT_PID.load(Ordering::SeqCst) {
+            0 => None,
+            pid => Some(pid),
+        }
+    }
+
     /// Kills the child from a panic hook: no locks, no waiting.
     pub fn emergency_kill(&self) {
         let pid = CURRENT_PID.swap(0, Ordering::SeqCst);

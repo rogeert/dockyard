@@ -5,6 +5,7 @@ mod models;
 mod paths;
 mod server;
 mod settings;
+mod system;
 
 use tauri::Manager;
 
@@ -74,6 +75,8 @@ pub fn run() {
             commands::resume_download,
             commands::cancel_download,
             commands::clear_download,
+            commands::system_connect,
+            commands::system_disconnect,
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Dockyard")

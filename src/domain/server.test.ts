@@ -10,6 +10,7 @@ import {
   parseServerConnection,
   parseServerEvent,
   parseServerStatus,
+  requestTimings,
   startBlocker,
 } from "./server";
 
@@ -137,5 +138,52 @@ describe("startBlocker", () => {
         model: { complete: true },
       }),
     ).toBeNull();
+  });
+});
+
+describe("requestTimings", () => {
+  const at = (
+    seq: number,
+    text: string,
+    stream: LogLine["stream"] = "err",
+  ): LogLine => ({
+    seq,
+    atMs: seq * 1000,
+    stream,
+    text,
+  });
+  it("reads llama-server's timing lines, newest first, for this run only", () => {
+    const logs = [
+      at(
+        1,
+        "0.00.1 I slot print_timing: id  0 | task 7 | total time = 5.00 ms / 3 tokens",
+      ),
+      at(2, "Starting Qwen3 on port 8080", "dockyard"),
+      at(
+        3,
+        "0.05.454 I slot print_timing: id  0 | task 0 | prompt eval time =     300.83 ms /    10 tokens (   30.08 ms per token,    33.24 tokens per second)",
+      ),
+      at(
+        4,
+        "0.05.454 I slot print_timing: id  0 | task 0 |        eval time =     861.18 ms /     8 tokens (  123.03 ms per token,     8.13 tokens per second)",
+      ),
+      at(
+        5,
+        "0.05.454 I slot print_timing: id  0 | task 0 |       total time =    1162.01 ms /    18 tokens",
+      ),
+      at(
+        6,
+        "0.06.000 I slot print_timing: id  1 | task 1 | prompt eval time =     10.00 ms /    4 tokens (   2.50 ms per token,    400.00 tokens per second)",
+      ),
+    ];
+    expect(requestTimings(logs)).toEqual([
+      {
+        task: 0,
+        atMs: 5000,
+        promptTokens: 10,
+        generatedTokens: 8,
+        tokensPerSecond: 8.13,
+      },
+    ]);
   });
 });

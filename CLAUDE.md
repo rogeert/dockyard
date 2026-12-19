@@ -2,7 +2,7 @@
 
 A local desktop utility for managing GGUF models and controlling a bundled `llama-server` (llama.cpp) sidecar. It is not a chat app: there is no conversational UI and no chat history.
 
-**Status:** following `docs/build-plan.md`. Built: phase 0, the C1 Classic rail shell with a custom title bar, phase 1 (local models), phase 2 (llama-server), and phases 3 and 4 (Hugging Face downloads and Discover). Next: phase 2b (live usage on Home), then the tray. Update this line when a phase ships.
+**Status:** following `docs/build-plan.md`. Built: phase 0, the C1 Classic rail shell with a custom title bar, phase 1 (local models), phase 2 (llama-server), phases 3 and 4 (Hugging Face downloads and Discover), and phase 2b (live usage on Home; GPU readings from NVML, NVIDIA only so far). Next: the tray (phase 5). Update this line when a phase ships.
 
 ## Product
 

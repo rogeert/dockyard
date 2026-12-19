@@ -4,6 +4,7 @@ use crate::models::{self, DeleteResult, ModelFile, ModelsWatcher, ScanResult};
 use crate::paths::{ModelsDir, display_path};
 use crate::server::{self, ServedModel, ServerEvent, ServerManager, ServerSnapshot, ServerStatus};
 use crate::settings::{self, Settings};
+use crate::system::{SystemMonitor, SystemSample};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Channel;
@@ -21,6 +22,7 @@ pub struct AppState {
     disk: Arc<Mutex<()>>,
     pub server: ServerManager,
     pub downloads: DownloadManager,
+    pub system: SystemMonitor,
 }
 
 impl AppState {
@@ -37,6 +39,7 @@ impl AppState {
             disk: Arc::new(Mutex::new(())),
             server: ServerManager::new(server_pid_file),
             downloads: DownloadManager::new(),
+            system: SystemMonitor::new(ServerManager::running_pid),
         }
     }
 
@@ -360,4 +363,21 @@ pub fn cancel_download(state: State<'_, AppState>, id: u64) {
 #[tauri::command]
 pub fn clear_download(state: State<'_, AppState>, id: u64) {
     state.downloads.clear(id);
+}
+
+/// Streams live usage to this window, once a second, until it disconnects.
+#[tauri::command]
+pub fn system_connect(
+    webview: tauri::Webview,
+    state: State<'_, AppState>,
+    on_event: Channel<SystemSample>,
+) {
+    state
+        .system
+        .connect(webview.label(), on_event, state.models_dir().ok());
+}
+
+#[tauri::command]
+pub fn system_disconnect(webview: tauri::Webview, state: State<'_, AppState>) {
+    state.system.disconnect(webview.label());
 }

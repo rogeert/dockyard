@@ -1,15 +1,28 @@
 export const MODES = ["light", "dark", "system"] as const;
 export type Mode = (typeof MODES)[number];
 
-export const ACCENTS = ["cobalt", "moss", "signal", "rose"] as const;
+export const ACCENTS = ["ember", "cobalt", "moss", "signal"] as const;
 export type Accent = (typeof ACCENTS)[number];
 
 export const ACCENT_LABELS: Record<Accent, string> = {
+  ember: "Ember",
   cobalt: "Cobalt",
   moss: "Moss",
   signal: "Signal",
-  rose: "Rose",
 };
+
+export const PALETTES = ["harbor", "graphite", "slate"] as const;
+export type Palette = (typeof PALETTES)[number];
+
+export const PALETTE_LABELS: Record<Palette, string> = {
+  harbor: "Harbor",
+  graphite: "Graphite",
+  slate: "Slate",
+};
+
+export function isPalette(value: unknown): value is Palette {
+  return PALETTES.some((palette) => palette === value);
+}
 
 export const MODE_LABELS: Record<Mode, string> = {
   light: "Light",

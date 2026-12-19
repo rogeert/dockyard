@@ -6,9 +6,8 @@
       "name": "dockyard",
       "dependencies": {
         "@base-ui/react": "^1.10.0",
-        "@fontsource-variable/red-hat-display": "^5.3.1",
-        "@fontsource-variable/red-hat-mono": "^5.3.1",
-        "@fontsource-variable/red-hat-text": "^5.3.1",
+        "@fontsource-variable/inter": "^5.3.2",
+        "@fontsource-variable/jetbrains-mono": "^5.3.1",
         "@tailwindcss/vite": "^4.3.5",
         "@tanstack/react-query": "^5.108.9",
         "@tauri-apps/api": "~2.13.0",
@@ -137,11 +136,9 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
 
-    "@fontsource-variable/red-hat-display": ["@fontsource-variable/red-hat-display@5.3.1", "", {}, "sha512-2w7CPSrp5i+b2eNIJPuhrcsoIWw9HOF12OXxtPq9vru4HgpvwbVhIhvcUfrPF9BEtFyuxAVFWlQMbRUIF7ubOg=="],
+    "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.2", "", {}, "sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A=="],
 
-    "@fontsource-variable/red-hat-mono": ["@fontsource-variable/red-hat-mono@5.3.1", "", {}, "sha512-4JAvC9VG4dMC7gF35KzG6KMNIcKCEPNnQp2eKYcH/j/sXcODB09nsgr1c01wqLUbL1Muz4hPSEmVskjLsS47KQ=="],
-
-    "@fontsource-variable/red-hat-text": ["@fontsource-variable/red-hat-text@5.3.1", "", {}, "sha512-FoeDBX6ocPCzMiUT+19YrfipfNbDw/xLKDYiDi0n7hmBPTvGP3muqm8t5nY4zMVTPMFB3G1w/wrR00d2LUNdCA=="],
+    "@fontsource-variable/jetbrains-mono": ["@fontsource-variable/jetbrains-mono@5.3.1", "", {}, "sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg=="],
 
     "@internationalized/number": ["@internationalized/number@3.6.10", "", { "dependencies": { "@swc/helpers": "^0.5.0" } }, "sha512-3O/Lxb+GVotSWoHnDdAAMk1EZGvONa7hAKr+YCCMsSjpfbCg0Z7Yx1QrQueTCfJR+unaIBQ+yJqrN53WNPwyfA=="],
 

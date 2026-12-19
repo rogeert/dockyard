@@ -1,20 +1,32 @@
+import { useCallback, useRef } from "react";
+import { useServerControl } from "@/components/server-controls";
+import { isActive } from "@/domain/downloads";
 import type { Section } from "@/domain/sections";
 import { DiscoverScreen } from "@/features/discover/discover-screen";
+import { DownloadsScreen } from "@/features/downloads/downloads-screen";
 import { HomeScreen } from "@/features/home/home-screen";
 import { ModelsScreen } from "@/features/models/models-screen";
-import { ServerDock } from "@/features/server/server-dock";
+import { ServerScreen } from "@/features/server/server-screen";
 import { SettingsPanel } from "@/features/settings/settings-panel";
 import {
   AppShell,
   AppShellBody,
   AppShellMain,
-  AppShellRail,
-  AppShellScreen,
+  AppShellNavRow,
+  AppShellSidebar,
+  AppShellSidebarFooter,
   AppShellTitleBar,
+  NAV,
 } from "@/features/shell/app-shell";
+import {
+  SidebarLoadedNow,
+  SidebarServerCard,
+  TitleBarServerPill,
+} from "@/features/shell/sidebar-server";
 import { useDownloadsConnection } from "@/queries/downloads";
-import { useModelsWatcher } from "@/queries/models";
+import { useModelScan, useModelsWatcher } from "@/queries/models";
 import { useServerConnection } from "@/queries/server";
+import { useDownloads } from "@/state/downloads";
 import { useLayout } from "@/state/layout";
 
 function Screen({ section }: { section: Section }) {
@@ -25,9 +37,23 @@ function Screen({ section }: { section: Section }) {
       return <ModelsScreen />;
     case "discover":
       return <DiscoverScreen />;
+    case "downloads":
+      return <DownloadsScreen />;
+    case "server":
+      return <ServerScreen />;
     case "settings":
       return <SettingsPanel />;
   }
+}
+
+/** Counts beside the navigation rows: models installed, downloads going. */
+function useNavCounts(): Partial<Record<Section, number>> {
+  const scan = useModelScan();
+  const downloads = useDownloads((s) => s.downloads);
+  return {
+    models: scan.data?.models.length ?? 0,
+    downloads: downloads.filter((d) => isActive(d.state)).length,
+  };
 }
 
 export function App() {
@@ -35,18 +61,45 @@ export function App() {
   useDownloadsConnection();
   useModelsWatcher();
   const section = useLayout((s) => s.section);
-  const logOpen = useLayout((s) => s.logOpen);
+  const counts = useNavCounts();
+  const control = useServerControl();
+  // The shortcut listener is bound once; it reads the latest control here.
+  const latest = useRef(control);
+  latest.current = control;
+  const onServerShortcut = useCallback((action: "start" | "stop") => {
+    const { status, blocker, pending, start, stop } = latest.current;
+    if (action === "stop") {
+      if (status.state === "running" || status.state === "starting") stop();
+    } else if (
+      (status.state === "stopped" || status.state === "crashed") &&
+      !blocker &&
+      !pending
+    ) {
+      start();
+    }
+  }, []);
+
   return (
-    <AppShell>
-      <AppShellTitleBar />
+    <AppShell onServerShortcut={onServerShortcut}>
+      <AppShellTitleBar>
+        <TitleBarServerPill />
+      </AppShellTitleBar>
       <AppShellBody>
-        <AppShellRail />
+        <AppShellSidebar>
+          {NAV.map((item) => (
+            <AppShellNavRow
+              key={item.section}
+              item={item}
+              count={counts[item.section]}
+            />
+          ))}
+          <SidebarLoadedNow />
+          <div className="flex-1" />
+          <SidebarServerCard />
+          <AppShellSidebarFooter />
+        </AppShellSidebar>
         <AppShellMain>
-          <AppShellScreen>
-            <Screen section={section} />
-          </AppShellScreen>
-          {/* Home has its own server panel; the dock still opens there for the log. */}
-          {section !== "home" || logOpen ? <ServerDock /> : null}
+          <Screen section={section} />
         </AppShellMain>
       </AppShellBody>
     </AppShell>

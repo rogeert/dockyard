@@ -30,7 +30,8 @@ describe("appearance", () => {
     expect(isAccent("moss")).toBe(true);
     expect(isAccent("harbour")).toBe(false);
     expect(isSection("home")).toBe(true);
-    expect(isSection("server")).toBe(false);
+    expect(isSection("server")).toBe(true);
+    expect(isSection("chat")).toBe(false);
   });
 });
 
@@ -76,9 +77,19 @@ describe("shortcuts", () => {
     ).toBeNull();
   });
 
-  it("toggles the server log with J", () => {
+  it("opens the server log with J, and starts and stops the server", () => {
     expect(matchShortcut(press("j", { ctrlKey: true }), false)).toEqual({
-      kind: "toggleLog",
+      kind: "logs",
+    });
+    expect(matchShortcut(press("Enter", { ctrlKey: true }), false)).toEqual({
+      kind: "startServer",
+    });
+    expect(matchShortcut(press(".", { ctrlKey: true }), false)).toEqual({
+      kind: "stopServer",
+    });
+    expect(matchShortcut(press("5", { ctrlKey: true }), false)).toEqual({
+      kind: "go",
+      section: "server",
     });
   });
 

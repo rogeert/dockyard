@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 
-/** A list on the left and the details of the picked item on the right. */
+/**
+ * A list on the left and the details of the picked item on the right, as two
+ * floating panels.
+ */
 export function SplitView({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-0 min-w-0 flex-1">{children}</div>;
+  return <div className="flex min-h-0 min-w-0 flex-1 gap-2">{children}</div>;
 }
 
 export function SplitViewList({
@@ -15,7 +18,7 @@ export function SplitViewList({
   return (
     <section
       aria-label={label}
-      className="flex w-[330px] shrink-0 flex-col border-r bg-pane"
+      className="flex w-80 shrink-0 flex-col overflow-hidden rounded-[14px] bg-background"
     >
       {children}
     </section>
@@ -32,9 +35,9 @@ export function SplitViewListHeader({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 border-b px-4 pt-[18px] pb-3">
+    <div className="flex flex-col gap-2.5 border-b px-4 pt-[18px] pb-3">
       <div className="flex items-baseline gap-2">
-        <h1 className="font-bold text-[21px]">{title}</h1>
+        <h1 className="font-extrabold text-[21px] tracking-tight">{title}</h1>
         {count ? <span className="text-muted-foreground">{count}</span> : null}
       </div>
       {children}
@@ -50,7 +53,7 @@ export function SplitViewListBody({ children }: { children: ReactNode }) {
 
 export function SplitViewDetail({ children }: { children: ReactNode }) {
   return (
-    <section className="flex min-w-0 flex-1 flex-col overflow-auto">
+    <section className="flex min-w-0 flex-1 flex-col overflow-auto rounded-[14px] bg-background">
       {children}
     </section>
   );

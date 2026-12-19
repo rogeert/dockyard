@@ -3,7 +3,9 @@ import type { Section } from "./sections";
 export type ShortcutAction =
   | { kind: "go"; section: Section }
   | { kind: "toggleMode" }
-  | { kind: "toggleLog" };
+  | { kind: "logs" }
+  | { kind: "startServer" }
+  | { kind: "stopServer" };
 
 export type KeyPress = {
   key: string;
@@ -18,15 +20,21 @@ export const SHORTCUTS = {
   home: ["Mod", "1"],
   models: ["Mod", "2"],
   discover: ["Mod", "3"],
+  downloads: ["Mod", "4"],
+  server: ["Mod", "5"],
   settings: ["Mod", ","],
   toggleMode: ["Mod", "Shift", "L"],
-  toggleLog: ["Mod", "J"],
+  logs: ["Mod", "J"],
+  startServer: ["Mod", "Enter"],
+  stopServer: ["Mod", "."],
 } as const;
 
 const SECTION_KEYS: Record<string, Section> = {
   "1": "home",
   "2": "models",
   "3": "discover",
+  "4": "downloads",
+  "5": "server",
   ",": "settings",
 };
 
@@ -45,7 +53,9 @@ export function matchShortcut(
   if (press.shiftKey) {
     return press.key.toLowerCase() === "l" ? { kind: "toggleMode" } : null;
   }
-  if (press.key.toLowerCase() === "j") return { kind: "toggleLog" };
+  if (press.key.toLowerCase() === "j") return { kind: "logs" };
+  if (press.key === "Enter") return { kind: "startServer" };
+  if (press.key === ".") return { kind: "stopServer" };
   const section = SECTION_KEYS[press.key];
   return section ? { kind: "go", section } : null;
 }

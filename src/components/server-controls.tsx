@@ -1,16 +1,8 @@
-import {
-  ChevronDownIcon,
-  ChevronUpIcon,
-  MemoryStickIcon,
-  PlayIcon,
-  SquareIcon,
-  XIcon,
-} from "lucide-react";
+import { MemoryStickIcon, PlayIcon, SquareIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Kbd } from "@/components/ui/kbd";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { UnavailableAction } from "@/components/unavailable-action";
@@ -30,8 +22,6 @@ import {
   startBlocker,
 } from "@/domain/server";
 import type { ServeMode } from "@/domain/settings";
-import { formatShortcut, SHORTCUTS } from "@/domain/shortcuts";
-import { isMac } from "@/lib/platform";
 import { getSettings } from "@/lib/tauri/settings";
 import { useNow } from "@/lib/use-now";
 import { useModelScan } from "@/queries/models";
@@ -43,7 +33,6 @@ import {
   useStopServer,
 } from "@/queries/server";
 import { useSettings, useUpdateSettings } from "@/queries/settings";
-import { useLayout } from "@/state/layout";
 import { useServer, useServerPrefs } from "@/state/server";
 
 /** The serve mode chosen in settings; one model until settings load. */
@@ -292,24 +281,6 @@ function LogRow({ line }: { line: LogLine }) {
       <span className="shrink-0 text-muted-foreground">{time}</span>
       <span className={TONE_CLASSES[logTone(line)]}>{line.text}</span>
     </div>
-  );
-}
-
-/** The button that opens and closes the log, showing its shortcut. */
-export function ServerLogToggle() {
-  const logOpen = useLayout((s) => s.logOpen);
-  const toggleLog = useLayout((s) => s.toggleLog);
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={toggleLog}
-      aria-expanded={logOpen}
-    >
-      {logOpen ? <ChevronDownIcon /> : <ChevronUpIcon />}
-      {logOpen ? "Hide output" : "Show output"}
-      <Kbd>{formatShortcut(SHORTCUTS.toggleLog, isMac)}</Kbd>
-    </Button>
   );
 }
 

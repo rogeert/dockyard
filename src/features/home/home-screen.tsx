@@ -66,7 +66,7 @@ export function HomeScreen() {
   const logs = useServer((s) => s.logs);
   const requests = useMemo(() => requestTimings(logs), [logs]);
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3.5 overflow-auto px-[26px] py-[22px]">
+    <div className="flex min-w-0 flex-1 flex-col gap-3.5 overflow-auto rounded-[14px] bg-background px-7 py-6">
       <h1 className="font-bold text-2xl">Home</h1>
       <HomeServer requests={requests} />
       <section aria-label="Usage" className="grid grid-cols-3 gap-3">

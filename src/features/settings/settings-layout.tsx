@@ -9,7 +9,7 @@ export function SettingsPage({
   children: ReactNode;
 }) {
   return (
-    <div className="min-w-0 flex-1 overflow-auto px-9 py-7">
+    <div className="min-w-0 flex-1 overflow-auto rounded-[14px] bg-background px-7 py-6">
       <div className="flex max-w-3xl flex-col gap-8">
         <h1 className="font-bold text-[28px] tracking-tight">{title}</h1>
         {children}

@@ -1,22 +1,18 @@
 import { useServerControl } from "@/components/server-controls";
 import type { Settings } from "@/domain/settings";
-import { getSettings } from "@/lib/tauri/settings";
 import {
   useStartRouter,
   useStartServer,
   useStopServer,
 } from "@/queries/server";
-import { useSettings, useUpdateSettings } from "@/queries/settings";
+import { usePatchSettings, useSettings } from "@/queries/settings";
 
-/**
- * Saves a change to the settings. It reads them afresh first: another window
- * may have changed them, and a stale copy would write old values back.
- */
+/** Saves a change to the settings, queued after any other change. */
 export function useSaveSettings() {
-  const update = useUpdateSettings();
+  const update = usePatchSettings();
   return {
-    save: async (change: (current: Settings) => Settings): Promise<Settings> =>
-      update.mutateAsync(change(await getSettings())),
+    save: (change: (current: Settings) => Settings): Promise<Settings> =>
+      update.mutateAsync(change),
     pending: update.isPending,
     error: update.error?.message ?? null,
   };

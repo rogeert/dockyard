@@ -24,7 +24,9 @@ import {
   SidebarServerCard,
   TitleBarServerPill,
 } from "@/features/shell/sidebar-server";
+import { TitleBarUpdatePill } from "@/features/shell/update-pill";
 import { watchNavigate } from "@/lib/tauri/window";
+import { useUpdateCheck } from "@/lib/use-update-check";
 import { useDownloadsConnection } from "@/queries/downloads";
 import { useModelScan, useModelsWatcher } from "@/queries/models";
 import { useServerConnection } from "@/queries/server";
@@ -62,6 +64,7 @@ export function App() {
   useServerConnection();
   useDownloadsConnection();
   useModelsWatcher();
+  useUpdateCheck();
   const section = useLayout((s) => s.section);
   useEffect(
     () =>
@@ -91,6 +94,7 @@ export function App() {
   return (
     <AppShell onServerShortcut={onServerShortcut}>
       <AppShellTitleBar>
+        <TitleBarUpdatePill />
         <TitleBarServerPill />
       </AppShellTitleBar>
       <AppShellBody>

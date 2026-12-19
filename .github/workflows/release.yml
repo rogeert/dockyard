@@ -113,16 +113,36 @@ jobs:
         run: bun run fetch:llama ${{ matrix.triple }}
 
       # Installers carry llama-server and its libraries as resources/llama-server/.
-      - name: Bundle llama-server
+      # With the updater key set, they are also signed for automatic updates and
+      # latest.json goes up with the release, so installed copies find them.
+      - name: Release config
         shell: bash
+        env:
+          PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          TRIPLE: ${{ matrix.triple }}
         run: |
-          cat > tauri.release.conf.json <<JSON
-          { "bundle": { "resources": { "binaries/llama-server/${{ matrix.triple }}/": "llama-server/" } } }
-          JSON
+          if [ "$HAS_KEY" = "true" ] && [ -n "$PUBKEY" ]; then
+            updater=true
+          else
+            updater=false
+            echo "::warning::No updater key: this release will not reach installed copies automatically."
+          fi
+          bun -e '
+            const [triple, updater, pubkey] = process.argv.slice(1);
+            const config = { bundle: { resources: { [`binaries/llama-server/${triple}/`]: "llama-server/" } } };
+            if (updater === "true") {
+              config.bundle.createUpdaterArtifacts = true;
+              config.plugins = { updater: { pubkey } };
+            }
+            await Bun.write("tauri.release.conf.json", JSON.stringify(config, null, 2));
+          ' "$TRIPLE" "$updater" "$PUBKEY"
 
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           tauriScript: bun run tauri

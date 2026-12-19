@@ -10,11 +10,11 @@ import {
   SETTINGS_PAGE_LABELS,
   SETTINGS_PAGES,
 } from "@/domain/settings-pages";
+import { useSettingsNav } from "@/state/settings-nav";
 import { SettingsAbout } from "./settings-about";
 import { SettingsAppearance } from "./settings-appearance";
 import { SettingsEngine } from "./settings-engine";
 import { SettingsPage } from "./settings-layout";
-import { useSettingsNav } from "./settings-nav";
 import { SettingsStorage } from "./settings-storage";
 
 export function SettingsPanel() {

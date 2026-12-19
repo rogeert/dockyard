@@ -3,8 +3,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { resolveMode } from "./domain/appearance";
+import { TrayPanel } from "./features/tray/tray-panel";
 import { applyAppearance } from "./lib/apply-appearance";
 import { queryClient } from "./lib/query-client";
+import { windowLabel } from "./lib/tauri/window";
 import { useAppearance } from "./state/appearance";
 import "./index.css";
 
@@ -22,7 +24,8 @@ if (!root) throw new Error("The page has no #root element.");
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      {/* The same bundle serves the main window and the tray panel. */}
+      {windowLabel() === "tray" ? <TrayPanel /> : <App />}
     </QueryClientProvider>
   </StrictMode>,
 );

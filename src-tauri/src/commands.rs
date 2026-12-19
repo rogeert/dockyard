@@ -383,3 +383,16 @@ pub fn system_connect(
 pub fn system_disconnect(webview: tauri::Webview, state: State<'_, AppState>) {
     state.system.disconnect(webview.label());
 }
+
+/// From the tray panel: bring the main window forward.
+#[tauri::command]
+pub fn show_main_window(app: AppHandle) {
+    crate::tray::show_main(&app);
+}
+
+#[tauri::command]
+pub fn hide_tray_panel(app: AppHandle) {
+    if let Some(panel) = app.get_webview_window(crate::tray::PANEL) {
+        let _ = panel.hide();
+    }
+}

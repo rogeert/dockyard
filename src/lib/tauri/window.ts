@@ -44,3 +44,25 @@ export function watchMaximized(
     unlisten?.();
   };
 }
+
+/** This webview window's label: "main" or "tray". */
+export function windowLabel(): string {
+  return hasNativeWindow ? getCurrentWindow().label : "main";
+}
+
+/** Calls back with focus changes of this window. Returns a stop function. */
+export function watchFocus(onChange: (focused: boolean) => void): () => void {
+  if (!hasNativeWindow) return () => {};
+  let stopped = false;
+  let unlisten: (() => void) | null = null;
+  getCurrentWindow()
+    .onFocusChanged(({ payload }) => onChange(payload))
+    .then((stop) => {
+      if (stopped) stop();
+      else unlisten = stop;
+    });
+  return () => {
+    stopped = true;
+    unlisten?.();
+  };
+}

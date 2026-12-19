@@ -6,6 +6,7 @@ mod paths;
 mod server;
 mod settings;
 mod system;
+mod tray;
 
 use tauri::Manager;
 
@@ -15,11 +16,7 @@ pub fn run() {
         // One Dockyard at a time: a second launch shows the running one, so
         // two copies never write the same download or start two servers.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            tray::show_main(app);
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -51,9 +48,11 @@ pub fn run() {
                 server.emergency_kill();
                 previous(info);
             }));
+            tray::setup(app.handle(), &state.server)?;
             app.manage(state);
             Ok(())
         })
+        .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::update_settings,
@@ -77,6 +76,8 @@ pub fn run() {
             commands::clear_download,
             commands::system_connect,
             commands::system_disconnect,
+            commands::show_main_window,
+            commands::hide_tray_panel,
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Dockyard")

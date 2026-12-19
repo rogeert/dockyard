@@ -109,6 +109,9 @@ struct State {
     last_error: Option<String>,
     /// One channel per window, replaced when that window reconnects.
     subscribers: Vec<(String, Channel<ServerEvent>)>,
+    /// Status changes for the tray. A channel, so nothing waits on the tray
+    /// while this state is locked.
+    status_listener: Option<std::sync::mpsc::Sender<ServerStatus>>,
 }
 
 /// The id of the running child, readable without any lock, so a panic can
@@ -149,6 +152,7 @@ impl ServerManager {
                 next_seq: 0,
                 last_error: None,
                 subscribers: Vec::new(),
+                status_listener: None,
             })),
             spawner: Spawner::new(),
             pid_file,
@@ -192,6 +196,13 @@ impl ServerManager {
             process::kill_pid(pid);
         }
         let _ = std::fs::remove_file(file);
+    }
+
+    /// Sends every status change, starting with the current one.
+    pub fn listen_status(&self, listener: std::sync::mpsc::Sender<ServerStatus>) {
+        let mut state = self.lock();
+        let _ = listener.send(state.status.clone());
+        state.status_listener = Some(listener);
     }
 
     /// The running llama-server's process id, readable without a lock.
@@ -494,6 +505,9 @@ fn push_line(state: &mut State, stream: LogStream, text: String) {
 
 fn set_status(state: &mut State, status: ServerStatus) {
     state.status = status.clone();
+    if let Some(listener) = &state.status_listener {
+        let _ = listener.send(status.clone());
+    }
     // Lines written before the change should arrive first.
     if !state.pending.is_empty() {
         let lines = std::mem::take(&mut state.pending);

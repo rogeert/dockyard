@@ -8,9 +8,9 @@ import { useSystem } from "@/state/system";
  * Streams live usage while the calling screen is shown. Rust stops sampling
  * when no window listens, so leaving the screen costs nothing.
  */
-export function useSystemSamples(): void {
+export function useSystemSamples(active = true): void {
   useEffect(() => {
-    if (!hasNativeWindow) return;
+    if (!hasNativeWindow || !active) return;
     const { add, setError } = useSystem.getState();
     connectSystem(add, setError).catch((error: unknown) =>
       setError(toAppError(error).message),
@@ -18,5 +18,5 @@ export function useSystemSamples(): void {
     return () => {
       disconnectSystem().catch(() => {});
     };
-  }, []);
+  }, [active]);
 }

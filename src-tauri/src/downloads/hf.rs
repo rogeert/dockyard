@@ -47,6 +47,10 @@ pub struct SearchHit {
     pub downloads: u64,
     pub likes: u64,
     pub pipeline: Option<String>,
+    /// When the repository was created, as Hugging Face writes it (ISO 8601).
+    pub created_at: Option<String>,
+    /// From the `license:` tag, such as "apache-2.0".
+    pub licence: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -57,19 +61,50 @@ struct RawHit {
     #[serde(default)]
     likes: u64,
     pipeline_tag: Option<String>,
+    #[serde(rename = "createdAt")]
+    created_at: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
-pub async fn search(query: &str) -> AppResult<Vec<SearchHit>> {
+/// How search results are ordered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SearchSort {
+    #[default]
+    Downloads,
+    Newest,
+    Likes,
+}
+
+fn licence_tag(tags: &[String]) -> Option<String> {
+    tags.iter()
+        .find_map(|tag| tag.strip_prefix("license:"))
+        .filter(|l| !l.is_empty() && l.len() <= 64)
+        .map(str::to_owned)
+}
+
+/// A short, plain string from Hugging Face, or nothing.
+fn short(value: Option<String>, max: usize) -> Option<String> {
+    value.filter(|v| !v.is_empty() && v.len() <= max && !v.chars().any(char::is_control))
+}
+
+pub async fn search(query: &str, sort: SearchSort) -> AppResult<Vec<SearchHit>> {
     let query = query.trim();
     if query.is_empty() || query.len() > 200 {
         return Ok(Vec::new());
     }
+    let sort = match sort {
+        SearchSort::Downloads => "downloads",
+        SearchSort::Newest => "createdAt",
+        SearchSort::Likes => "likes",
+    };
     let hits: Vec<RawHit> = client()
         .get(API)
         .query(&[
             ("search", query),
             ("filter", "gguf"),
-            ("sort", "downloads"),
+            ("sort", sort),
             ("direction", "-1"),
             ("limit", "40"),
         ])
@@ -85,10 +120,12 @@ pub async fn search(query: &str) -> AppResult<Vec<SearchHit>> {
         .into_iter()
         .filter(|hit| valid_repo(&hit.id))
         .map(|hit| SearchHit {
+            licence: licence_tag(&hit.tags),
             repo: hit.id,
             downloads: hit.downloads,
             likes: hit.likes,
-            pipeline: hit.pipeline_tag,
+            pipeline: short(hit.pipeline_tag, 64),
+            created_at: short(hit.created_at, 40),
         })
         .collect())
 }
@@ -112,6 +149,24 @@ pub struct RepoInfo {
     pub revision: String,
     pub gated: bool,
     pub files: Vec<RepoFile>,
+    /// What Hugging Face says about the model, for Discover.
+    pub about: RepoAbout,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoAbout {
+    pub downloads: u64,
+    pub likes: u64,
+    pub last_modified: Option<String>,
+    pub licence: Option<String>,
+    pub pipeline: Option<String>,
+    /// Parameters, from the GGUF header Hugging Face reads.
+    pub parameters: Option<u64>,
+    pub architecture: Option<String>,
+    pub context_length: Option<u64>,
+    /// Whether the repository has a vision projector (an `mmproj` file).
+    pub has_projector: bool,
 }
 
 #[derive(Deserialize)]
@@ -119,6 +174,19 @@ struct RawInfo {
     #[serde(default)]
     gated: serde_json::Value,
     sha: Option<String>,
+    #[serde(default)]
+    downloads: u64,
+    #[serde(default)]
+    likes: u64,
+    #[serde(rename = "lastModified")]
+    last_modified: Option<String>,
+    pipeline_tag: Option<String>,
+    #[serde(rename = "cardData", default)]
+    card: serde_json::Value,
+    #[serde(default)]
+    gguf: serde_json::Value,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -165,6 +233,39 @@ pub async fn repo_files(repo: &str) -> AppResult<RepoInfo> {
             _ => break,
         }
     }
+    let has_projector = entries.iter().any(|e| {
+        e.kind == "file" && {
+            let name = e.path.to_lowercase();
+            name.contains("mmproj") && name.ends_with(".gguf")
+        }
+    });
+    let about = RepoAbout {
+        downloads: info.downloads,
+        likes: info.likes,
+        last_modified: short(info.last_modified, 40),
+        licence: short(
+            info.card
+                .get("license")
+                .and_then(|l| l.as_str())
+                .map(str::to_owned),
+            64,
+        )
+        .or_else(|| licence_tag(&info.tags)),
+        pipeline: short(info.pipeline_tag, 64),
+        parameters: info.gguf.get("total").and_then(serde_json::Value::as_u64),
+        architecture: short(
+            info.gguf
+                .get("architecture")
+                .and_then(|a| a.as_str())
+                .map(str::to_owned),
+            64,
+        ),
+        context_length: info
+            .gguf
+            .get("context_length")
+            .and_then(serde_json::Value::as_u64),
+        has_projector,
+    };
     let files = entries
         .into_iter()
         .filter(|e| e.kind == "file")
@@ -189,6 +290,7 @@ pub async fn repo_files(repo: &str) -> AppResult<RepoInfo> {
             serde_json::Value::Bool(false) | serde_json::Value::Null
         ),
         files,
+        about,
     })
 }
 
@@ -353,7 +455,9 @@ mod live {
     #[ignore = "needs the network"]
     fn searches_and_lists_files() {
         tauri::async_runtime::block_on(async {
-            let hits = super::search("qwen3 0.6b").await.unwrap();
+            let hits = super::search("qwen3 0.6b", super::SearchSort::Downloads)
+                .await
+                .unwrap();
             assert!(!hits.is_empty());
             let info = super::repo_files("Qwen/Qwen3-0.6B-GGUF").await.unwrap();
             assert!(!info.gated);

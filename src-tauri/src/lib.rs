@@ -65,6 +65,7 @@ pub fn run() {
             commands::server_connect,
             commands::start_server,
             commands::stop_server,
+            commands::export_server_log,
             commands::start_router,
             commands::load_model,
             commands::unload_model,

@@ -533,8 +533,11 @@ pub fn recommended_models() -> Vec<hf::Recommended> {
 }
 
 #[tauri::command]
-pub async fn search_models(query: String) -> AppResult<Vec<hf::SearchHit>> {
-    hf::search(&query).await
+pub async fn search_models(
+    query: String,
+    sort: Option<hf::SearchSort>,
+) -> AppResult<Vec<hf::SearchHit>> {
+    hf::search(&query, sort.unwrap_or_default()).await
 }
 
 #[tauri::command]
@@ -615,4 +618,35 @@ pub fn show_main_window(app: AppHandle) {
 #[tauri::command]
 pub fn hide_tray_panel(app: AppHandle) {
     crate::tray::hide_panel(&app);
+}
+
+/// Saves the server output to a file the person picks. Returns where it went,
+/// or nothing when they cancelled. The dialog runs here, so the webview never
+/// names a path to write.
+#[tauri::command]
+pub async fn export_server_log(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let text = state.server.log_text();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Save the server output")
+            .set_file_name(format!("llama-server-{stamp}.log"))
+            .add_filter("Log", &["log", "txt"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| AppError::Io(format!("The save dialog failed: {e}.")))?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    std::fs::write(&path, text)
+        .map_err(|e| AppError::Io(format!("{} could not be written: {e}.", path.display())))?;
+    Ok(Some(display_path(path).display().to_string()))
 }

@@ -244,8 +244,16 @@ mod tests {
     fn leaves_out_paths_a_preset_could_misread() {
         let list = entries([
             ("a/x.gguf".into(), "x".into(), PathBuf::from("/m/C#/x.gguf")),
-            ("a/y.gguf".into(), "y".into(), PathBuf::from("/m/a;b/y.gguf")),
-            ("a/*.gguf".into(), "*".into(), PathBuf::from("/m/a/star.gguf")),
+            (
+                "a/y.gguf".into(),
+                "y".into(),
+                PathBuf::from("/m/a;b/y.gguf"),
+            ),
+            (
+                "a/*.gguf".into(),
+                "*".into(),
+                PathBuf::from("/m/a/star.gguf"),
+            ),
             model("a/ok.gguf", "ok"),
         ]);
         let aliases: Vec<&str> = list.iter().map(|e| e.alias.as_str()).collect();

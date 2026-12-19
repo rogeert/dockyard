@@ -54,8 +54,22 @@ describe("quantOptions", () => {
 describe("parsing", () => {
   it("reads repository files and download events", () => {
     expect(
-      parseRepoInfo({ repo: "a/b", gated: false, files: [f("x.gguf", 1)] })
-        .files,
+      parseRepoInfo({
+        repo: "a/b",
+        gated: false,
+        files: [f("x.gguf", 1)],
+        about: {
+          downloads: 5,
+          likes: 1,
+          lastModified: null,
+          licence: "mit",
+          pipeline: null,
+          parameters: 8_000_000_000,
+          architecture: "qwen3",
+          contextLength: 40960,
+          hasProjector: false,
+        },
+      }).files,
     ).toHaveLength(1);
     const [download] = parseDownloadEvent({
       kind: "snapshot",

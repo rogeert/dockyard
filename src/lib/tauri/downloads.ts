@@ -10,6 +10,7 @@ import {
   type Recommended,
   type RepoInfo,
   type SearchHit,
+  type SearchSort,
 } from "@/domain/downloads";
 import { isVoid } from "@/domain/models";
 import { integer } from "@/domain/parse";
@@ -19,8 +20,11 @@ export function recommendedModels(): Promise<Recommended[]> {
   return call("recommended_models", parseRecommended);
 }
 
-export function searchModels(query: string): Promise<SearchHit[]> {
-  return call("search_models", parseSearchHits, { query });
+export function searchModels(
+  query: string,
+  sort: SearchSort = "downloads",
+): Promise<SearchHit[]> {
+  return call("search_models", parseSearchHits, { query, sort });
 }
 
 export function repoFiles(repo: string): Promise<RepoInfo> {

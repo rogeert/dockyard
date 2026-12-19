@@ -1,6 +1,7 @@
 import { Channel } from "@tauri-apps/api/core";
 import { toAppError } from "@/domain/app-error";
 import { isVoid } from "@/domain/models";
+import { ParseError } from "@/domain/parse";
 import {
   parseServerConnection,
   parseServerEvent,
@@ -45,6 +46,18 @@ export function loadModel(id: string): Promise<void> {
 
 export function unloadModel(id: string): Promise<void> {
   return call("unload_model", isVoid, { id });
+}
+
+/** Asks where to save the server output, and saves it. Null if cancelled. */
+export function exportServerLog(): Promise<string | null> {
+  return call("export_server_log", (value) =>
+    value === null ? null : parseString(value),
+  );
+}
+
+function parseString(value: unknown): string {
+  if (typeof value !== "string") throw new ParseError("Expected a path.");
+  return value;
 }
 
 export function stopServer(): Promise<ServerStatus> {

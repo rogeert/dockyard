@@ -296,6 +296,21 @@ impl ServerManager {
         }
     }
 
+    /// Every kept output line as plain text, oldest first, for saving.
+    pub fn log_text(&self) -> String {
+        let state = self.lock();
+        let mut text = String::new();
+        for line in &state.logs {
+            let stream = match line.stream {
+                LogStream::Out => "out",
+                LogStream::Err => "err",
+                LogStream::Dockyard => "dockyard",
+            };
+            text.push_str(&format!("{} {stream} {}\n", line.at_ms, line.text));
+        }
+        text
+    }
+
     pub fn status(&self) -> ServerStatus {
         self.lock().status.clone()
     }

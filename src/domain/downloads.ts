@@ -3,12 +3,36 @@ import { integer, ParseError, record, string } from "./parse";
 
 /** Mirrors `src-tauri/src/downloads/`. */
 export type RepoFile = { path: string; size: number; sha256: string };
-export type RepoInfo = { repo: string; gated: boolean; files: RepoFile[] };
+/** What Hugging Face says about a repository, for Discover. */
+export type RepoAbout = {
+  downloads: number;
+  likes: number;
+  /** ISO 8601. */
+  lastModified: string | null;
+  licence: string | null;
+  pipeline: string | null;
+  parameters: number | null;
+  architecture: string | null;
+  contextLength: number | null;
+  /** Whether it has a vision projector (mmproj) file. */
+  hasProjector: boolean;
+};
+export type RepoInfo = {
+  repo: string;
+  gated: boolean;
+  files: RepoFile[];
+  about: RepoAbout;
+};
+export const SEARCH_SORTS = ["downloads", "newest", "likes"] as const;
+export type SearchSort = (typeof SEARCH_SORTS)[number];
 export type SearchHit = {
   repo: string;
   downloads: number;
   likes: number;
   pipeline: string | null;
+  /** ISO 8601. */
+  createdAt: string | null;
+  licence: string | null;
 };
 export type Recommended = {
   repo: string;
@@ -51,6 +75,32 @@ function parseFile(value: unknown): RepoFile {
   };
 }
 
+function optionalString(value: unknown, what: string): string | null {
+  return value == null ? null : string(value, what);
+}
+
+function optionalInteger(value: unknown, what: string): number | null {
+  return value == null ? null : integer(value, what);
+}
+
+function parseAbout(value: unknown): RepoAbout {
+  const r = record(value, "The repository details");
+  if (typeof r.hasProjector !== "boolean") {
+    throw new ParseError("Whether the model reads images is missing.");
+  }
+  return {
+    downloads: integer(r.downloads, "A download count"),
+    likes: integer(r.likes, "A like count"),
+    lastModified: optionalString(r.lastModified, "A date"),
+    licence: optionalString(r.licence, "A licence"),
+    pipeline: optionalString(r.pipeline, "A task"),
+    parameters: optionalInteger(r.parameters, "A parameter count"),
+    architecture: optionalString(r.architecture, "An architecture"),
+    contextLength: optionalInteger(r.contextLength, "A context length"),
+    hasProjector: r.hasProjector,
+  };
+}
+
 export function parseRepoInfo(value: unknown): RepoInfo {
   const r = record(value, "The repository");
   if (typeof r.gated !== "boolean") throw new ParseError("Gated is missing.");
@@ -58,6 +108,7 @@ export function parseRepoInfo(value: unknown): RepoInfo {
     repo: string(r.repo, "The repository name"),
     gated: r.gated,
     files: list(r.files, "The files").map(parseFile),
+    about: parseAbout(r.about),
   };
 }
 
@@ -68,7 +119,9 @@ export function parseSearchHits(value: unknown): SearchHit[] {
       repo: string(r.repo, "A repository name"),
       downloads: integer(r.downloads, "A download count"),
       likes: integer(r.likes, "A like count"),
-      pipeline: r.pipeline == null ? null : string(r.pipeline, "A task"),
+      pipeline: optionalString(r.pipeline, "A task"),
+      createdAt: optionalString(r.createdAt, "A date"),
+      licence: optionalString(r.licence, "A licence"),
     };
   });
 }

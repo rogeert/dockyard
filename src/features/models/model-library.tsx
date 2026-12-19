@@ -20,9 +20,10 @@ import {
 } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { useServeMode, useServerControl } from "@/components/server-controls";
+import { Shortcut } from "@/components/shortcut";
 import {
   SplitViewCentered,
-  SplitViewDetail,
+  SplitViewInspector,
   SplitViewList,
   SplitViewListBody,
   SplitViewListHeader,
@@ -38,7 +39,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Kbd } from "@/components/ui/kbd";
 import {
   Select,
   SelectContent,
@@ -73,6 +73,7 @@ import {
   totalSize,
 } from "@/domain/models";
 import { isBusy, isRouter, servedModelId } from "@/domain/server";
+import { AppShellToolbar } from "@/features/shell/app-shell";
 import { isMac } from "@/lib/platform";
 import { useResumePartial } from "@/queries/downloads";
 import {
@@ -92,8 +93,7 @@ const FILTER_LABELS: Record<ModelFilter, string> = {
   loaded: "Loaded",
 };
 
-const BUTTON = "h-[34px] rounded-md px-3.5";
-const FIND_KEYS = isMac ? "⌘F" : "Ctrl F";
+const BUTTON = "h-7 rounded-md px-3";
 
 type DeleteTarget =
   | { kind: "model"; model: LocalModel }
@@ -232,7 +232,6 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
     notice,
     listRef: list,
   } = useModelLibrary();
-  const open = useOpenModelsFolder();
   const search = useRef<HTMLInputElement>(null);
   const count = scan.models.length;
 
@@ -275,10 +274,10 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
   };
 
   return (
-    <SplitViewList label="Models">
-      <SplitViewListHeader title="Models" count={count}>
+    <SplitViewList label="Models" className="min-w-0 flex-1">
+      <SplitViewListHeader>
         <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-[15px] -translate-y-1/2 text-muted-foreground" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-[14px] -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={search}
             value={query}
@@ -286,29 +285,28 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
             placeholder="Filter models"
             aria-label="Filter models"
             aria-keyshortcuts={isMac ? "Meta+F" : "Control+F"}
-            className="h-[34px] bg-pane pr-14 pl-8"
+            className="h-7 bg-pane pr-14 pl-8"
           />
-          <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-[11px] text-muted-foreground">
-            {FIND_KEYS}
-          </kbd>
+          <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">
+            <Shortcut keys={["Mod", "F"]} />
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <ToggleGroup
             aria-label="Show"
-            spacing={1}
+            spacing={0}
             value={[filter]}
             onValueChange={(values) => {
               const next = FILTERS.find((value) => value === values[0]);
               if (next) setFilter(next);
             }}
-            className="flex-1"
+            className="flex-1 rounded-md bg-rail p-0.5"
           >
             {FILTERS.map((value) => (
               <ToggleGroupItem
                 key={value}
                 value={value}
-                variant="outline"
-                className="h-[26px] min-w-0 rounded-full px-3 text-xs aria-pressed:border-primary aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+                className="h-6 min-w-0 flex-1 rounded-[5px] px-3 text-xs aria-pressed:bg-background aria-pressed:font-medium aria-pressed:shadow-none"
               >
                 {FILTER_LABELS[value]}
               </ToggleGroupItem>
@@ -321,11 +319,7 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
               if (isModelSort(value)) setSort(value);
             }}
           >
-            <SelectTrigger
-              size="sm"
-              aria-label="Sort"
-              className="h-[26px] text-xs"
-            >
+            <SelectTrigger size="sm" aria-label="Sort" className="h-7 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -369,7 +363,7 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
                 tabIndex={isSelected ? 0 : -1}
                 data-model-id={model.id}
                 onClick={() => select(model.id)}
-                className="flex w-full flex-col gap-1 border-b px-4 py-[11px] text-left outline-none [contain-intrinsic-size:auto_58px] [content-visibility:auto] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft"
+                className="relative flex w-full flex-col gap-1 border-b px-4 py-2.5 text-left outline-none [contain-intrinsic-size:auto_54px] [content-visibility:auto] before:absolute before:inset-y-0 before:left-0 before:w-0.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft aria-selected:before:bg-primary"
               >
                 <span className="flex items-center gap-2">
                   <span
@@ -397,20 +391,6 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
         </div>
         {children}
       </SplitViewListBody>
-      <div className="flex items-center gap-2 border-t px-4 py-2.5 text-muted-foreground text-xs">
-        <span className="min-w-0 flex-1 truncate" title={scan.root}>
-          {count} {count === 1 ? "model" : "models"} ·{" "}
-          {formatBytes(totalSize(scan.models))} in {scan.root}
-        </span>
-        <Button
-          variant="outline"
-          size="xs"
-          className="h-7 shrink-0 rounded-md"
-          onClick={() => open.mutate()}
-        >
-          Open folder
-        </Button>
-      </div>
     </SplitViewList>
   );
 }
@@ -462,7 +442,7 @@ export function ModelLibraryPartials() {
   );
 }
 
-const PILL = "rounded-md px-2 py-[3px] font-semibold text-xs";
+const PILL = "rounded-full px-2 py-0.5 font-medium text-xs";
 
 function StatusPill({
   model,
@@ -504,7 +484,7 @@ function StatusPill({
 }
 
 const CHIP =
-  "rounded-md bg-accent-soft px-2 py-[3px] font-semibold text-accent-text text-xs";
+  "rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-text text-xs";
 
 export function ModelLibraryDetail() {
   const { scan, selected, askDelete, statusOf } = useModelLibrary();
@@ -512,10 +492,11 @@ export function ModelLibraryDetail() {
 
   if (!selected) {
     return (
-      <SplitViewCentered
-        title="Nothing selected"
-        description="Pick a model to see its files and details."
-      />
+      <SplitViewInspector label="Model details">
+        <p className="px-5 py-6 text-muted-foreground">
+          Pick a model to see its files and details.
+        </p>
+      </SplitViewInspector>
     );
   }
 
@@ -546,26 +527,31 @@ export function ModelLibraryDetail() {
     .join(" · ");
 
   return (
-    <SplitViewDetail>
-      <div className="flex flex-col gap-[18px] px-7 py-[22px]">
-        <div className="flex items-start gap-2.5">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              {quant ? (
-                <span className={`${CHIP} font-mono`}>{quant}</span>
-              ) : null}
-              {model.gguf?.sizeLabel ? (
-                <span className={CHIP}>{model.gguf.sizeLabel}</span>
-              ) : null}
-              <StatusPill model={model} state={state} />
-            </div>
-            <h2 className="break-words font-extrabold text-[27px] leading-tight tracking-tight">
-              {modelTitle(model)}
-            </h2>
-            <span className="truncate text-muted-foreground" title={origin}>
-              {origin}
-            </span>
+    <SplitViewInspector label="Model details">
+      <div className="flex flex-col gap-4 px-5 py-5">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+            {quant ? (
+              <span className={`${CHIP} font-mono`}>{quant}</span>
+            ) : null}
+            {model.gguf?.sizeLabel ? (
+              <span className={CHIP}>{model.gguf.sizeLabel}</span>
+            ) : null}
+            <StatusPill model={model} state={state} />
           </div>
+          <h2 className="break-words font-semibold text-base leading-tight">
+            {modelTitle(model)}
+          </h2>
+          <span
+            className="truncate text-muted-foreground text-xs"
+            title={origin}
+          >
+            {origin}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-start gap-2">
+          <ModelPrimaryAction model={model} />
           <Button
             variant="outline"
             className={BUTTON}
@@ -573,9 +559,8 @@ export function ModelLibraryDetail() {
             aria-keyshortcuts="Delete"
           >
             Delete
-            <Kbd className="ml-1">{isMac ? "⌫" : "Del"}</Kbd>
+            <Shortcut keys={isMac ? ["⌫"] : ["Del"]} />
           </Button>
-          <ModelPrimaryAction model={model} />
         </div>
 
         {reveal.error ? (
@@ -592,15 +577,15 @@ export function ModelLibraryDetail() {
 
         <ModelApiName model={model} />
 
-        <dl className="grid grid-cols-4 overflow-hidden rounded-[10px] border">
+        <dl className="grid grid-cols-2 overflow-hidden rounded-lg border bg-background">
           {facts.map((fact, index) => (
             <div
               key={fact.label}
-              className={`flex min-w-0 flex-col gap-1 px-4 py-3.5 ${index < facts.length - 1 ? "border-r" : ""}`}
+              className={`flex min-w-0 flex-col gap-0.5 px-3 py-2.5 ${index % 2 === 0 ? "border-r" : ""} ${index < 2 ? "border-b" : ""}`}
             >
               <dt className="text-muted-foreground text-xs">{fact.label}</dt>
               <dd
-                className={`truncate font-semibold text-lg ${fact.tone === "warning" ? "text-warning" : ""}`}
+                className={`truncate font-semibold tabular-nums ${fact.tone === "warning" ? "text-warning" : ""}`}
               >
                 {fact.value}
               </dd>
@@ -609,34 +594,33 @@ export function ModelLibraryDetail() {
         </dl>
 
         <section className="flex flex-col gap-2">
-          <h3 className="font-bold text-sm">
+          <h3 className="font-semibold text-[12.5px]">
             {model.files.length === 1 ? "File" : "Files"}
           </h3>
           {model.files.map((file) => (
             <div
               key={file.path}
-              className="flex items-center gap-3 rounded-md border px-3 py-[9px]"
+              className="flex flex-col gap-1.5 rounded-lg border bg-background px-3 py-2"
             >
-              <span
-                className="min-w-0 flex-1 truncate font-mono text-xs"
-                title={file.path}
-              >
+              <span className="truncate font-mono text-xs" title={file.path}>
                 {file.path}
               </span>
-              <span className="tabular-nums">{formatBytes(file.size)}</span>
-              <span className="w-[110px] text-muted-foreground text-xs">
-                Not checked
-              </span>
-              <Button
-                variant="outline"
-                size="xs"
-                className="h-7 rounded-md"
-                onClick={() => reveal.mutate(model.id)}
-                disabled={reveal.isPending}
-              >
-                <FolderOpenIcon />
-                Show in folder
-              </Button>
+              <div className="flex items-center gap-2">
+                <span className="tabular-nums">{formatBytes(file.size)}</span>
+                <span className="flex-1 text-muted-foreground text-xs">
+                  Not checked
+                </span>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  className="h-7 rounded-md"
+                  onClick={() => reveal.mutate(model.id)}
+                  disabled={reveal.isPending}
+                >
+                  <FolderOpenIcon />
+                  Show in folder
+                </Button>
+              </div>
             </div>
           ))}
           <p className="text-muted-foreground text-xs">
@@ -646,7 +630,30 @@ export function ModelLibraryDetail() {
           </p>
         </section>
       </div>
-    </SplitViewDetail>
+    </SplitViewInspector>
+  );
+}
+
+/** The page toolbar: how much is stored, and the folder shortcut. */
+export function ModelLibraryToolbar() {
+  const { scan } = useModelLibrary();
+  const open = useOpenModelsFolder();
+  const count = scan.models.length;
+  return (
+    <AppShellToolbar
+      title="Models"
+      note={`${count} ${count === 1 ? "model" : "models"} · ${formatBytes(totalSize(scan.models))}`}
+    >
+      <Button
+        variant="outline"
+        className={BUTTON}
+        title={scan.root}
+        onClick={() => open.mutate()}
+      >
+        <FolderOpenIcon />
+        Open folder
+      </Button>
+    </AppShellToolbar>
   );
 }
 
@@ -904,15 +911,15 @@ function ModelApiName({ model }: { model: LocalModel }) {
       scan.models.filter((m) => m.complete),
     );
   return (
-    <div className="flex items-center gap-2.5 rounded-[10px] border bg-pane px-3.5 py-2.5">
-      <span className="text-muted-foreground text-[13px]">
-        Apps ask for it as
-      </span>
-      <code className="rounded-md border bg-background px-2 py-[3px] font-mono text-[13px]">
-        {name}
-      </code>
-      <CopyButton text={name} label="Copy the model name" />
-      <span className="flex-1 text-muted-foreground text-xs">
+    <div className="flex flex-col gap-1.5">
+      <span className="text-muted-foreground text-xs">Apps ask for it as</span>
+      <div className="flex items-center gap-1.5">
+        <code className="min-w-0 flex-1 truncate rounded-md border bg-background px-2 py-1 font-mono text-[12.5px]">
+          {name}
+        </code>
+        <CopyButton text={name} label="Copy the model name" />
+      </div>
+      <span className="text-muted-foreground text-xs">
         {mode === "router"
           ? "Apps send this in the request's model field."
           : "One model at a time: the server answers with it whatever name apps send."}

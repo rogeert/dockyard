@@ -10,13 +10,6 @@ import {
   YAxis,
 } from "recharts";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
   type ChartConfig,
   ChartContainer,
   ChartLegend,
@@ -34,6 +27,7 @@ import {
   usableGpuGb,
 } from "@/domain/compare";
 import { formatCount } from "@/domain/discover";
+import { cn } from "@/lib/utils";
 import { useCompareView } from "./compare-view";
 
 export const SERIES = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"];
@@ -42,19 +36,24 @@ export function ChartCard({
   title,
   description,
   children,
+  className,
 }: {
   title: string;
   description: string;
   children?: ReactNode;
+  className?: string;
 }) {
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      {children ? <CardContent>{children}</CardContent> : null}
-    </Card>
+    <section
+      aria-label={title}
+      className={cn("flex min-w-0 flex-col gap-3 px-5 py-4", className)}
+    >
+      <div className="flex flex-col gap-0.5">
+        <h3 className="font-semibold text-[12.5px]">{title}</h3>
+        <p className="text-muted-foreground text-xs">{description}</p>
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -70,6 +69,7 @@ export function CompareFitChart() {
   } satisfies ChartConfig;
   return (
     <ChartCard
+      className="border-b"
       title={
         pc.gpuTotal !== null ? "GPU memory needed vs your GPU" : "Memory needed"
       }

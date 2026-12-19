@@ -7,7 +7,7 @@ import { useModelScan, useOpenModelsFolder } from "@/queries/models";
 import { usePatchSettings, useSettings } from "@/queries/settings";
 import { SettingsCard, SettingsRow } from "./settings-layout";
 
-const BUTTON = "h-[34px] rounded-md px-3.5";
+const BUTTON = "h-7 rounded-md px-3";
 
 export function SettingsStorage() {
   const settings = useSettings();

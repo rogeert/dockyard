@@ -29,7 +29,7 @@ export function CompareScores() {
   const title = "Reported scores";
   if (pending) {
     return (
-      <div aria-busy="true" className="flex flex-col gap-2">
+      <div aria-busy="true" className="flex flex-col gap-2 px-5 py-4">
         <span className="sr-only">Loading reported scores</span>
         <Skeleton className="h-40 w-full" />
       </div>
@@ -38,6 +38,7 @@ export function CompareScores() {
   if (failed && scores.size === 0) {
     return (
       <ChartCard
+        className="border-b"
         title={title}
         description="Could not load reported scores from Hugging Face."
       />
@@ -52,6 +53,7 @@ export function CompareScores() {
   if (shared.length === 0) {
     return (
       <ChartCard
+        className="border-b"
         title={title}
         description="No benchmark is reported for at least two of these models, so there is nothing to compare."
       />
@@ -65,6 +67,7 @@ export function CompareScores() {
   );
   return (
     <ChartCard
+      className="border-b"
       title={title}
       description="Unverified, reported on Hugging Face by the base model's authors. Scales differ between benchmarks."
     >

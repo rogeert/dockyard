@@ -57,13 +57,13 @@ export function isPortInUse(message: string): boolean {
 /** Advice for a known problem, or null. */
 export function hintFor(text: string): string | null {
   if (PORT_IN_USE.test(text)) {
-    return "Another program is using this port. Choose a different port on the Endpoint tab, or close the other program.";
+    return "Another program is using this port. Choose a different port on the Connection tab, or close the other program.";
   }
   if (OUT_OF_MEMORY.test(text)) {
     return "The model does not fit in memory. Try a smaller quantisation, a lower context size or fewer GPU layers under Launch flags, or unload another model.";
   }
   if (MODEL_NOT_FOUND.test(text)) {
-    return "The app asked for a model name the server does not have. Use a name from GET /v1/models, shown on the Models and mode tab.";
+    return "The app asked for a model name the server does not have. Use a name from GET /v1/models, shown on the Overview tab.";
   }
   if (CONTEXT_FULL.test(text)) {
     return "The prompt is longer than the context window. Raise the context size under Launch flags, or send less text.";

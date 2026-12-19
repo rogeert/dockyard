@@ -88,7 +88,7 @@ export function ServerStatusBadge({ status }: { status: ServerStatus }) {
   return (
     <span
       role="status"
-      className={`inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 font-medium text-xs ${tone}`}
+      className={`inline-flex h-5 items-center gap-1.5 rounded-full px-2 font-medium text-[11.5px] ${tone}`}
     >
       <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       {STATUS_LABELS[status.state]}

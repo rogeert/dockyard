@@ -18,7 +18,12 @@ import {
 import { useSettings } from "@/queries/settings";
 import { useServer } from "@/state/server";
 import { CodeBlock } from "./code-block";
-import { SectionCard, SectionHeading } from "./section-card";
+import {
+  SectionBody,
+  SectionCard,
+  SectionHeading,
+  SettingRow,
+} from "./section-card";
 import { useSaveSettings, useStartNow } from "./server-actions";
 
 type Draft = {
@@ -135,47 +140,45 @@ function FlagsForm({ settings }: { settings: Settings }) {
   };
 
   return (
-    <SectionCard label="Launch flags" className="gap-4">
+    <SectionCard label="Launch flags">
       <SectionHeading note="A model's own settings win over these.">
         Defaults for every model
       </SectionHeading>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <TextFlag
-          label="Context size"
-          flag="--ctx-size"
-          value={draft.contextSize}
-          problem={problems.contextSize}
-          hint="Tokens. Blank uses the model's own."
-          placeholder="Auto"
-          onChange={(contextSize) => change({ contextSize })}
-        />
-        <TextFlag
-          label="GPU layers"
-          flag="--n-gpu-layers"
-          value={draft.gpuLayers}
-          problem={problems.gpuLayers}
-          hint="auto, all or a number."
-          onChange={(gpuLayers) => change({ gpuLayers })}
-        />
-        <TextFlag
-          label="Parallel requests"
-          flag="--parallel"
-          value={draft.parallel}
-          problem={problems.parallel}
-          hint="Blank lets llama-server decide."
-          placeholder="Auto"
-          onChange={(parallel) => change({ parallel })}
-        />
-        <TextFlag
-          label="CPU threads"
-          flag="--threads"
-          value={draft.threads}
-          problem={problems.threads}
-          hint="Blank lets llama-server decide."
-          placeholder="Auto"
-          onChange={(threads) => change({ threads })}
-        />
-      </div>
+      <TextFlag
+        label="Context size"
+        flag="--ctx-size"
+        value={draft.contextSize}
+        problem={problems.contextSize}
+        hint="Tokens. Blank uses the model's own."
+        placeholder="Auto"
+        onChange={(contextSize) => change({ contextSize })}
+      />
+      <TextFlag
+        label="GPU layers"
+        flag="--n-gpu-layers"
+        value={draft.gpuLayers}
+        problem={problems.gpuLayers}
+        hint="auto, all or a number."
+        onChange={(gpuLayers) => change({ gpuLayers })}
+      />
+      <TextFlag
+        label="Parallel requests"
+        flag="--parallel"
+        value={draft.parallel}
+        problem={problems.parallel}
+        hint="Blank lets llama-server decide."
+        placeholder="Auto"
+        onChange={(parallel) => change({ parallel })}
+      />
+      <TextFlag
+        label="CPU threads"
+        flag="--threads"
+        value={draft.threads}
+        problem={problems.threads}
+        hint="Blank lets llama-server decide."
+        placeholder="Auto"
+        onChange={(threads) => change({ threads })}
+      />
       <FlashField
         value={draft.flashAttention}
         onChange={(flashAttention) => change({ flashAttention })}
@@ -189,21 +192,21 @@ function FlagsForm({ settings }: { settings: Settings }) {
         placeholder="--jinja --cache-reuse 256"
         onChange={(extraArgs) => change({ extraArgs })}
       />
-      <div className="flex flex-col gap-1.5">
+      <SectionBody className="gap-2 border-b">
         <div className="flex items-center gap-2.5">
-          <span className="flex-1 font-medium text-sm">
+          <span className="flex-1 font-medium text-[13px]">
             Command Dockyard runs
           </span>
           <CopyButton text={command} label="Copy the command" />
         </div>
         <CodeBlock label="Command Dockyard runs">{command}</CodeBlock>
-      </div>
+      </SectionBody>
       {error ? (
-        <p role="alert" className="text-destructive text-sm">
+        <p role="alert" className="px-4 pt-3 text-destructive text-xs">
           {error}
         </p>
       ) : null}
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex items-center justify-end gap-2 px-4 py-3">
         {dirty ? (
           <span className="mr-auto text-muted-foreground text-xs">
             Unsaved changes
@@ -211,7 +214,7 @@ function FlagsForm({ settings }: { settings: Settings }) {
         ) : null}
         <Button
           variant="ghost"
-          size="lg"
+          size="sm"
           disabled={!dirty || pending}
           onClick={() => setDraft(toDraft(saved))}
         >
@@ -219,7 +222,7 @@ function FlagsForm({ settings }: { settings: Settings }) {
         </Button>
         <Button
           variant={running ? "outline" : "default"}
-          size="lg"
+          size="sm"
           disabled={!dirty || !valid || pending}
           onClick={() => apply(false)}
         >
@@ -227,7 +230,7 @@ function FlagsForm({ settings }: { settings: Settings }) {
         </Button>
         {running ? (
           <Button
-            size="lg"
+            size="sm"
             disabled={!valid || pending}
             onClick={() => apply(true)}
           >
@@ -260,32 +263,32 @@ function TextFlag({
 }) {
   const id = useId();
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <label
-        htmlFor={id}
-        className="flex items-baseline gap-2 font-medium text-sm"
-      >
-        {label}
-        <span className="truncate font-mono font-normal text-[11px] text-muted-foreground">
-          {flag}
-        </span>
-      </label>
+    <SettingRow
+      label={label}
+      htmlFor={id}
+      hint={
+        <>
+          <span className="font-mono text-[11px]">{flag}</span>
+          <br />
+          <span id={`${id}-hint`}>{hint}</span>
+        </>
+      }
+    >
       <Input
         id={id}
         value={value}
         placeholder={placeholder}
         aria-invalid={problem !== undefined}
-        aria-describedby={`${id}-hint`}
-        className={mono ? "font-mono" : undefined}
+        aria-describedby={`${id}-hint ${id}-problem`}
+        className={mono ? "h-7 max-w-xl font-mono" : "h-7 w-40"}
         onChange={(event) => onChange(event.target.value)}
       />
-      <span
-        id={`${id}-hint`}
-        className={`text-xs ${problem ? "text-destructive" : "text-muted-foreground"}`}
-      >
-        {problem ?? hint}
-      </span>
-    </div>
+      {problem ? (
+        <span id={`${id}-problem`} className="text-destructive text-xs">
+          {problem}
+        </span>
+      ) : null}
+    </SettingRow>
   );
 }
 
@@ -298,18 +301,20 @@ function FlashField({
 }) {
   const labelId = useId();
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <span id={labelId} className="font-medium text-sm">
-        Flash attention
-        <span className="ml-2 font-mono font-normal text-[11px] text-muted-foreground">
-          --flash-attn
-        </span>
-      </span>
+    <SettingRow
+      label={<span id={labelId}>Flash attention</span>}
+      hint={
+        <>
+          <span className="font-mono text-[11px]">--flash-attn</span>
+          <br />
+          Auto turns it on when the GPU supports it.
+        </>
+      }
+    >
       <ToggleGroup
         aria-labelledby={labelId}
-        variant="outline"
-        size="sm"
         spacing={0}
+        className="rounded-md bg-rail p-0.5"
         value={[value]}
         onValueChange={(values) => {
           const next = values[0];
@@ -320,15 +325,12 @@ function FlashField({
           <ToggleGroupItem
             key={option}
             value={option}
-            className="px-3 capitalize aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+            className="h-6 rounded-[4px] px-3 font-medium text-[12.5px] capitalize aria-pressed:bg-background aria-pressed:text-foreground"
           >
             {option}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <span className="text-muted-foreground text-xs">
-        Auto turns it on when the GPU supports it.
-      </span>
-    </div>
+    </SettingRow>
   );
 }

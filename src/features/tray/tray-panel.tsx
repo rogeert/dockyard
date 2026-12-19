@@ -147,7 +147,7 @@ export function TrayPanel() {
 
 function TrayHeader() {
   return (
-    <header className="flex items-center gap-[9px] pt-3.5 pr-3.5 pb-2.5 pl-4">
+    <header className="flex items-center gap-2 border-b px-4 py-2.5">
       <svg
         width="20"
         height="20"
@@ -181,10 +181,10 @@ function TrayHeader() {
           className="fill-muted-foreground"
         />
       </svg>
-      <span className="flex-1 font-bold text-[15px]">Dockyard</span>
+      <span className="flex-1 font-semibold text-[13px]">Dockyard</span>
       <Button
         variant="ghost"
-        className="size-[30px] rounded-full bg-pane p-0 text-muted-foreground"
+        className="size-7 rounded-md border p-0 text-muted-foreground"
         aria-label="Open Dockyard"
         title="Open Dockyard"
         onClick={() => showMainWindow()}
@@ -211,18 +211,21 @@ function TrayServer() {
   return (
     <section
       aria-label="Server"
-      className="mx-2.5 flex flex-col gap-2.5 rounded-xl bg-pane p-3.5"
+      className="flex flex-col gap-2.5 border-b bg-pane px-4 py-3"
     >
       <div className="flex items-center gap-2">
         <span
           aria-hidden="true"
           className={`size-[9px] shrink-0 rounded-full ${DOT_TONES[status.state]}`}
         />
-        <span role="status" className="min-w-0 truncate font-bold text-base">
+        <span
+          role="status"
+          className="min-w-0 truncate font-semibold text-[13px]"
+        >
           {STATUS_LABELS[status.state]}
         </span>
         <span className="flex-1" />
-        <span className="rounded-md bg-accent-soft px-2 py-[3px] font-semibold text-accent-text text-xs">
+        <span className="rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-text text-xs">
           {MODE_NAMES[mode]}
         </span>
       </div>
@@ -245,8 +248,8 @@ function TrayServer() {
       ) : null}
       <ServerStartStop
         control={control}
-        size="lg"
-        className="h-10 w-full rounded-[10px] font-semibold text-sm"
+        size="sm"
+        className="h-8 w-full rounded-md font-medium"
       />
     </section>
   );
@@ -259,17 +262,14 @@ function TrayUsage() {
     TILES.some((key) => key === r.key),
   );
   return (
-    <section
-      aria-label="Usage"
-      className="mx-2.5 mt-2.5 grid grid-cols-2 gap-2"
-    >
-      {tiles.map((reading) => {
+    <section aria-label="Usage" className="grid grid-cols-2 border-b">
+      {tiles.map((reading, index) => {
         const tone = TILES.find((key) => key === reading.key);
         const percent = meterPercent(reading);
         return (
           <div
             key={reading.key}
-            className="flex flex-col gap-1.5 rounded-xl bg-pane px-3 py-2.5"
+            className={`flex flex-col gap-1.5 px-4 py-2.5 ${index % 2 === 0 ? "border-r" : ""} ${index < 2 ? "border-b" : ""}`}
           >
             <div className="flex items-baseline justify-between gap-1.5">
               <span className="text-muted-foreground text-xs">
@@ -329,7 +329,7 @@ function TrayModels() {
     return (
       <section
         aria-label="Model"
-        className="flex min-h-0 flex-1 flex-col gap-1.5 px-4 pt-3.5"
+        className="flex min-h-0 flex-1 flex-col gap-1.5 px-4 py-3"
       >
         <h2 className="font-semibold text-muted-foreground text-xs">Serving</h2>
         {models.length > 0 ? (
@@ -342,7 +342,7 @@ function TrayModels() {
           >
             <SelectTrigger
               aria-label="Model to serve"
-              className="h-[34px] w-full bg-background"
+              className="h-8 w-full bg-background"
             >
               <SelectValue placeholder="Pick a model" />
             </SelectTrigger>
@@ -366,7 +366,7 @@ function TrayModels() {
   return (
     <section
       aria-label="Loaded now"
-      className="flex min-h-0 flex-1 flex-col pt-3.5"
+      className="flex min-h-0 flex-1 flex-col pt-3"
     >
       <div className="flex items-center px-4 pb-1.5 font-semibold text-muted-foreground text-xs">
         <h2 className="flex-1">Loaded now</h2>
@@ -384,7 +384,7 @@ function TrayModels() {
           return (
             <li
               key={entry.id}
-              className="flex h-[38px] shrink-0 items-center gap-2.5 rounded-lg py-0 pr-1.5 pl-2.5"
+              className="flex h-[36px] shrink-0 items-center gap-2.5 rounded-md py-0 pr-1.5 pl-2.5"
             >
               <span
                 aria-hidden="true"
@@ -404,7 +404,7 @@ function TrayModels() {
               </span>
               <Button
                 variant="outline"
-                className="h-[26px] rounded-md px-[9px] text-xs"
+                className="h-6 rounded-md px-2 text-xs"
                 disabled={pending || entry.state === "loading"}
                 onClick={() =>
                   action.mutate({ id: entry.id, action: "unload" })
@@ -420,7 +420,7 @@ function TrayModels() {
           <li
             // biome-ignore lint/suspicious/noArrayIndexKey: identical empty slots have no identity.
             key={index}
-            className="mx-0.5 flex h-[38px] shrink-0 items-center rounded-lg border border-line-strong border-dashed px-2.5 text-muted-foreground text-xs"
+            className="mx-0.5 flex h-[36px] shrink-0 items-center rounded-md border border-line-strong border-dashed px-2.5 text-muted-foreground text-xs"
           >
             Free slot, loads on the next request
           </li>
@@ -441,17 +441,17 @@ function TrayModels() {
 
 function TrayFooter() {
   return (
-    <footer className="mt-2 flex gap-1.5 border-t p-2.5">
+    <footer className="flex gap-1.5 border-t bg-pane p-2.5">
       <Button
-        variant="secondary"
-        className="h-[34px] flex-1 rounded-lg font-medium"
+        variant="outline"
+        className="h-7 flex-1 rounded-md font-medium"
         onClick={() => showMainWindow()}
       >
         Open Dockyard
       </Button>
       <Button
-        variant="secondary"
-        className="h-[34px] rounded-lg font-medium"
+        variant="outline"
+        className="h-7 rounded-md font-medium"
         onClick={() => showMainWindow("settings")}
       >
         Settings

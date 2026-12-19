@@ -1,16 +1,12 @@
 import { ArrowLeftIcon, DownloadIcon, RefreshCwIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
+import { Shortcut } from "@/components/shortcut";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes } from "@/domain/bytes";
 import type { CompareModel } from "@/domain/compare";
-import {
-  bestChoice,
-  initials,
-  repoAuthor,
-  sizeChoices,
-} from "@/domain/discover";
+import { bestChoice, sizeChoices } from "@/domain/discover";
+import { DISCOVER_KEYS } from "@/domain/discover-keys";
 import { quantOptions } from "@/domain/downloads";
 import { useRepoResults, useStartDownload } from "@/queries/downloads";
 import { useModelScan } from "@/queries/models";
@@ -71,7 +67,9 @@ export function CompareView({
         back: hide,
       }}
     >
-      <div className="flex flex-col gap-4 px-6 py-5">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col bg-background">
+        {children}
+      </div>
     </Context.Provider>
   );
 }
@@ -79,19 +77,15 @@ export function CompareView({
 export function CompareViewHeader() {
   const { back, models } = useCompareView();
   return (
-    <div className="flex flex-col gap-2">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="-ml-2 self-start"
-        onClick={back}
-      >
+    <div className="flex h-12 shrink-0 items-center gap-3 border-b px-5">
+      <Button variant="ghost" size="sm" className="-ml-2 h-7" onClick={back}>
         <ArrowLeftIcon />
         Back to results
       </Button>
-      <h2 className="font-extrabold text-[26px] leading-8 tracking-tight">
+      <h2 className="font-semibold text-[15px]">
         Compare {models.length > 0 ? `${models.length} models` : "models"}
       </h2>
+      <Shortcut keys={DISCOVER_KEYS.compare} className="ml-auto" />
     </div>
   );
 }
@@ -99,9 +93,10 @@ export function CompareViewHeader() {
 /** Shows the loading or error state, or the parts when the data is ready. */
 export function CompareViewBody({ children }: { children: ReactNode }) {
   const { loading, error, retry } = useCompareView();
+  let content: ReactNode = children;
   if (error) {
-    return (
-      <div role="alert" className="flex items-center gap-3 text-sm">
+    content = (
+      <div role="alert" className="flex items-center gap-3 px-5 py-4 text-sm">
         <span className="flex-1 text-destructive">{error}</span>
         <Button variant="outline" size="sm" onClick={retry}>
           <RefreshCwIcon />
@@ -109,10 +104,9 @@ export function CompareViewBody({ children }: { children: ReactNode }) {
         </Button>
       </div>
     );
-  }
-  if (loading) {
-    return (
-      <div aria-busy="true" className="flex flex-col gap-3">
+  } else if (loading) {
+    content = (
+      <div aria-busy="true" className="flex flex-col gap-3 px-5 py-4">
         <span className="sr-only">Loading models</span>
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-48 w-full" />
@@ -120,7 +114,7 @@ export function CompareViewBody({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  return <>{children}</>;
+  return <div className="min-h-0 flex-1 overflow-auto">{content}</div>;
 }
 
 /** One column per model: who it is and how to get it. */
@@ -128,13 +122,13 @@ export function CompareColumns() {
   const { models } = useCompareView();
   return (
     <ul
-      className="grid gap-3"
+      className="grid divide-x border-b"
       style={{
         gridTemplateColumns: `repeat(${models.length}, minmax(0, 1fr))`,
       }}
     >
       {models.map((model) => (
-        <li key={model.repo} className="min-w-0">
+        <li key={model.repo} className="min-w-0 px-5 py-4">
           <CompareColumn model={model} />
         </li>
       ))}
@@ -160,57 +154,56 @@ function CompareColumn({ model }: { model: CompareModel }) {
     (d) => d.repo === model.repo && d.state.state !== "done",
   );
   return (
-    <Card size="sm" className="h-full">
-      <CardContent className="flex flex-col gap-3">
-        <div className="flex items-start gap-2.5">
-          <span
-            aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft font-extrabold text-accent-text text-xs"
-          >
-            {initials(repoAuthor(model.repo))}
-          </span>
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate font-semibold" title={model.name}>
-              {model.name}
-            </span>
-            <span className="truncate font-mono text-muted-foreground text-xs">
-              {model.repo}
-            </span>
-          </div>
-        </div>
-        {installed ? (
-          <Button variant="outline" onClick={() => showModel(installed.id)}>
-            In your library
-          </Button>
-        ) : download ? (
-          <Button variant="outline" onClick={() => showSection("downloads")}>
-            Downloading
-          </Button>
-        ) : choice ? (
-          <Button
-            disabled={start.isPending || model.info.gated}
-            title={
-              model.info.gated
-                ? "Gated: needs a Hugging Face token, which is not supported yet."
-                : undefined
-            }
-            onClick={() =>
-              start.mutate({
-                repo: model.repo,
-                files: choice.option.files.map((f) => f.path),
-              })
-            }
-          >
-            <DownloadIcon />
-            Download {formatBytes(choice.option.size)}
-          </Button>
-        ) : null}
-        {start.error ? (
-          <p role="alert" className="text-destructive text-xs">
-            {start.error.message}
-          </p>
-        ) : null}
-      </CardContent>
-    </Card>
+    <div className="flex h-full flex-col gap-3">
+      <div className="flex min-w-0 flex-col">
+        <span className="truncate font-semibold" title={model.name}>
+          {model.name}
+        </span>
+        <span className="truncate font-mono text-muted-foreground text-xs">
+          {model.repo}
+        </span>
+      </div>
+      {installed ? (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => showModel(installed.id)}
+        >
+          In your library
+        </Button>
+      ) : download ? (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => showSection("downloads")}
+        >
+          Downloading
+        </Button>
+      ) : choice ? (
+        <Button
+          size="sm"
+          disabled={start.isPending || model.info.gated}
+          title={
+            model.info.gated
+              ? "Gated: needs a Hugging Face token, which is not supported yet."
+              : undefined
+          }
+          onClick={() =>
+            start.mutate({
+              repo: model.repo,
+              files: choice.option.files.map((f) => f.path),
+            })
+          }
+        >
+          <DownloadIcon />
+          Download {formatBytes(choice.option.size)}
+        </Button>
+      ) : null}
+      {start.error ? (
+        <p role="alert" className="text-destructive text-xs">
+          {start.error.message}
+        </p>
+      ) : null}
+    </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Sparkline, type SparklineTone } from "@/components/sparkline";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Reading, readings, series } from "@/domain/system";
@@ -12,7 +13,25 @@ const TONES: Record<Reading["key"], SparklineTone> = {
   temperature: "temp",
 };
 
-/** The six live usage tiles, or skeletons until the first sample arrives. */
+/** One hairline-divided block of six cells that wraps on narrow windows. */
+function Strip({ busy, children }: { busy?: boolean; children: ReactNode }) {
+  return (
+    <section aria-label="Usage" aria-busy={busy} className="flex flex-col">
+      <div className="mb-2 flex items-center">
+        <h2 className="font-semibold text-[12.5px]">Live usage</h2>
+        <span className="ml-auto text-muted-foreground text-xs">
+          Last 60 seconds · every 1 s
+        </span>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const GRID =
+  "grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-3 xl:grid-cols-6";
+
+/** The six live usage cells, or skeletons until the first sample arrives. */
 export function UsageTiles() {
   const history = useSystem((s) => s.history);
   const error = useSystem((s) => s.error);
@@ -20,62 +39,84 @@ export function UsageTiles() {
 
   if (!latest) {
     return (
-      <section
-        aria-label="Usage"
-        aria-busy={!error}
-        className="grid grid-cols-3 gap-3"
-      >
+      <Strip busy={!error}>
         {error ? (
           <p
             role="alert"
-            className="col-span-3 rounded-[10px] border border-destructive bg-destructive-soft px-4 py-3"
+            className="rounded-lg border border-destructive bg-destructive-soft px-4 py-3"
           >
             Dockyard cannot read this computer's usage. {error}
           </p>
         ) : (
-          ["cpu", "ram", "gpu", "vram", "disk", "temp"].map((key) => (
-            <div
-              key={key}
-              className="flex flex-col gap-2.5 rounded-[10px] border px-4 py-3"
-            >
-              <Skeleton className="h-3 w-2/5" />
-              <Skeleton className="h-[22px] w-3/5" />
-              <Skeleton className="h-8 w-full" />
-            </div>
-          ))
+          <div className={GRID}>
+            {["cpu", "ram", "gpu", "vram", "temp", "disk"].map((key) => (
+              <div
+                key={key}
+                className="flex flex-col gap-2.5 bg-background px-3.5 py-3"
+              >
+                <Skeleton className="h-3 w-2/5" />
+                <Skeleton className="h-5 w-3/5" />
+                <Skeleton className="h-9 w-full" />
+              </div>
+            ))}
+          </div>
         )}
-      </section>
+      </Strip>
     );
   }
   return (
-    <section aria-label="Usage" className="grid grid-cols-3 gap-3">
-      {readings(latest).map((reading) => (
-        <div
-          key={reading.key}
-          className="flex min-w-0 flex-col gap-0.5 rounded-[10px] border bg-background px-4 py-3"
-        >
-          <span className="text-muted-foreground text-xs">{reading.label}</span>
-          <span className="font-heading font-semibold text-[23px] tabular-nums tracking-tight">
-            {reading.display}
-            {reading.unit ? (
-              <span className="font-normal font-sans text-muted-foreground text-[13px] tracking-normal">
-                {" "}
-                {reading.unit}
+    <Strip>
+      <div className={GRID}>
+        {readings(latest).map((reading) => (
+          <div
+            key={reading.key}
+            title={reading.note}
+            className="flex min-w-0 flex-col bg-background px-3.5 pt-3 pb-2.5"
+          >
+            <span className="text-muted-foreground text-xs">
+              {reading.label}
+            </span>
+            <span className="mt-0.5 mb-1.5 truncate font-semibold text-xl tabular-nums">
+              {reading.display}
+              {reading.unit ? (
+                <span className="font-normal text-[13px] text-foreground-2">
+                  {" "}
+                  {reading.unit}
+                </span>
+              ) : null}
+            </span>
+            {reading.value == null ? (
+              <span className="line-clamp-2 min-h-9 text-muted-foreground text-xs">
+                {reading.note}
               </span>
-            ) : null}
-          </span>
-          <span className="truncate text-muted-foreground text-xs">
-            {reading.note}
-          </span>
-          {reading.value == null ? null : (
-            <Sparkline
-              values={series(history, reading.key)}
-              tone={TONES[reading.key]}
-              className="mt-1 h-8 w-full"
-            />
-          )}
-        </div>
-      ))}
-    </section>
+            ) : reading.key === "disk" ? (
+              <div className="flex min-h-9 flex-col justify-end gap-1.5">
+                <div
+                  role="img"
+                  aria-label={`${Math.round((reading.value / reading.max) * 100)}% used`}
+                  className="h-1.5 rounded-full bg-rail"
+                >
+                  <div
+                    className="h-1.5 rounded-full bg-primary"
+                    style={{
+                      width: `${Math.min(100, (reading.value / reading.max) * 100)}%`,
+                    }}
+                  />
+                </div>
+                <span className="text-muted-foreground text-xs">
+                  {reading.note} total
+                </span>
+              </div>
+            ) : (
+              <Sparkline
+                values={series(history, reading.key)}
+                tone={TONES[reading.key]}
+                className="h-9 w-full"
+              />
+            )}
+          </div>
+        ))}
+      </div>
+    </Strip>
   );
 }

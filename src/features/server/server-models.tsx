@@ -91,9 +91,7 @@ export function ServerModels({
         setQuery,
       }}
     >
-      <SectionCard label="Models on the server" className="gap-0 p-0">
-        {children}
-      </SectionCard>
+      <SectionCard label="Models on the server">{children}</SectionCard>
     </ServerModelsContext>
   );
 }
@@ -102,18 +100,16 @@ export function ServerModelsHeading() {
   const { rows, mode } = useServerModels();
   const loaded = loadedCount(rows);
   return (
-    <div className="border-b px-3.5 py-3">
-      <SectionHeading
-        note={
-          mode === "router"
-            ? `${loaded} of ${rows.length} loaded`
-            : `${rows.length} installed`
-        }
-        aside={<ServerModelsFilter />}
-      >
-        Models
-      </SectionHeading>
-    </div>
+    <SectionHeading
+      note={
+        mode === "router"
+          ? `${loaded} of ${rows.length} loaded`
+          : `${rows.length} installed`
+      }
+      aside={<ServerModelsFilter />}
+    >
+      Models
+    </SectionHeading>
   );
 }
 
@@ -256,7 +252,7 @@ function StatusPill({ status }: { status: RowStatus }) {
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center rounded-full px-2 font-medium text-xs",
+        "inline-flex h-5 items-center rounded-full px-2 font-medium text-[11.5px]",
         TONES[tone],
       )}
     >

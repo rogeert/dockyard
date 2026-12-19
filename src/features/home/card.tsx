@@ -1,17 +1,19 @@
 import type { ReactNode } from "react";
 
-/** A bordered card with a label for assistive technology. */
+/** A hairline-bordered block with a label for assistive technology. */
 export function Card({
   label,
+  className,
   children,
 }: {
   label: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <section
       aria-label={label}
-      className="min-w-0 overflow-hidden rounded-[10px] border bg-background"
+      className={`min-w-0 overflow-hidden rounded-lg border bg-background ${className ?? ""}`}
     >
       {children}
     </section>
@@ -29,10 +31,10 @@ export function CardHead({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-[50px] items-center gap-2 px-3.5 py-2.5">
-      <h2 className="font-semibold text-sm">{title}</h2>
+    <div className="flex h-10 items-center gap-2 border-b px-3.5">
+      <h2 className="font-semibold text-[12.5px]">{title}</h2>
       {note ? (
-        <span className="text-muted-foreground text-xs">{note}</span>
+        <span className="truncate text-muted-foreground text-xs">{note}</span>
       ) : null}
       <span className="flex-1" />
       {children}

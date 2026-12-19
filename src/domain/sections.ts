@@ -25,8 +25,8 @@ export const SERVER_TABS = ["overview", "endpoint", "flags", "logs"] as const;
 export type ServerTab = (typeof SERVER_TABS)[number];
 
 export const SERVER_TAB_LABELS: Record<ServerTab, string> = {
-  overview: "Models and mode",
-  endpoint: "Endpoint",
+  overview: "Overview",
+  endpoint: "Connection",
   flags: "Launch flags",
   logs: "Logs",
 };

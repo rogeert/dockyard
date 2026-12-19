@@ -199,6 +199,11 @@ export type DiscoverItem = {
   /** ISO date of the last change, or creation for search hits. */
   updated: string | null;
   parameters: number | null;
+  likes: number | null;
+  /** Context length in tokens, once the repository is loaded. */
+  context: number | null;
+  /** Quantisation label of the suggested size, such as "Q4_K_M". */
+  quant: string | null;
   /** Fit of the suggested size, once the repository's files are known. */
   fit: Fit | null;
   /** Size in bytes of the suggested size. */
@@ -243,6 +248,7 @@ export type ItemSource = {
   pipeline: string | null;
   tags?: readonly string[];
   downloads?: number;
+  likes?: number;
   updated?: string | null;
 };
 
@@ -272,6 +278,9 @@ export function buildItem(
     downloads: info?.about.downloads ?? source.downloads ?? null,
     updated: info?.about.lastModified ?? source.updated ?? null,
     parameters: info?.about.parameters ?? null,
+    likes: info?.about.likes ?? source.likes ?? null,
+    context: info?.about.contextLength ?? null,
+    quant: best?.option.label ?? null,
     fit: best?.fit ?? null,
     size: best?.option.size ?? null,
   };

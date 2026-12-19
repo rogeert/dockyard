@@ -33,9 +33,12 @@ export function CompareSpecs() {
   );
 
   return (
-    <section aria-label="Specs" className="flex flex-col gap-2.5">
+    <section
+      aria-label="Specs"
+      className="flex flex-col gap-2.5 border-b px-5 py-4"
+    >
       <div className="flex items-center gap-3">
-        <h3 className="flex-1 font-bold text-sm">Specs</h3>
+        <h3 className="flex-1 font-semibold text-[12.5px]">Specs</h3>
         <Switch
           id="only-differences"
           checked={onlyDifferences}
@@ -43,7 +46,7 @@ export function CompareSpecs() {
         />
         <Label htmlFor="only-differences">Only show differences</Label>
       </div>
-      <div className="overflow-hidden rounded-[10px] border">
+      <div className="overflow-hidden rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>

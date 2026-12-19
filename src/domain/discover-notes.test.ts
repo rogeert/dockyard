@@ -10,6 +10,9 @@ const item: DiscoverItem = {
   downloads: 12_000,
   updated: null,
   parameters: 8_000_000_000,
+  likes: null,
+  context: null,
+  quant: null,
   fit: null,
   size: null,
 };

@@ -3,19 +3,13 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes } from "@/domain/bytes";
-import { FIT_LABELS, type Fit, qualityPips } from "@/domain/discover";
+import { formatUpdated, qualityPips } from "@/domain/discover";
 import { cn } from "@/lib/utils";
+import { FitPill } from "./fit-pill";
 import { useModelDetail } from "./model-detail";
 
-const FIT_TONE: Record<Fit, string> = {
-  gpu: "text-success",
-  split: "text-warning",
-  ram: "text-warning",
-  none: "text-destructive",
-};
-
 const COLUMNS =
-  "grid grid-cols-[16px_minmax(0,1fr)_72px_64px_88px] items-center gap-3 px-3.5";
+  "grid grid-cols-[22px_minmax(0,1fr)_72px_92px_84px] items-center gap-x-2 px-2.5";
 
 function Pips({ label }: { label: string }) {
   const filled = qualityPips(label);
@@ -29,8 +23,8 @@ function Pips({ label }: { label: string }) {
         <span
           key={n}
           className={cn(
-            "h-1.5 w-2 rounded-[2px]",
-            n <= filled ? "bg-primary" : "bg-border",
+            "h-1 w-3",
+            n <= filled ? "bg-primary" : "bg-line-strong",
           )}
         />
       ))}
@@ -38,7 +32,7 @@ function Pips({ label }: { label: string }) {
   );
 }
 
-/** The "Pick a size" table: one radio row per file or shard set. */
+/** The size table: one radio row per file or shard set. */
 export function ModelDetailSizes() {
   const d = useModelDetail();
   const { pc } = d;
@@ -49,18 +43,25 @@ export function ModelDetailSizes() {
     : null;
 
   return (
-    <section className="flex flex-col gap-2" aria-label="Pick a size">
+    <section
+      className="flex flex-col gap-1.5 border-b px-5 py-3.5"
+      aria-label="Size"
+    >
       <div className="flex flex-wrap items-baseline gap-x-2.5">
-        <h3 className="font-bold text-sm">Pick a size</h3>
+        <h3 className="font-semibold text-[12.5px]">Size</h3>
+        <span className="text-muted-foreground text-xs">
+          Use arrow keys to choose
+        </span>
         {where ? (
-          <span className="text-muted-foreground text-xs">{where}</span>
+          <span className="ml-auto text-muted-foreground text-xs">{where}</span>
         ) : null}
       </div>
       {d.loading && !d.error ? (
         <div aria-busy="true" className="flex flex-col gap-2">
-          <Skeleton className="h-11 w-full" />
-          <Skeleton className="h-11 w-full" />
-          <Skeleton className="h-11 w-full" />
+          <span className="sr-only">Loading sizes</span>
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
         </div>
       ) : d.error ? (
         <div role="alert" className="flex items-center gap-3 text-sm">
@@ -75,19 +76,16 @@ export function ModelDetailSizes() {
           This repository has no GGUF files Dockyard can verify.
         </p>
       ) : (
-        <div className="overflow-hidden rounded-[10px] border">
+        <div>
           <div
             aria-hidden="true"
-            className={cn(
-              COLUMNS,
-              "border-b bg-pane py-1.5 font-semibold text-[11px] text-muted-foreground",
-            )}
+            className={cn(COLUMNS, "h-[26px] text-muted-foreground text-xs")}
           >
             <span />
-            <span>File</span>
-            <span>Size</span>
-            <span>Quality</span>
-            <span className="text-right">Fit</span>
+            <span>Quant</span>
+            <span className="text-right">Size</span>
+            <span className="pl-5">Quality</span>
+            <span>Fit</span>
           </div>
           <RadioGroup
             aria-label="Size"
@@ -103,7 +101,7 @@ export function ModelDetailSizes() {
                 key={c.option.key}
                 className={cn(
                   COLUMNS,
-                  "cursor-pointer border-b py-2.5 last:border-b-0 has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset has-data-checked:bg-accent-soft",
+                  "min-h-[34px] cursor-pointer rounded-md border border-transparent border-t-border py-1.5 first:border-t-transparent has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary has-data-checked:bg-background",
                   !c.option.complete && "cursor-not-allowed opacity-60",
                 )}
               >
@@ -111,45 +109,40 @@ export function ModelDetailSizes() {
                   value={c.option.key}
                   disabled={!c.option.complete}
                 />
-                <span className="flex min-w-0 flex-col">
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span
-                    className="truncate font-medium font-mono text-[12.5px]"
+                    className="truncate font-medium font-mono text-xs"
                     title={c.option.label}
                   >
                     {c.option.label}
                   </span>
                   {c.option.key === d.best?.option.key ? (
-                    <span className="font-semibold text-[10.5px] text-accent-text">
-                      Best for your PC
+                    <span className="text-muted-foreground text-xs">
+                      recommended
                     </span>
                   ) : null}
                   {d.isInstalled(c) ? (
-                    <span className="text-[10.5px] text-success">
+                    <span className="text-success text-xs">
                       In your library
                     </span>
                   ) : null}
                   {!c.option.complete ? (
-                    <span className="text-[10.5px] text-muted-foreground">
+                    <span className="text-muted-foreground text-xs">
                       Parts missing on Hugging Face
                     </span>
                   ) : c.option.files.length > 1 ? (
-                    <span className="text-[10.5px] text-muted-foreground">
+                    <span className="text-muted-foreground text-xs">
                       {c.option.files.length} parts
                     </span>
                   ) : null}
                 </span>
-                <span className="tabular-nums">
+                <span className="text-right font-mono text-xs tabular-nums">
                   {formatBytes(c.option.size)}
                 </span>
-                <Pips label={c.option.label} />
-                <span
-                  className={cn(
-                    "text-right font-semibold text-xs",
-                    FIT_TONE[c.fit],
-                  )}
-                >
-                  {FIT_LABELS[c.fit]}
+                <span className="pl-5">
+                  <Pips label={c.option.label} />
                 </span>
+                <FitPill fit={c.fit} className="w-fit" />
               </label>
             ))}
           </RadioGroup>
@@ -159,27 +152,49 @@ export function ModelDetailSizes() {
   );
 }
 
-/** The files the picked size downloads, plus the projector if the repo has one. */
+/** The files the picked size downloads, with their checksums. */
 export function ModelDetailFiles() {
   const d = useModelDetail();
   if (!d.choice) return null;
+  const updated = d.info?.about.lastModified
+    ? formatUpdated(d.info.about.lastModified, Date.now())
+    : null;
   return (
-    <section className="flex flex-col gap-2" aria-label="Files">
-      <h3 className="font-bold text-sm">Files</h3>
+    <section className="flex flex-col gap-2 px-5 py-3.5" aria-label="Files">
+      <div className="flex items-baseline">
+        <h3 className="font-semibold text-[12.5px]">
+          {d.choice.option.files.length > 1 ? "Files" : "File"}
+        </h3>
+        {updated ? (
+          <span className="ml-auto text-muted-foreground text-xs">
+            updated {updated}
+          </span>
+        ) : null}
+      </div>
       <ul className="flex flex-col gap-1.5">
         {d.choice.option.files.map((file) => (
           <li
             key={file.path}
-            className="flex items-center gap-2.5 rounded-lg border px-3 py-2 text-xs"
+            className="flex flex-col gap-0.5 rounded-lg border bg-background px-3 py-2"
           >
+            <div className="flex items-baseline gap-2.5">
+              <span
+                className="min-w-0 flex-1 truncate font-mono text-xs"
+                title={file.path}
+              >
+                {file.path}
+              </span>
+              <span className="font-mono text-muted-foreground text-xs tabular-nums">
+                {formatBytes(file.size)}
+              </span>
+            </div>
             <span
-              className="min-w-0 flex-1 truncate font-mono"
-              title={file.path}
+              className="truncate font-mono text-[11px] text-muted-foreground"
+              title={file.sha256}
             >
-              {file.path}
-            </span>
-            <span className="w-16 text-right tabular-nums">
-              {formatBytes(file.size)}
+              {file.sha256
+                ? `SHA-256 ${file.sha256.slice(0, 6)}…${file.sha256.slice(-6)} · checked after download`
+                : "No checksum from Hugging Face · unverified"}
             </span>
           </li>
         ))}

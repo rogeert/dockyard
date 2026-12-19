@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useIsMutating, useMutation } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { AppError } from "@/domain/app-error";
 import { toAppError } from "@/domain/app-error";
@@ -18,12 +18,23 @@ export function useServerConnection(): void {
   }, []);
 }
 
+const SERVER_MUTATION = ["server"];
+
+/**
+ * Whether any Start or Stop is in flight anywhere in the window, so every
+ * control waits rather than only the one that was pressed.
+ */
+export function useServerCommandPending(): boolean {
+  return useIsMutating({ mutationKey: SERVER_MUTATION }) > 0;
+}
+
 // Status comes only from the event channel: a command's reply can arrive
 // after a newer event (a fast stop reports Stopped before the reply), so
 // replies never overwrite it.
 export function useStartServer() {
   const setLastModelId = useServerPrefs((s) => s.setLastModelId);
   return useMutation<ServerStatus, AppError, string>({
+    mutationKey: SERVER_MUTATION.concat("start"),
     mutationFn: startServer,
     onMutate: (modelId) => setLastModelId(modelId),
   });
@@ -31,6 +42,7 @@ export function useStartServer() {
 
 export function useStopServer() {
   return useMutation<ServerStatus, AppError, void>({
+    mutationKey: SERVER_MUTATION.concat("stop"),
     mutationFn: () => stopServer(),
   });
 }

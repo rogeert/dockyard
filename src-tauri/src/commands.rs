@@ -22,14 +22,18 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn load(settings_file: PathBuf, default_models_dir: PathBuf) -> Self {
+    pub fn load(
+        settings_file: PathBuf,
+        default_models_dir: PathBuf,
+        server_pid_file: Option<PathBuf>,
+    ) -> Self {
         let settings = settings::load(&settings_file, &default_models_dir);
         Self {
             settings_file,
             settings: Mutex::new(settings),
             watcher: Mutex::new(None),
             disk: Arc::new(Mutex::new(())),
-            server: ServerManager::new(),
+            server: ServerManager::new(server_pid_file),
         }
     }
 
@@ -121,13 +125,16 @@ pub async fn delete_model(
     id: String,
     files: Vec<ModelFile>,
 ) -> AppResult<DeleteResult> {
-    if state.server.busy_model_id().as_deref() == Some(id.as_str()) {
-        return Err(AppError::InvalidInput(
-            "Stop the server before deleting the model it is serving.".into(),
-        ));
-    }
     let dir = state.models_dir()?;
+    let server = state.server.clone();
     blocking(&state, move || {
+        // Checked under the disk lock, which a start also holds, so a start
+        // queued behind this delete cannot slip in between.
+        if server.busy_model_id().as_deref() == Some(id.as_str()) {
+            return Err(AppError::InvalidInput(
+                "Stop the server before deleting the model it is serving.".into(),
+            ));
+        }
         models::delete_model(&ModelsDir::existing(&dir)?, &id, &files)
     })
     .await
@@ -194,11 +201,12 @@ fn resource_dir(app: &AppHandle) -> Option<PathBuf> {
 #[tauri::command]
 pub fn server_connect(
     app: AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     on_event: Channel<ServerEvent>,
 ) -> ServerConnection {
     ServerConnection {
-        snapshot: state.server.connect(on_event),
+        snapshot: state.server.connect(webview.label(), on_event),
         binary_available: server::find_binary(resource_dir(&app).as_deref()).is_some(),
     }
 }

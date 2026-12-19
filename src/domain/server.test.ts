@@ -72,6 +72,14 @@ describe("helpers", () => {
     expect(canStop({ state: "crashed", model, message: "" })).toBe(false);
   });
 
+  it("keeps a backlog that arrives after newer lines", () => {
+    expect(
+      appendLogs([line(5), line(6)], [line(1), line(2), line(5)], 10).map(
+        (l) => l.seq,
+      ),
+    ).toEqual([1, 2, 5, 6]);
+  });
+
   it("appends logs without repeats and within capacity", () => {
     const current = [line(1), line(2)];
     expect(

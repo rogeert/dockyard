@@ -19,13 +19,25 @@ pub fn run() {
             // to home on systems without one.
             let base = paths.document_dir().or_else(|_| paths.home_dir())?;
             let default_models_dir = base.join("Dockyard").join("models");
-            let state = commands::AppState::load(settings_file, default_models_dir);
+            let data_dir = paths.app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let state = commands::AppState::load(
+                settings_file,
+                default_models_dir,
+                Some(data_dir.join("llama-server.pid")),
+            );
             state.restart_watcher(app.handle());
-            // A panic must not leave llama-server holding RAM and VRAM.
+            // A crash of an earlier run may have left a server behind on
+            // systems that cannot tie it to Dockyard (macOS).
+            if let Some(binary) = server::find_binary(paths.resource_dir().ok().as_deref()) {
+                state.server.clear_leftover(&binary);
+            }
+            // A panic must not leave llama-server holding RAM and VRAM. No
+            // locks here: the panicking thread may hold one.
             let server = state.server.clone();
             let previous = std::panic::take_hook();
             std::panic::set_hook(Box::new(move |info| {
-                server.stop_and_wait(std::time::Duration::from_secs(2));
+                server.emergency_kill();
                 previous(info);
             }));
             app.manage(state);

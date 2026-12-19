@@ -25,7 +25,11 @@ import { formatShortcut, SHORTCUTS } from "@/domain/shortcuts";
 import { isMac } from "@/lib/platform";
 import { useNow } from "@/lib/use-now";
 import { useModelScan } from "@/queries/models";
-import { useStartServer, useStopServer } from "@/queries/server";
+import {
+  useServerCommandPending,
+  useStartServer,
+  useStopServer,
+} from "@/queries/server";
 import { useLayout } from "@/state/layout";
 import { useServer, useServerPrefs } from "@/state/server";
 
@@ -37,6 +41,7 @@ export function useServerControl(preferredModelId?: string | null) {
   const scan = useModelScan();
   const start = useStartServer();
   const stop = useStopServer();
+  const pending = useServerCommandPending();
 
   const targetId =
     preferredModelId ??
@@ -55,7 +60,7 @@ export function useServerControl(preferredModelId?: string | null) {
       if (target) start.mutate(target.id);
     },
     stop: () => stop.mutate(),
-    pending: start.isPending || stop.isPending,
+    pending,
   };
 }
 
@@ -118,8 +123,8 @@ export function ServerStartStop({
         size={size}
         variant="outline"
         className={`text-destructive ${className ?? ""}`}
+        // Stop stays available during a pending switch: Rust cancels it.
         onClick={control.stop}
-        disabled={control.pending}
       >
         <SquareIcon />
         Stop server

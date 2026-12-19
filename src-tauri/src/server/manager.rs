@@ -4,15 +4,16 @@
 //! 100 ms. A bounded ring buffer keeps the latest lines so a reloaded window
 //! can catch up, and so a chatty server cannot exhaust memory.
 
-use super::process;
+use super::process::{self, Spawner};
 use crate::error::{AppError, AppResult};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Child;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
@@ -59,18 +60,6 @@ pub enum ServerStatus {
     },
 }
 
-impl ServerStatus {
-    fn model(&self) -> Option<&ServedModel> {
-        match self {
-            Self::Stopped => None,
-            Self::Starting { model, .. }
-            | Self::Running { model, .. }
-            | Self::Stopping { model }
-            | Self::Crashed { model, .. } => Some(model),
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LogStream {
@@ -103,21 +92,36 @@ pub struct ServerSnapshot {
     pub logs: Vec<LogLine>,
 }
 
+type ChildRef = Arc<Mutex<Child>>;
+
 struct State {
     status: ServerStatus,
-    child: Option<Child>,
+    /// The running or stopping process. Stops lock the child itself, not
+    /// this state, so status and output keep flowing while it shuts down.
+    child: Option<ChildRef>,
     /// Bumped on every start, so threads of an earlier run stand down.
     generation: u64,
+    /// Bumped on every Stop, so a start still in progress gives up.
+    stop_epoch: u64,
     logs: VecDeque<LogLine>,
     pending: Vec<LogLine>,
     next_seq: u64,
     last_error: Option<String>,
-    subscribers: Vec<Channel<ServerEvent>>,
+    /// One channel per window, replaced when that window reconnects.
+    subscribers: Vec<(String, Channel<ServerEvent>)>,
 }
+
+/// The id of the running child, readable without any lock, so a panic can
+/// kill it even while another thread holds the state.
+static CURRENT_PID: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Clone)]
 pub struct ServerManager {
     state: Arc<Mutex<State>>,
+    spawner: Spawner,
+    /// Where the running child's id is remembered, to clear a leftover
+    /// after a crash on systems that cannot tie it to Dockyard.
+    pid_file: Option<PathBuf>,
 }
 
 fn now_ms() -> u64 {
@@ -126,25 +130,28 @@ fn now_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
-impl Default for ServerManager {
-    fn default() -> Self {
-        Self::new()
-    }
+fn lock_child(child: &ChildRef) -> MutexGuard<'_, Child> {
+    child
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl ServerManager {
-    pub fn new() -> Self {
+    pub fn new(pid_file: Option<PathBuf>) -> Self {
         let manager = Self {
             state: Arc::new(Mutex::new(State {
                 status: ServerStatus::Stopped,
                 child: None,
                 generation: 0,
+                stop_epoch: 0,
                 logs: VecDeque::with_capacity(1024),
                 pending: Vec::new(),
                 next_seq: 0,
                 last_error: None,
                 subscribers: Vec::new(),
             })),
+            spawner: Spawner::new(),
+            pid_file,
         };
         let flusher = manager.clone();
         std::thread::spawn(move || {
@@ -167,10 +174,54 @@ impl ServerManager {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Adds a listener and returns what it missed.
-    pub fn connect(&self, channel: Channel<ServerEvent>) -> ServerSnapshot {
+    /// Kills a llama-server left running by an earlier Dockyard that crashed,
+    /// if the remembered process still runs `binary`.
+    pub fn clear_leftover(&self, binary: &Path) {
+        let Some(file) = &self.pid_file else { return };
+        let Some(pid) = std::fs::read_to_string(file)
+            .ok()
+            .and_then(|text| text.trim().parse::<u32>().ok())
+        else {
+            return;
+        };
+        let same = |a: &Path, b: &Path| match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => false,
+        };
+        if process::exe_of(pid).is_some_and(|exe| same(&exe, binary)) {
+            process::kill_pid(pid);
+        }
+        let _ = std::fs::remove_file(file);
+    }
+
+    /// Kills the child from a panic hook: no locks, no waiting.
+    pub fn emergency_kill(&self) {
+        let pid = CURRENT_PID.swap(0, Ordering::SeqCst);
+        if pid != 0 {
+            process::kill_pid(pid);
+        }
+    }
+
+    fn remember_pid(&self, pid: u32) {
+        CURRENT_PID.store(pid, Ordering::SeqCst);
+        if let Some(file) = &self.pid_file {
+            let _ = std::fs::write(file, pid.to_string());
+        }
+    }
+
+    fn forget_pid(&self) {
+        CURRENT_PID.store(0, Ordering::SeqCst);
+        if let Some(file) = &self.pid_file {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+
+    /// Adds a window's channel, replacing the one it had before a reload,
+    /// and returns what it missed.
+    pub fn connect(&self, window: &str, channel: Channel<ServerEvent>) -> ServerSnapshot {
         let mut state = self.lock();
-        state.subscribers.push(channel);
+        state.subscribers.retain(|(label, _)| label != window);
+        state.subscribers.push((window.to_owned(), channel));
         let skip = state.logs.len().saturating_sub(SNAPSHOT_LINES);
         ServerSnapshot {
             status: state.status.clone(),
@@ -192,36 +243,52 @@ impl ServerManager {
         }
     }
 
-    /// Starts serving `model`, stopping a server that is already running.
+    /// Starts serving `model`, stopping a server that is already running. A
+    /// Stop pressed while this runs wins: nothing is left running.
     pub fn start(
         &self,
         binary: &Path,
         args: &[OsString],
         model: ServedModel,
     ) -> AppResult<ServerStatus> {
+        let epoch = self.lock().stop_epoch;
         self.stop_and_wait(STOP_GRACE);
+        if self.lock().stop_epoch != epoch {
+            return Ok(self.status());
+        }
         ensure_port_free(model.host, model.port)?;
 
-        let mut child = process::spawn(binary, args)
+        let mut child = self
+            .spawner
+            .spawn(binary, args)
             .map_err(|e| AppError::Server(format!("llama-server could not be started: {e}.")))?;
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
+        let pid = child.id();
 
         let generation = {
             let mut state = self.lock();
+            if state.stop_epoch != epoch {
+                drop(state);
+                process::stop(&mut child, Duration::ZERO);
+                return Ok(self.status());
+            }
             state.generation += 1;
-            state.child = Some(child);
+            state.child = Some(Arc::new(Mutex::new(child)));
             state.last_error = None;
-            let status = ServerStatus::Starting {
-                model: model.clone(),
-                since_ms: now_ms(),
-            };
+            self.remember_pid(pid);
             push_line(
                 &mut state,
                 LogStream::Dockyard,
                 format!("Starting {} on port {}", model.name, model.port),
             );
-            set_status(&mut state, status.clone());
+            set_status(
+                &mut state,
+                ServerStatus::Starting {
+                    model: model.clone(),
+                    since_ms: now_ms(),
+                },
+            );
             state.generation
         };
 
@@ -276,13 +343,21 @@ impl ServerManager {
                 if state.generation != generation {
                     return;
                 }
-                let exited = match state.child.as_mut() {
-                    // A stop took the child; the stop reports the outcome.
-                    None => return,
-                    Some(child) => child.try_wait().ok().flatten(),
+                if matches!(state.status, ServerStatus::Stopping { .. }) {
+                    // A stop is under way; it reports the outcome.
+                    return;
+                }
+                let Some(child) = state.child.clone() else {
+                    return;
+                };
+                // A stop holds the child while it works; look again later.
+                let exited = match child.try_lock() {
+                    Ok(mut child) => child.try_wait().ok().flatten(),
+                    Err(_) => None,
                 };
                 if let Some(exit) = exited {
                     state.child = None;
+                    self.forget_pid();
                     let message = match &state.last_error {
                         Some(line) => format!("llama-server stopped unexpectedly ({exit}): {line}"),
                         None => format!("llama-server stopped unexpectedly ({exit})."),
@@ -326,40 +401,57 @@ impl ServerManager {
     }
 
     /// Stops the server without waiting for it: the status says Stopping
-    /// at once and Stopped when the process is gone.
+    /// at once and Stopped when the process is gone. Also cancels a start
+    /// that has not spawned yet.
     pub fn stop(&self) -> ServerStatus {
-        let taken = self.take_for_stop();
-        if let Some((mut child, generation)) = taken {
+        let taken = {
+            let mut state = self.lock();
+            state.stop_epoch += 1;
+            self.begin_stop(&mut state)
+        };
+        if let Some((child, generation)) = taken {
             let manager = self.clone();
             std::thread::spawn(move || {
-                process::stop(&mut child, STOP_GRACE);
+                process::stop(&mut lock_child(&child), STOP_GRACE);
                 manager.finish_stop(generation);
             });
         }
         self.status()
     }
 
-    /// Stops the server and waits, for a restart or for quitting.
+    /// Stops the server and waits until it is gone, including a stop that
+    /// another thread already began: for a restart, or for quitting.
     pub fn stop_and_wait(&self, grace: Duration) {
-        if let Some((mut child, generation)) = self.take_for_stop() {
-            process::stop(&mut child, grace);
+        let taken = {
+            let mut state = self.lock();
+            self.begin_stop(&mut state)
+        };
+        if let Some((child, generation)) = taken {
+            process::stop(&mut lock_child(&child), grace);
             self.finish_stop(generation);
         }
     }
 
-    fn take_for_stop(&self) -> Option<(Child, u64)> {
-        let mut state = self.lock();
-        let child = state.child.take()?;
-        if let Some(model) = state.status.model().cloned() {
-            push_line(&mut state, LogStream::Dockyard, "Stopping".into());
-            set_status(&mut state, ServerStatus::Stopping { model });
+    fn begin_stop(&self, state: &mut State) -> Option<(ChildRef, u64)> {
+        let child = state.child.clone()?;
+        if let ServerStatus::Starting { model, .. } | ServerStatus::Running { model, .. } =
+            &state.status
+        {
+            let model = model.clone();
+            push_line(state, LogStream::Dockyard, "Stopping".into());
+            set_status(state, ServerStatus::Stopping { model });
         }
         Some((child, state.generation))
     }
 
     fn finish_stop(&self, generation: u64) {
         let mut state = self.lock();
-        if state.generation == generation && matches!(state.status, ServerStatus::Stopping { .. }) {
+        if state.generation != generation || state.child.is_none() {
+            return;
+        }
+        state.child = None;
+        self.forget_pid();
+        if matches!(state.status, ServerStatus::Stopping { .. }) {
             push_line(
                 &mut state,
                 LogStream::Dockyard,
@@ -406,7 +498,7 @@ fn set_status(state: &mut State, status: ServerStatus) {
 fn broadcast(state: &mut State, event: ServerEvent) {
     state
         .subscribers
-        .retain(|channel| channel.send(event.clone()).is_ok());
+        .retain(|(_, channel)| channel.send(event.clone()).is_ok());
 }
 
 /// Turns raw output into a printable line: no colour codes, no control
@@ -518,7 +610,7 @@ mod tests {
 
     #[test]
     fn an_exit_on_its_own_is_reported_as_a_crash() {
-        let manager = ServerManager::new();
+        let manager = ServerManager::new(None);
         let (binary, args): (std::path::PathBuf, Vec<OsString>) = if cfg!(windows) {
             (
                 "C:\\Windows\\System32\\cmd.exe".into(),
@@ -550,7 +642,7 @@ mod tests {
 
     #[test]
     fn stop_ends_in_stopped() {
-        let manager = ServerManager::new();
+        let manager = ServerManager::new(None);
         let (binary, args): (std::path::PathBuf, Vec<OsString>) = if cfg!(windows) {
             (
                 "C:\\Windows\\System32\\ping.exe".into(),
@@ -578,5 +670,83 @@ mod tests {
             .local_addr()
             .unwrap()
             .port()
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+
+    fn sleeper() -> (PathBuf, Vec<OsString>) {
+        if cfg!(windows) {
+            (
+                "C:\\Windows\\System32\\ping.exe".into(),
+                vec!["-n".into(), "60".into(), "127.0.0.1".into()],
+            )
+        } else {
+            ("/bin/sleep".into(), vec!["60".into()])
+        }
+    }
+
+    fn model() -> ServedModel {
+        ServedModel {
+            id: "m.gguf".into(),
+            name: "m".into(),
+            host: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            port: TcpListener::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+                .unwrap()
+                .port(),
+        }
+    }
+
+    #[test]
+    fn a_stop_then_start_waits_for_the_first_process() {
+        let manager = ServerManager::new(None);
+        let (binary, args) = sleeper();
+        manager.start(&binary, &args, model()).unwrap();
+        manager.stop();
+        // Start right away, while the first one may still be stopping.
+        manager.start(&binary, &args, model()).unwrap();
+        assert!(matches!(manager.status(), ServerStatus::Starting { .. }));
+        manager.stop_and_wait(Duration::from_secs(5));
+        assert_eq!(manager.status(), ServerStatus::Stopped);
+    }
+
+    #[test]
+    fn remembers_and_forgets_the_process_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("server.pid");
+        let manager = ServerManager::new(Some(file.clone()));
+        let (binary, args) = sleeper();
+        manager.start(&binary, &args, model()).unwrap();
+        assert!(file.exists());
+        manager.stop_and_wait(Duration::from_secs(5));
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn clears_a_leftover_only_when_it_runs_the_same_binary() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("server.pid");
+        let (binary, args) = sleeper();
+        let mut leftover = Spawner::new().spawn(&binary, &args).unwrap();
+        std::fs::write(&file, leftover.id().to_string()).unwrap();
+
+        let manager = ServerManager::new(Some(file.clone()));
+        manager.clear_leftover(Path::new("C:/not/llama-server.exe"));
+        assert!(
+            leftover.try_wait().unwrap().is_none(),
+            "killed the wrong process"
+        );
+
+        std::fs::write(&file, leftover.id().to_string()).unwrap();
+        manager.clear_leftover(&binary);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while leftover.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "leftover still running");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }

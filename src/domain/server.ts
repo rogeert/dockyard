@@ -137,16 +137,27 @@ export function servedModelId(status: ServerStatus): string | null {
   return status.state === "stopped" ? null : status.model.id;
 }
 
-/** Appends new lines, keeping at most `capacity`, oldest dropped first. */
+/**
+ * Merges lines by sequence number, keeping at most `capacity`, oldest
+ * dropped first. Lines can arrive twice (a reconnect replays them) or out of
+ * order (a live batch can land before the backlog of a reconnect).
+ */
 export function appendLogs(
   current: readonly LogLine[],
   added: readonly LogLine[],
   capacity: number,
 ): LogLine[] {
   const last = current.at(-1)?.seq ?? -1;
-  // A reconnect can replay lines already seen.
-  const fresh = added.filter((line) => line.seq > last);
-  const next = current.concat(fresh);
+  let next: LogLine[];
+  if (added.every((line) => line.seq > last)) {
+    // The usual case: new lines after the old ones.
+    next = current.concat(added);
+  } else {
+    const bySeq = new Map<number, LogLine>();
+    for (const line of current) bySeq.set(line.seq, line);
+    for (const line of added) bySeq.set(line.seq, line);
+    next = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+  }
   return next.length > capacity ? next.slice(next.length - capacity) : next;
 }
 

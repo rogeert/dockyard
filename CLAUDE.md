@@ -80,7 +80,7 @@ src-tauri/
   src/models/        scanning and deleting inside the models folder
   src/server/        the llama-server sidecar: spawn, logs, health, stop
   src/tray.rs        tray menu and status
-  binaries/          llama-server-<target triple>, not committed
+  binaries/          fetched llama-server builds, not committed
 ```
 
 Rules:
@@ -90,12 +90,12 @@ Rules:
 - **Rust does what the webview cannot**: network transfers, the file system and child processes. Commands are thin and return typed results with plain-language errors. Progress and logs travel over a `tauri::ipc::Channel` per operation, throttled.
 - **Downloads are safe**: write to `<name>.part`, resume with `Range`, verify size and SHA-256, then rename into place. A file without a known checksum is marked unverified, never silently trusted.
 - **Deletes stay inside the models folder**, checked on canonical paths in Rust.
-- **The sidecar never outlives Dockyard.** Start it through `tauri-plugin-shell`'s sidecar API with typed arguments, bind to `127.0.0.1` unless the user chooses otherwise, and stop it on stop, quit and crash.
+- **The server never outlives Dockyard.** Rust starts `llama-server` with `std::process` from one long-lived spawner thread, with typed arguments (never a shell string), bound to `127.0.0.1` unless the user chooses otherwise. Not `tauri-plugin-shell`: it cannot join a Windows job object or set Linux's parent-death signal, and spawning from Rust gives the webview no shell capability at all. It stops on Stop, quit and panic; a leftover from a crash is cleared at the next launch.
 - **Grant the narrowest capability** in `src-tauri/capabilities/` for each plugin and command.
 
 ### Things that are easy to get wrong
 
-- Tauri sidecars must be named `<name>-<target triple>` (for example `llama-server-x86_64-pc-windows-msvc.exe`) and listed under `bundle.externalBin`. llama.cpp builds also need their shared libraries beside the binary.
+- llama-server is fetched with `bun run fetch:llama` into `src-tauri/binaries/llama-server/<target triple>/` (git-ignored) together with its shared libraries, which must stay beside the binary. Installers will carry that folder as `resources/llama-server/` (phase 6: add `bundle.resources`, and sign the binaries on macOS since resources are not signed automatically).
 - Windows has no SIGTERM: stopping a child there is a kill, so make sure nothing is left half-written. Use a job object or equivalent so the server dies with Dockyard.
 - Hugging Face file sizes and SHA-256 come from the API's LFS metadata (`lfs.sha256`), not the ETag of a redirect.
 - A large GGUF may be split into shards (`-00001-of-00003.gguf`); treat the set as one model.

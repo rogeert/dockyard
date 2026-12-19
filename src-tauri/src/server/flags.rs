@@ -69,9 +69,39 @@ pub struct LaunchOptions {
 const MAX_EXTRA_ARGS: usize = 64;
 const MAX_ARG_LEN: usize = 512;
 
-/// Flags Dockyard sets itself. Letting extra arguments change them would
-/// load a different model, bind somewhere unexpected or reach the network.
+/// Flags extra arguments may not use: ones Dockyard sets itself, and ones
+/// that would read or write files outside the models folder, serve a folder
+/// over HTTP, reach the network or start more processes.
 const RESERVED: &[&str] = &[
+    "--path",
+    "--slot-save-path",
+    "-md",
+    "--model-draft",
+    "-mm",
+    "--mmproj",
+    "-mmu",
+    "--mmproj-url",
+    "--lora",
+    "--lora-scaled",
+    "--control-vector",
+    "--control-vector-scaled",
+    "--models-dir",
+    "--models-preset",
+    "--models-max",
+    "--api-key-file",
+    "--ssl-key-file",
+    "--ssl-cert-file",
+    "--chat-template-file",
+    "-cdisk",
+    "--cache-disk",
+    "-hfd",
+    "-hfrd",
+    "--hf-repo-draft",
+    "-hfv",
+    "-hfrv",
+    "--hf-repo-v",
+    "-hffv",
+    "--hf-file-v",
     "-m",
     "--model",
     "-mu",
@@ -217,7 +247,16 @@ mod tests {
 
     #[test]
     fn rejects_extra_arguments_that_override_dockyard() {
-        for bad in ["--port", "--host=0.0.0.0", "-m", "--hf-repo", "a\nb"] {
+        for bad in [
+            "--port",
+            "--host=0.0.0.0",
+            "-m",
+            "--hf-repo",
+            "a\nb",
+            "--path",
+            "--lora",
+            "--models-dir",
+        ] {
             let options = LaunchOptions {
                 extra_args: vec![bad.into()],
                 ..Default::default()

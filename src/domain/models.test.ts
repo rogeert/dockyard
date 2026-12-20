@@ -157,6 +157,19 @@ describe("arrangeModels", () => {
     ]);
   });
 
+  it("sorts by last used with never-used models last", () => {
+    const used = [
+      model({ id: "a", stem: "a", lastUsed: null }),
+      model({ id: "b", stem: "b", lastUsed: 100 }),
+      model({ id: "c", stem: "c", lastUsed: 200 }),
+    ];
+    expect(arrangeModels(used, "", "used").map((m) => m.id)).toEqual([
+      "c",
+      "b",
+      "a",
+    ]);
+  });
+
   it("filters on every word across name, folder and quantisation", () => {
     expect(arrangeModels(list, "unsloth", "name").map((m) => m.id)).toEqual([
       "2",

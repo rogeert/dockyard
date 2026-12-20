@@ -210,13 +210,14 @@ export function modelTitle(model: LocalModel): string {
   return name ? name : model.stem;
 }
 
-export const SORTS = ["name", "size", "recent"] as const;
+export const SORTS = ["name", "size", "recent", "used"] as const;
 export type ModelSort = (typeof SORTS)[number];
 
 export const SORT_LABELS: Record<ModelSort, string> = {
   name: "Name",
   size: "Largest first",
   recent: "Recently changed",
+  used: "Last used",
 };
 
 export function isModelSort(value: unknown): value is ModelSort {
@@ -248,6 +249,10 @@ export function arrangeModels(
   return matches.sort((a, b) => {
     if (sort === "size") return b.size - a.size || byName(a, b);
     if (sort === "recent") return b.modified - a.modified || byName(a, b);
+    // Never-used models sort last.
+    if (sort === "used") {
+      return (b.lastUsed ?? -1) - (a.lastUsed ?? -1) || byName(a, b);
+    }
     return byName(a, b);
   });
 }

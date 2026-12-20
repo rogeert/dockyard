@@ -50,3 +50,23 @@ export function updateFor(
 ): ModelUpdate | null {
   return updates?.updates.find((u) => u.modelId === modelId) ?? null;
 }
+
+/** "14 Dec 2026" from an ISO date, or null if there is none or it is unreadable. */
+export function formatUpdateDate(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
+/** The result of a manual check, in a few words. */
+export function checkSummary(count: number): string {
+  if (count === 0) return "Every model is up to date.";
+  return count === 1
+    ? "1 model has an update."
+    : `${count} models have updates.`;
+}

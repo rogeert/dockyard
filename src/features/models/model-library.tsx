@@ -36,6 +36,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
@@ -56,11 +57,13 @@ import {
   modelStatus,
   noteTone,
 } from "@/domain/model-status";
+import { updateFor } from "@/domain/model-updates";
 import {
   apiName,
   arrangeModels,
   formatAge,
   formatContext,
+  formatLastUsed,
   isModelSort,
   type LocalModel,
   type ModelSort,
@@ -75,6 +78,7 @@ import {
 import { isBusy, isRouter, servedModelId } from "@/domain/server";
 import { isMac } from "@/lib/platform";
 import { useResumePartial } from "@/queries/downloads";
+import { useModelUpdates } from "@/queries/model-updates";
 import {
   useDeleteModel,
   useDeletePartial,
@@ -84,6 +88,10 @@ import {
 import { useModelAction } from "@/queries/server";
 import { useLayout } from "@/state/layout";
 import { useServer } from "@/state/server";
+import { ModelCleanup, ModelCleanupTrigger } from "./model-cleanup";
+import { ModelLaunchSettings } from "./model-launch-settings";
+import { ModelUpdateBanner } from "./model-update-banner";
+import { ModelUpdateCheck } from "./model-update-check";
 
 const FILTERS = ["all", "loaded"] as const;
 type ModelFilter = (typeof FILTERS)[number];
@@ -230,11 +238,14 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
     statusOf,
     askDelete,
     notice,
+    setNotice,
     listRef: list,
   } = useModelLibrary();
   const open = useOpenModelsFolder();
+  const updates = useModelUpdates();
   const search = useRef<HTMLInputElement>(null);
   const count = scan.models.length;
+  const now = Date.now();
 
   // Ctrl or Cmd F jumps to the filter while this list is on screen.
   useEffect(() => {
@@ -337,6 +348,10 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
             </SelectContent>
           </Select>
         </div>
+        <div className="flex items-center gap-2">
+          {count > 0 ? <ModelCleanupTrigger /> : <span className="flex-1" />}
+          <ModelUpdateCheck onResult={setNotice} />
+        </div>
         <p aria-live="polite" className="text-success text-xs empty:hidden">
           {notice}
         </p>
@@ -383,12 +398,20 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
                     {formatBytes(model.size)}
                   </span>
                 </span>
-                <span className="flex gap-2 pl-[15px] text-muted-foreground text-xs">
+                <span className="flex items-center gap-2 pl-[15px] text-muted-foreground text-xs">
                   <span className="font-mono">{modelQuant(model) ?? "—"}</span>
                   <span
-                    className={`min-w-0 truncate ${NOTE_TONES[noteTone(state)]}`}
+                    className={`min-w-0 flex-1 truncate ${NOTE_TONES[noteTone(state)]}`}
                   >
                     {modelNote(model, state)}
+                  </span>
+                  {updateFor(updates.data, model.id) ? (
+                    <Badge className="h-[18px] rounded-md bg-accent-soft px-1.5 text-[11px] text-accent-text">
+                      Update
+                    </Badge>
+                  ) : null}
+                  <span className="shrink-0 tabular-nums">
+                    {formatLastUsed(model.lastUsed, now)}
                   </span>
                 </span>
               </button>
@@ -509,6 +532,7 @@ const CHIP =
 export function ModelLibraryDetail() {
   const { scan, selected, askDelete, statusOf } = useModelLibrary();
   const reveal = useRevealModel();
+  const isRouterMode = useServeMode() === "router";
 
   if (!selected) {
     return (
@@ -535,7 +559,7 @@ export function ModelLibraryDetail() {
       label: "GPU memory",
       value: gpuMemory === null ? "—" : formatBytes(gpuMemory),
     },
-    { label: "Checksum", value: "Not checked", tone: "warning" },
+    { label: "Last used", value: formatLastUsed(model.lastUsed, Date.now()) },
   ];
   const origin = [
     model.folder,
@@ -592,6 +616,8 @@ export function ModelLibraryDetail() {
 
         <ModelApiName model={model} />
 
+        <ModelUpdateBanner model={model} />
+
         <dl className="grid grid-cols-4 overflow-hidden rounded-[10px] border">
           {facts.map((fact, index) => (
             <div
@@ -607,6 +633,15 @@ export function ModelLibraryDetail() {
             </div>
           ))}
         </dl>
+
+        {model.complete ? (
+          <ModelLaunchSettings
+            model={model}
+            reloadsOnSave={
+              isRouterMode && isHeld(state) && state.kind !== "asleep"
+            }
+          />
+        ) : null}
 
         <section className="flex flex-col gap-2">
           <h3 className="font-bold text-sm">
@@ -918,5 +953,18 @@ function ModelApiName({ model }: { model: LocalModel }) {
           : "One model at a time: the server answers with it whatever name apps send."}
       </span>
     </div>
+  );
+}
+
+/** Makes the Free up space dialog know the library's models and loaded set. */
+export function ModelLibraryCleanup({ children }: { children: ReactNode }) {
+  const { scan, statusOf } = useModelLibrary();
+  const loadedIds = new Set(
+    scan.models.filter((m) => isHeld(statusOf(m))).map((m) => m.id),
+  );
+  return (
+    <ModelCleanup models={scan.models} loadedIds={loadedIds}>
+      {children}
+    </ModelCleanup>
   );
 }

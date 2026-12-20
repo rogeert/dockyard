@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseModelUpdates, updateFor } from "./model-updates";
+import {
+  checkSummary,
+  formatUpdateDate,
+  parseModelUpdates,
+  updateFor,
+} from "./model-updates";
 import { ParseError } from "./parse";
 
 const raw = {
@@ -36,5 +41,21 @@ describe("parseModelUpdates", () => {
     expect(() =>
       parseModelUpdates({ checkedAt: 1, updates: [{ modelId: "a" }] }),
     ).toThrow(ParseError);
+  });
+});
+
+describe("formatUpdateDate", () => {
+  it("formats an ISO date and tolerates bad input", () => {
+    expect(formatUpdateDate("2026-12-14T10:00:00Z")).toMatch(/Dec/);
+    expect(formatUpdateDate(undefined)).toBeNull();
+    expect(formatUpdateDate("nonsense")).toBeNull();
+  });
+});
+
+describe("checkSummary", () => {
+  it("counts updates", () => {
+    expect(checkSummary(0)).toBe("Every model is up to date.");
+    expect(checkSummary(1)).toBe("1 model has an update.");
+    expect(checkSummary(3)).toBe("3 models have updates.");
   });
 });

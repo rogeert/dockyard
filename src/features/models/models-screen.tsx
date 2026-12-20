@@ -13,7 +13,14 @@ import { useModelScan } from "@/queries/models";
 import { useSettings, useUpdateSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
 import {
+  ModelCleanupDialog,
+  ModelCleanupFooter,
+  ModelCleanupHeader,
+  ModelCleanupList,
+} from "./model-cleanup";
+import {
   ModelLibrary,
+  ModelLibraryCleanup,
   ModelLibraryDeleteDialog,
   ModelLibraryDetail,
   ModelLibraryEmpty,
@@ -32,16 +39,23 @@ export function ModelsScreen() {
     scan.data.models.length === 0 && scan.data.partials.length === 0;
   return (
     <ModelLibrary scan={scan.data}>
-      {empty ? (
-        <ModelLibraryEmpty onDiscover={() => showSection("discover")} />
-      ) : (
-        <SplitView>
-          <ModelLibraryList>
-            <ModelLibraryPartials />
-          </ModelLibraryList>
-          <ModelLibraryDetail />
-        </SplitView>
-      )}
+      <ModelLibraryCleanup>
+        {empty ? (
+          <ModelLibraryEmpty onDiscover={() => showSection("discover")} />
+        ) : (
+          <SplitView>
+            <ModelLibraryList>
+              <ModelLibraryPartials />
+            </ModelLibraryList>
+            <ModelLibraryDetail />
+          </SplitView>
+        )}
+        <ModelCleanupDialog>
+          <ModelCleanupHeader />
+          <ModelCleanupList />
+          <ModelCleanupFooter />
+        </ModelCleanupDialog>
+      </ModelLibraryCleanup>
       <ModelLibraryDeleteDialog />
     </ModelLibrary>
   );

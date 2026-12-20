@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dockyard: local models, one click from your editor</title>
 <meta name="claude:search" content="A dark product website for Dockyard, a desktop app that downloads GGUF models and runs llama.cpp's server. A large screenshot of the app with its tray panel, a tabbed tour of each screen, features, the local endpoint and downloads per platform.">
-<meta name="description" content="Dockyard downloads GGUF models, keeps your models folder tidy and runs llama.cpp's server with one click, for your editor, scripts and apps on localhost.">
+<meta name="description" content="Dockyard downloads GGUF models, keeps your models folder tidy and runs llama.cpp's server with one click, with per-model settings, a request log, setup for your editor and a playground to try a model.">
 <meta property="og:title" content="Dockyard">
 <meta property="og:description" content="Download GGUF models and serve them locally with llama.cpp, from a quiet desktop app.">
 <meta property="og:image" content="screenshots/home-dark.webp">
@@ -123,7 +123,7 @@ footer .wrap a{color:var(--muted)}footer .wrap a:hover{color:var(--ink)}
 <main id="main">
   <div class="hero wrap">
     <h1>Your local models, one click from your editor.</h1>
-    <p class="lead">Dockyard finds and downloads GGUF models, keeps your models folder tidy and runs llama.cpp's server for every tool on your machine. No terminal, no chat window, no account.</p>
+    <p class="lead">Dockyard finds and downloads GGUF models, keeps your models folder tidy and runs llama.cpp's server for every tool on your machine. No terminal, no account.</p>
     <div class="actions">
       <a class="btn primary" href="#download" data-primary>Download Dockyard</a>
       <a class="btn ghost" href="#tour">Take the tour</a>
@@ -132,14 +132,14 @@ footer .wrap a{color:var(--muted)}footer .wrap a:hover{color:var(--ink)}
   </div>
   <div class="stage">
     <div class="glow"></div>
-    <figure class="shot"><img src="screenshots/home-dark.webp" width="2480" height="1560" alt="Dockyard's Home screen: the server running all seven installed models, two loaded, with live CPU, memory, GPU and GPU memory readings."></figure>
+    <figure class="shot"><img src="screenshots/home-dark.webp" width="2480" height="1560" alt="Dockyard's Home screen: the server running all installed models, two loaded, with live CPU, memory, GPU and GPU memory readings and recent requests."></figure>
     <figure class="tray"><img src="screenshots/tray-dark.webp" width="680" height="904" alt="The tray panel with Stop server, the endpoint and live usage."></figure>
   </div>
 
   <section id="tour" class="tour" style="margin-top:120px">
     <div class="wrap">
       <p class="eyebrow">A tour of the app</p>
-      <h2>Five screens, each one does a single job well.</h2>
+      <h2>A screen for each job, and none of them crowded.</h2>
       <div class="tabs" role="tablist" aria-label="Screens"></div>
       <div class="panel" role="tabpanel" id="tour-panel">
         <div><h3 id="tour-title">Home</h3><p id="tour-text"></p></div>
@@ -160,8 +160,8 @@ footer .wrap a{color:var(--muted)}footer .wrap a:hover{color:var(--ink)}
     <div class="wrap endpoint">
       <div>
         <p class="eyebrow">For your tools</p>
-        <h2>No chat window, on purpose.</h2>
-        <p class="sub">Dockyard gives you an OpenAI-compatible endpoint on your own machine. Point your editor, agent or script at it, name any installed model, and keep using the tools you already like.</p>
+        <h2>Your tools, pointed at your models.</h2>
+        <p class="sub">Dockyard gives you an OpenAI-compatible endpoint on your own machine. Point your editor, agent or script at it and name any installed model. Step-by-step setup for Open WebUI, Continue and Cursor is built in, and other devices on your network can join, protected by an API key.</p>
       </div>
       <div class="code">
         <button class="btn ghost copy" type="button" id="copy">Copy</button>
@@ -200,10 +200,13 @@ footer .wrap a{color:var(--muted)}footer .wrap a:hover{color:var(--ink)}
 {
   const screens = [
     ["Home", "home", "Everything at a glance", "The server's state, its endpoint, speed and uptime, live CPU, memory and GPU readings, the models loaded now and the latest requests from your apps."],
-    ["Models", "models", "A tidy models folder", "Every model with its files, size, context length and checksum state. Delete one and Dockyard tells you how much space you get back first."],
+    ["Models", "models", "Each model, set up its way", "Every model with its files, size and when you last used it. Give a model its own context size, GPU layers and sampling, get told when a newer version is on Hugging Face, and free up space from models you no longer use."],
     ["Discover", "discover", "Find a model that fits", "Start from a short list of good models or search Hugging Face. Each size shows whether it fits your GPU before you download anything."],
-    ["Downloads", "downloads", "Downloads you can trust", "Multi-gigabyte files stream with progress and speed, pause and resume even after a restart, and are checked against their SHA-256."],
-    ["Server", "server", "llama-server, without the terminal", "Serve one model or all of them, set launch flags in plain words, and read the log with filters, all on 127.0.0.1 unless you choose otherwise."],
+    ["Downloads", "downloads", "Downloads you can trust", "A queue you can reorder. Multi-gigabyte files stream with progress and speed, pause and resume even after a restart, and are checked against their SHA-256."],
+    ["Server", "server", "Every request, accounted for", "Serve one model or all of them. The request log shows which model answered, the tokens, the speed and how long each call took, so a misbehaving client is easy to spot."],
+    ["Connect", "server-endpoint", "Set up your apps in a minute", "Copy-paste setup for Open WebUI, Continue, Cursor, Python, curl and JavaScript, filled in with your address, model and key. Open it to your network with an API key when you want to."],
+    ["Playground", "playground", "Try a model right away", "A quick test bench for a model you just downloaded, using its own launch settings. Nothing is saved: when you're happy with it, point your real tools at the endpoint."],
+    ["Settings", "settings", "Out of the way until you need it", "Start with your computer, start the server when Dockyard opens, and unload models that sit idle so your GPU memory is free for games and other work."],
   ];
   const tabs = document.querySelector(".tabs");
   tabs.innerHTML = screens.map(([name], i) => `<button role="tab" id="tab-${i}" aria-controls="tour-panel" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${name}</button>`).join("");
@@ -231,11 +234,14 @@ footer .wrap a{color:var(--muted)}footer .wrap a:hover{color:var(--ink)}
 
   const features = [
     ["Discover", "Find a model that fits", "Search Hugging Face for GGUF files. Dockyard marks the sizes that fit your GPU before you download."],
-    ["Downloads", "Resumable and verified", "Pause, resume after a restart, and every file is checked against its SHA-256 before it is used."],
-    ["Models", "Space you can see", "Each model's files and size, and how much a delete frees before you confirm it."],
-    ["Server", "One click to serve", "Start llama-server with your model and flags, follow its log, and stop it to free RAM and VRAM at once."],
-    ["All models", "Every model on demand", "Apps ask for any installed model by name. Dockyard loads it, keeps the most used in memory and stays under your GPU cap."],
-    ["Tray", "Lives in the tray", "Close the window and Dockyard keeps serving. The tray panel has Start, Stop, the endpoint and live usage."],
+    ["Downloads", "Resumable and verified", "A reorderable queue. Pause, resume after a restart, and every file is checked against its SHA-256 before it is used."],
+    ["Presets", "Settings per model", "Context size, GPU layers, temperature and more for each model, applied whenever it loads."],
+    ["Updates", "Know when a model changes", "A daily check tells you when a newer file of a model you have lands on Hugging Face. Nothing downloads without you."],
+    ["Cleanup", "Space you can see", "See when you last used each model and free up space from the ones you don't, with the total before you confirm."],
+    ["All models", "Every model on demand", "Apps ask for any installed model by name. Dockyard loads it, keeps the most used in memory and unloads idle ones."],
+    ["Requests", "A log of every call", "Which model answered, tokens in and out, speed and duration, with totals at a glance."],
+    ["Network", "Share it safely", "Let phones and other computers on your network use the server, behind an API key."],
+    ["Tray", "Lives in the tray", "Starts with your computer if you like, keeps serving when the window is closed, with Start, Stop and live usage in the tray panel."],
   ];
   document.getElementById("features-grid").innerHTML = features.map(([k, h, p]) => `<div class="cell"><span class="k">${k}</span><h3>${h}</h3><p>${p}</p></div>`).join("");
 

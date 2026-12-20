@@ -1,13 +1,17 @@
 # Dockyard
 
-Download GGUF models and run them with llama.cpp's `llama-server`, from a small desktop app that lives in your tray. Your other tools, editors and scripts then talk to a local OpenAI-compatible endpoint. No chat window, no account, no telemetry.
+Download GGUF models and run them with llama.cpp's `llama-server`, from a small desktop app that lives in your tray. Your other tools, editors and scripts then talk to a local OpenAI-compatible endpoint. No account, no telemetry.
 
 ![Dockyard's Home screen: the running server, live CPU, memory and GPU readings, and the models loaded now](website/screenshots/home-dark.webp)
 
 - **Find models** from a recommended list or Hugging Face, and download them with resume and checksum checks.
-- **Keep your disk tidy**: see what each model takes and delete what you no longer use.
+- **Set each model up its way**: context size, GPU layers and sampling per model, and a note when a newer version is on Hugging Face.
+- **Keep your disk tidy**: see what each model takes and when you last used it, and free up space from the rest.
 - **Start and stop the server** in one click, and watch its logs and live CPU, memory and GPU use.
-- **Serve every model at once**: clients pick a model by name, and Dockyard loads it on demand.
+- **Serve every model at once**: clients pick a model by name, Dockyard loads it on demand and unloads idle ones.
+- **Connect your apps**: copy-paste setup for Open WebUI, Continue, Cursor, Python, curl and JavaScript, a request log with speed and tokens, and network access behind an API key.
+- **Try a model** in the Playground right after downloading it. Nothing is saved.
+- **Stay out of the way**: start with your computer, live in the tray, and start the server on launch if you like.
 
 ## Install
 

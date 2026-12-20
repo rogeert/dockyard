@@ -4,6 +4,8 @@ import {
   describeDownload,
   downloadsSummary,
   finishedIds,
+  queuedIds,
+  queueLabel,
   repoTitle,
 } from "./download-view";
 import type { DownloadInfo, DownloadState } from "./downloads";
@@ -64,5 +66,28 @@ describe("summaries", () => {
   });
   it("trims the GGUF suffix", () => {
     expect(repoTitle("a/b_GGUF")).toBe("b");
+  });
+});
+
+describe("queueLabel", () => {
+  it("names the first places", () => {
+    expect(queueLabel(null)).toBe("Waiting");
+    expect(queueLabel(1)).toBe("Next");
+    expect(queueLabel(2)).toBe("3rd");
+    expect(queueLabel(3)).toBe("4th");
+    expect(queueLabel(10)).toBe("11th");
+    expect(queueLabel(11)).toBe("12th");
+    expect(queueLabel(20)).toBe("21st");
+  });
+});
+
+describe("queuedIds", () => {
+  it("lists waiting downloads in line order", () => {
+    const rows = [
+      { ...dl(1, { state: "queued" }), queuePosition: 2 },
+      dl(2, { state: "paused", received: 0 } as DownloadState),
+      { ...dl(3, { state: "queued" }), queuePosition: 1 },
+    ];
+    expect(queuedIds(rows)).toEqual([3, 1]);
   });
 });

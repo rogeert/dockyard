@@ -1,5 +1,7 @@
 import {
   CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   CircleXIcon,
   ClockIcon,
   DownloadIcon,
@@ -11,6 +13,11 @@ import { createContext, type ReactNode, use } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   bulkAction,
   type DownloadActionKind,
   type DownloadIconKind,
@@ -19,9 +26,15 @@ import {
   downloadsSummary,
   finishedIds,
   modelIdForDownload,
+  queuedIds,
+  queueLabel,
 } from "@/domain/download-view";
 import type { DownloadInfo } from "@/domain/downloads";
-import { useDownloadAction } from "@/queries/downloads";
+import {
+  useDownloadAction,
+  useMoveDownload,
+  useStartDownloadNow,
+} from "@/queries/downloads";
 import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
 import { useDownloads } from "@/state/downloads";
@@ -30,6 +43,10 @@ import { useLayout } from "@/state/layout";
 type ListContext = {
   downloads: DownloadInfo[];
   run: (id: number, kind: "pause" | "resume" | "cancel" | "clear") => void;
+  /** Waiting downloads in line order. */
+  queue: number[];
+  move: (id: number, delta: number) => void;
+  startNow: (id: number) => void;
   error: string | null;
 };
 
@@ -46,12 +63,17 @@ function useList(): ListContext {
 export function DownloadsList({ children }: { children: ReactNode }) {
   const downloads = useDownloads((s) => s.downloads);
   const action = useDownloadAction();
+  const mover = useMoveDownload();
+  const starter = useStartDownloadNow();
   return (
     <ListState
       value={{
         downloads,
         run: (id, kind) => action.mutate({ id, action: kind }),
-        error: action.error?.message ?? null,
+        queue: queuedIds(downloads),
+        move: (id, delta) => mover.mutate({ id, delta }),
+        startNow: (id) => starter.mutate(id),
+        error: (action.error ?? mover.error ?? starter.error)?.message ?? null,
       }}
     >
       {children}
@@ -156,9 +178,12 @@ export function DownloadsCard() {
 }
 
 function DownloadItem({ download }: { download: DownloadInfo }) {
-  const { run } = useList();
+  const { run, queue, move, startNow } = useList();
   const scan = useModelScan();
   const view = describeDownload(download);
+  const queued = download.state.state === "queued";
+  const place = queue.indexOf(download.id);
+  const status = queued ? queueLabel(download.queuePosition) : view.status;
   const Icon = ICONS[view.icon];
   const label = `${view.name}${view.quant ? ` ${view.quant}` : ""}`;
 
@@ -201,7 +226,7 @@ function DownloadItem({ download }: { download: DownloadInfo }) {
           <span
             className={`whitespace-nowrap text-[13px] tabular-nums ${TEXT_TONES[view.tone]}`}
           >
-            {view.status}
+            {status}
           </span>
         </div>
         <Progress
@@ -223,7 +248,34 @@ function DownloadItem({ download }: { download: DownloadInfo }) {
           </span>
         </div>
       </div>
-      <div className="flex w-44 shrink-0 justify-end gap-1.5">
+      <div className="flex w-52 shrink-0 items-center justify-end gap-1.5">
+        {queued ? (
+          <>
+            <MoveButton
+              label={`Move ${label} up`}
+              tip="Move up"
+              disabled={place <= 0}
+              onClick={() => move(download.id, -1)}
+            >
+              <ChevronUpIcon />
+            </MoveButton>
+            <MoveButton
+              label={`Move ${label} down`}
+              tip="Move down"
+              disabled={place < 0 || place >= queue.length - 1}
+              onClick={() => move(download.id, 1)}
+            >
+              <ChevronDownIcon />
+            </MoveButton>
+            <Button
+              className="h-7 rounded-md px-2.5 text-xs"
+              aria-label={`Start ${label} now`}
+              onClick={() => startNow(download.id)}
+            >
+              Start now
+            </Button>
+          </>
+        ) : null}
         {view.actions.map((kind) => (
           <Button
             key={kind}
@@ -237,6 +289,39 @@ function DownloadItem({ download }: { download: DownloadInfo }) {
         ))}
       </div>
     </li>
+  );
+}
+
+function MoveButton({
+  label,
+  tip,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  tip: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{tip}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -259,9 +344,9 @@ export function DownloadsFootnote() {
     <p className="text-muted-foreground text-xs">
       Files go to{" "}
       {dir ? <span className="font-mono">{dir}</span> : "your models folder"}.
-      Paused downloads pick up where they stopped, even after Dockyard restarts.
-      Every file is checked against its SHA-256 from Hugging Face before it
-      appears in Models.
+      Paused and interrupted downloads keep their partial file and continue
+      where they stopped, also after Dockyard restarts. Every file is checked
+      against Hugging Face&rsquo;s SHA-256 before it appears in Models.
     </p>
   );
 }

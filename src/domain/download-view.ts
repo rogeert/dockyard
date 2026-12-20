@@ -165,3 +165,33 @@ export function modelIdForDownload(
     null
   );
 }
+
+/**
+ * Where a waiting download stands, counting the running ones as the front of
+ * the line: "Next", then "3rd", "4th".
+ */
+export function queueLabel(position: number | null): string {
+  if (position === null || position < 1) return "Waiting";
+  if (position === 1) return "Next";
+  const place = position + 1;
+  const tens = place % 100;
+  if (tens >= 11 && tens <= 13) return `${place}th`;
+  switch (place % 10) {
+    case 1:
+      return `${place}st`;
+    case 2:
+      return `${place}nd`;
+    case 3:
+      return `${place}rd`;
+    default:
+      return `${place}th`;
+  }
+}
+
+/** The waiting downloads in line order, for the move buttons' limits. */
+export function queuedIds(downloads: readonly DownloadInfo[]): number[] {
+  return downloads
+    .filter((d) => d.state.state === "queued")
+    .sort((a, b) => (a.queuePosition ?? 0) - (b.queuePosition ?? 0))
+    .map((d) => d.id);
+}

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef } from "react";
+import {
+  ErrorBoundary,
+  ErrorScreen,
+  ErrorScreenActions,
+  ErrorScreenDetails,
+  ErrorScreenHeader,
+  ErrorScreenRetry,
+} from "@/components/error-screen";
 import { useServerControl } from "@/components/server-controls";
+import { Button } from "@/components/ui/button";
 import { isActive } from "@/domain/downloads";
 import { isSection, type Section } from "@/domain/sections";
 import { DiscoverScreen } from "@/features/discover/discover-screen";
@@ -116,7 +125,34 @@ export function App() {
           <AppShellSidebarFooter />
         </AppShellSidebar>
         <AppShellMain>
-          <Screen section={section} />
+          {/* A crash in one screen stays in that screen: the sidebar, the
+              server and the other screens keep working. */}
+          <ErrorBoundary
+            resetKey={section}
+            fallback={(caught, reset) => (
+              <ErrorScreen
+                caught={caught}
+                where={`the ${section} screen`}
+                className="rounded-[14px] bg-background"
+              >
+                <ErrorScreenHeader title="This screen ran into a problem" />
+                <ErrorScreenActions>
+                  <ErrorScreenRetry onRetry={reset} />
+                  {section === "home" ? null : (
+                    <Button
+                      variant="outline"
+                      onClick={() => useLayout.getState().showSection("home")}
+                    >
+                      Go to Home
+                    </Button>
+                  )}
+                </ErrorScreenActions>
+                <ErrorScreenDetails />
+              </ErrorScreen>
+            )}
+          >
+            <Screen section={section} />
+          </ErrorBoundary>
         </AppShellMain>
       </AppShellBody>
     </AppShell>

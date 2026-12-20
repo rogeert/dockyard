@@ -2,6 +2,14 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import {
+  ErrorBoundary,
+  ErrorScreen,
+  ErrorScreenActions,
+  ErrorScreenDetails,
+  ErrorScreenHeader,
+  ErrorScreenRetry,
+} from "./components/error-screen";
 import { resolveMode } from "./domain/appearance";
 import { TrayPanel } from "./features/tray/tray-panel";
 import { applyAppearance } from "./lib/apply-appearance";
@@ -27,8 +35,29 @@ if (!root) throw new Error("The page has no #root element.");
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      {/* The same bundle serves the main window and the tray panel. */}
-      {windowLabel() === "tray" ? <TrayPanel /> : <App />}
+      {/* Last resort: anything not caught by a screen gets a full-window
+          page with Reload, never a blank window. */}
+      <ErrorBoundary
+        fallback={(caught) => (
+          <ErrorScreen
+            caught={caught}
+            where={windowLabel() === "tray" ? "the tray panel" : "the app"}
+            className="h-dvh bg-background text-foreground"
+          >
+            <ErrorScreenHeader title="Dockyard ran into a problem" />
+            <ErrorScreenActions>
+              <ErrorScreenRetry
+                label="Reload"
+                onRetry={() => window.location.reload()}
+              />
+            </ErrorScreenActions>
+            <ErrorScreenDetails />
+          </ErrorScreen>
+        )}
+      >
+        {/* The same bundle serves the main window and the tray panel. */}
+        {windowLabel() === "tray" ? <TrayPanel /> : <App />}
+      </ErrorBoundary>
     </QueryClientProvider>
   </StrictMode>,
 );

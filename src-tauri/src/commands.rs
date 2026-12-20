@@ -45,6 +45,7 @@ pub struct AppState {
     /// file holds them as shared defaults, and rewriting the file with other
     /// values would make llama-server unload models that are in use.
     router_launch: Mutex<Option<LaunchOptions>>,
+    playground: crate::playground::Playground,
 }
 
 impl AppState {
@@ -81,6 +82,7 @@ impl AppState {
             updates_file: data_dir.join("model-updates.json"),
             checking_updates: AtomicBool::new(false),
             router_launch: Mutex::new(None),
+            playground: crate::playground::Playground::default(),
             data_dir,
         }
     }
@@ -1063,4 +1065,35 @@ pub async fn export_server_log(
     std::fs::write(&path, text)
         .map_err(|e| AppError::Io(format!("{} could not be written: {e}.", path.display())))?;
     Ok(Some(display_path(path).display().to_string()))
+}
+
+/// Starts a Playground reply and returns its id at once; the reply streams
+/// over `on_event`.
+#[tauri::command]
+pub fn playground_send(
+    state: State<'_, AppState>,
+    model: Option<String>,
+    messages: Vec<crate::playground::ChatMessage>,
+    temperature: Option<f32>,
+    on_event: Channel<crate::playground::PlaygroundEvent>,
+) -> AppResult<u64> {
+    let addr = state
+        .server
+        .endpoint()
+        .ok_or_else(|| AppError::Server("Start the server first.".into()))?;
+    let body = crate::playground::build_request(model.as_deref(), &messages, temperature)?;
+    Ok(state.playground.start(
+        addr,
+        state.server.api_key(),
+        body,
+        Box::new(move |event| {
+            let _ = on_event.send(event);
+        }),
+    ))
+}
+
+/// Stops a Playground reply. No further events follow, not even `done`.
+#[tauri::command]
+pub fn playground_cancel(state: State<'_, AppState>, id: u64) {
+    state.playground.cancel(id);
 }

@@ -390,6 +390,14 @@ impl ServerManager {
         }
     }
 
+    /// Where a local client reaches the running server (never 0.0.0.0).
+    pub fn endpoint(&self) -> Option<SocketAddr> {
+        match &self.lock().status {
+            ServerStatus::Running { model, .. } => Some(local_addr(model.host, model.port)),
+            _ => None,
+        }
+    }
+
     /// The router's address and run, while it starts or runs, for keeping
     /// its list of models in step with the folder.
     pub fn router_run(&self) -> Option<(SocketAddr, u64)> {

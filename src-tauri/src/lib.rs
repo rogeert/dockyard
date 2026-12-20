@@ -5,6 +5,7 @@ mod error;
 mod models;
 mod origins;
 mod paths;
+mod playground;
 mod server;
 mod settings;
 mod store;
@@ -96,6 +97,8 @@ pub fn run() {
             commands::start_router,
             commands::load_model,
             commands::unload_model,
+            commands::playground_send,
+            commands::playground_cancel,
             commands::get_api_key,
             commands::regenerate_api_key,
             commands::model_updates,

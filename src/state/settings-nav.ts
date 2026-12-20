@@ -6,6 +6,6 @@ export const useSettingsNav = create<{
   page: SettingsPage;
   setPage: (page: SettingsPage) => void;
 }>()((set) => ({
-  page: "appearance",
+  page: "general",
   setPage: (page) => set({ page }),
 }));

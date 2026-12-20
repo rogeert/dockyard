@@ -1,4 +1,5 @@
 export const SETTINGS_PAGES = [
+  "general",
   "appearance",
   "storage",
   "engine",
@@ -7,6 +8,7 @@ export const SETTINGS_PAGES = [
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
 export const SETTINGS_PAGE_LABELS: Record<SettingsPage, string> = {
+  general: "General",
   appearance: "Appearance",
   storage: "Storage",
   engine: "Engine",

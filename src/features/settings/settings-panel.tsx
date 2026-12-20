@@ -14,6 +14,7 @@ import { useSettingsNav } from "@/state/settings-nav";
 import { SettingsAbout } from "./settings-about";
 import { SettingsAppearance } from "./settings-appearance";
 import { SettingsEngine } from "./settings-engine";
+import { SettingsGeneral } from "./settings-general";
 import { SettingsPage } from "./settings-layout";
 import { SettingsStorage } from "./settings-storage";
 
@@ -72,6 +73,7 @@ export function SettingsPanel() {
         </SplitViewListBody>
       </SplitViewList>
       <SettingsPage title={SETTINGS_PAGE_LABELS[page]}>
+        {page === "general" ? <SettingsGeneral /> : null}
         {page === "appearance" ? <SettingsAppearance /> : null}
         {page === "storage" ? <SettingsStorage /> : null}
         {page === "engine" ? <SettingsEngine /> : null}

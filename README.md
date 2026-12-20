@@ -10,7 +10,7 @@ Download GGUF models and run them with llama.cpp's `llama-server`, from a small 
 - **Start and stop the server** in one click, and watch its logs and live CPU, memory and GPU use.
 - **Serve every model at once**: clients pick a model by name, Dockyard loads it on demand and unloads idle ones.
 - **Connect your apps**: copy-paste setup for Open WebUI, Continue, Cursor, Python, curl and JavaScript, a request log with speed and tokens, and network access behind an API key.
-- **Try a model** in the Playground right after downloading it. Nothing is saved.
+- **Try a model** in the Playground right after downloading it. Chats are saved on this computer.
 - **Stay out of the way**: start with your computer, live in the tray, and start the server on launch if you like.
 
 ## Install

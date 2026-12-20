@@ -24,7 +24,12 @@ import {
 } from "@/components/ui/tooltip";
 import { resolveMode, toggledMode } from "@/domain/appearance";
 import type { Section } from "@/domain/sections";
-import { formatShortcut, matchShortcut, SHORTCUTS } from "@/domain/shortcuts";
+import {
+  formatShortcut,
+  logsShortcutEffect,
+  matchShortcut,
+  SHORTCUTS,
+} from "@/domain/shortcuts";
 import { applyAppearance } from "@/lib/apply-appearance";
 import { isMac } from "@/lib/platform";
 import {
@@ -37,6 +42,7 @@ import {
 import { useSystemDark } from "@/lib/use-system-dark";
 import { useAppearance } from "@/state/appearance";
 import { useLayout } from "@/state/layout";
+import { useLogPanel } from "@/state/log-panel";
 import pkg from "../../../package.json";
 
 type AppShellContextValue = {
@@ -103,9 +109,13 @@ export function AppShell({
         case "go":
           useLayout.getState().showSection(action.section);
           return;
-        case "logs":
-          useLayout.getState().showLogs();
+        case "logs": {
+          const { section: at, serverTab, showLogs } = useLayout.getState();
+          const effect = logsShortcutEffect(at, serverTab);
+          if (effect === "toggle-panel") useLogPanel.getState().toggle();
+          else if (effect === "open-inspector") showLogs();
           return;
+        }
         case "startServer":
           onServerShortcut?.("start");
           return;

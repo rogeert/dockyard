@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { isAccent, isMode, resolveMode, toggledMode } from "./appearance";
 import { isSection } from "./sections";
-import { formatShortcut, matchShortcut, SHORTCUTS } from "./shortcuts";
+import {
+  formatShortcut,
+  logsShortcutEffect,
+  matchShortcut,
+  SHORTCUTS,
+} from "./shortcuts";
 
 const press = (key: string, mods: Partial<Record<string, boolean>> = {}) => ({
   key,
@@ -101,5 +106,13 @@ describe("shortcuts", () => {
     expect(formatShortcut(SHORTCUTS.toggleMode, true)).toBe("⌘⇧L");
     expect(formatShortcut(SHORTCUTS.toggleMode, false)).toBe("Ctrl Shift L");
     expect(formatShortcut(SHORTCUTS.home, false)).toBe("Ctrl 1");
+  });
+});
+
+describe("logsShortcutEffect", () => {
+  it("toggles the panel on the Server page, except on the Logs tab", () => {
+    expect(logsShortcutEffect("server", "overview")).toBe("toggle-panel");
+    expect(logsShortcutEffect("server", "logs")).toBe("none");
+    expect(logsShortcutEffect("home", "overview")).toBe("open-inspector");
   });
 });

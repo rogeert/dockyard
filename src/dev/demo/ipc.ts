@@ -1,4 +1,5 @@
 import type { Settings } from "@/domain/settings";
+import { demoChats } from "./chats";
 import { demoRecommended, demoRepo, demoSearch } from "./hub";
 import {
   DEMO_API_KEY,
@@ -59,6 +60,7 @@ export function installIpc(label: string): void {
   let nextCallback = 1;
   let settings: Settings = demoSettings();
   const models = demoModels(now);
+  const { summaries, chats } = demoChats(now);
   let sampleTimer: number | undefined;
   let sampleIndex = 100;
 
@@ -107,6 +109,12 @@ export function installIpc(label: string): void {
       window.clearInterval(sampleTimer);
       return null;
     },
+    list_chats: () => summaries,
+    get_chat: (args) => chats.get(text(args.id)) ?? null,
+    save_chat: (args) => args.chat,
+    rename_chat: (args) => ({ id: text(args.id), title: text(args.title) }),
+    delete_chat: () => null,
+    delete_all_chats: () => summaries.length,
     "plugin:window|is_maximized": () => false,
     "plugin:event|listen": () => nextCallback++,
     "plugin:event|unlisten": () => null,

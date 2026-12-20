@@ -1,4 +1,4 @@
-import type { Section } from "./sections";
+import type { Section, ServerTab } from "./sections";
 
 export type ShortcutAction =
   | { kind: "go"; section: Section }
@@ -60,6 +60,19 @@ export function matchShortcut(
   if (press.key === ".") return { kind: "stopServer" };
   const section = SECTION_KEYS[press.key];
   return section ? { kind: "go", section } : null;
+}
+
+/**
+ * What Mod J does here: on the Server page it shows or hides the log panel;
+ * elsewhere it opens the log inspector. On the Logs tab there is no panel to
+ * toggle, so it does nothing.
+ */
+export function logsShortcutEffect(
+  section: Section,
+  tab: ServerTab,
+): "toggle-panel" | "open-inspector" | "none" {
+  if (section !== "server") return "open-inspector";
+  return tab === "logs" ? "none" : "toggle-panel";
 }
 
 const MAC_SYMBOLS: Record<string, string> = { Mod: "⌘", Shift: "⇧" };

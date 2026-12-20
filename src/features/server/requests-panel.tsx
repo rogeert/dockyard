@@ -203,15 +203,23 @@ export function RequestsTable({ children }: { children?: ReactNode }) {
         <RequestsEmpty />
       ) : (
         <>
-          <Table>
+          <Table className="table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead className={HEAD}>Time</TableHead>
+                <TableHead className={`${HEAD} w-20`}>Time</TableHead>
                 <TableHead className={HEAD}>Model</TableHead>
-                <TableHead className={`${HEAD} text-right`}>Prompt</TableHead>
-                <TableHead className={`${HEAD} text-right`}>Output</TableHead>
-                <TableHead className={`${HEAD} text-right`}>Speed</TableHead>
-                <TableHead className={`${HEAD} text-right`}>Duration</TableHead>
+                <TableHead className={`${HEAD} w-16 text-right`}>
+                  Prompt
+                </TableHead>
+                <TableHead className={`${HEAD} w-16 text-right`}>
+                  Output
+                </TableHead>
+                <TableHead className={`${HEAD} w-28 text-right`}>
+                  Speed
+                </TableHead>
+                <TableHead className={`${HEAD} w-20 text-right`}>
+                  Duration
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -222,7 +230,10 @@ export function RequestsTable({ children }: { children?: ReactNode }) {
                       hour12: false,
                     })}
                   </TableCell>
-                  <TableCell className="max-w-56 truncate font-mono text-xs">
+                  <TableCell
+                    className="truncate font-mono text-xs"
+                    title={requestModelName(request.model, servedName)}
+                  >
                     {requestModelName(request.model, servedName)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">

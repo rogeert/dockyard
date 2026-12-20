@@ -1,17 +1,7 @@
-import { TriangleAlertIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  buildSample,
-  SAMPLE_LABELS,
-  SAMPLE_LANGUAGES,
-  type SampleLanguage,
-  sampleModelName,
-} from "@/domain/endpoint";
-import { apiName } from "@/domain/models";
 import {
   ALL_INTERFACES_HOST,
   endpointUrl,
@@ -20,10 +10,19 @@ import {
   portProblem,
   type Settings,
 } from "@/domain/settings";
+import { useApiKey, useRegenerateApiKey } from "@/queries/api-key";
 import { useModelScan } from "@/queries/models";
 import { useSettings } from "@/queries/settings";
 import { useServer } from "@/state/server";
-import { CodeBlock } from "./code-block";
+import { ApiKeySection } from "./api-key-section";
+import {
+  ConnectApp,
+  ConnectAppCode,
+  ConnectAppHeading,
+  ConnectAppModel,
+  ConnectAppSteps,
+  ConnectAppTabs,
+} from "./connect-app";
 import { OptionCard, OptionCardGroup } from "./option-card";
 import { SectionCard, SectionHeading } from "./section-card";
 import { useSaveSettings, useStartNow } from "./server-actions";
@@ -42,36 +41,41 @@ export function EndpointPanel() {
     );
   }
   return (
-    <div className="flex flex-col gap-3.5">
-      <AddressCard settings={settings.data} />
+    <div className="grid grid-cols-1 items-start gap-3.5 2xl:grid-cols-[5fr_6fr]">
       <AccessCard settings={settings.data} />
-      <SamplesCard settings={settings.data} />
+      <ConnectApp settings={settings.data}>
+        <ConnectAppHeading />
+        <ConnectAppTabs />
+        <ConnectAppSteps />
+        <ConnectAppCode />
+        <ConnectAppModel />
+      </ConnectApp>
     </div>
   );
 }
 
-function AddressCard({ settings }: { settings: Settings }) {
+function AddressRow({ settings }: { settings: Settings }) {
   const scan = useModelScan();
   const url = endpointUrl(settings.server);
   const installed = (scan.data?.models ?? []).filter((m) => m.complete).length;
   const count = settings.server.mode === "router" ? installed : 1;
   return (
-    <SectionCard label="Address">
-      <SectionHeading>Address</SectionHeading>
-      <div className="flex items-center gap-2.5">
-        <code className="min-w-0 flex-1 truncate rounded-md border bg-pane px-3 py-2 font-mono text-[15px]">
+    <div className="flex flex-col gap-1.5">
+      <span className="font-medium text-muted-foreground text-xs">Address</span>
+      <div className="flex items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded-md border bg-pane px-3 py-1.5 font-mono text-sm">
           {url}
         </code>
         <CopyButton text={url} label="Copy the address" />
       </div>
-      <p className="text-muted-foreground text-sm">
+      <p className="text-muted-foreground text-xs">
         OpenAI compatible. GET /v1/models lists {count}{" "}
         {count === 1 ? "model" : "models"}.
         {settings.server.mode === "router"
           ? " Apps choose one with the model field."
           : ""}
       </p>
-    </SectionCard>
+    </div>
   );
 }
 
@@ -79,31 +83,50 @@ function AccessCard({ settings }: { settings: Settings }) {
   const status = useServer((s) => s.status);
   const { save, pending, error } = useSaveSettings();
   const { startIn } = useStartNow();
+  const apiKey = useApiKey();
+  const regenerate = useRegenerateApiKey();
+  const [keyChanged, setKeyChanged] = useState(false);
   const host = settings.server.host;
   const lan = !isLoopback(host);
   const running = status.state === "running" || status.state === "starting";
   // What listens now can differ from what is saved until the next start.
   const stale =
     running &&
-    (status.model.host !== host || status.model.port !== settings.server.port);
+    (keyChanged ||
+      status.model.host !== host ||
+      status.model.port !== settings.server.port);
+
+  const choose = async (value: string) => {
+    const next = value === "lan" ? ALL_INTERFACES_HOST : LOOPBACK_HOST;
+    if (next === host) return;
+    // The first time the server opens to the network, a key is on by default.
+    const firstTime =
+      next === ALL_INTERFACES_HOST &&
+      !settings.server.requireApiKey &&
+      apiKey.isSuccess &&
+      apiKey.data === null;
+    if (firstTime) await regenerate.mutateAsync();
+    await save((current) => ({
+      ...current,
+      server: {
+        ...current.server,
+        host: next,
+        requireApiKey: firstTime ? true : current.server.requireApiKey,
+      },
+    }));
+    if (firstTime) setKeyChanged(true);
+  };
 
   return (
-    <SectionCard label="Who can connect">
+    <SectionCard label="Who can connect" className="gap-3.5">
       <SectionHeading note="Applies the next time the server starts.">
         Who can connect
       </SectionHeading>
       <OptionCardGroup
         label="Who can connect"
         value={lan ? "lan" : "local"}
-        disabled={pending}
-        onValueChange={(value) => {
-          const next = value === "lan" ? ALL_INTERFACES_HOST : LOOPBACK_HOST;
-          if (next === host) return;
-          void save((current) => ({
-            ...current,
-            server: { ...current.server, host: next },
-          }));
-        }}
+        disabled={pending || regenerate.isPending}
+        onValueChange={(value) => void choose(value)}
       >
         <OptionCard
           value="local"
@@ -126,31 +149,30 @@ function AccessCard({ settings }: { settings: Settings }) {
           }
         />
       </OptionCardGroup>
-      {lan ? (
-        <p className="flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
-          <TriangleAlertIcon
-            aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0"
-          />
-          There is no password yet. Anyone on your network can use the server
-          and the models on it.
-        </p>
-      ) : null}
+      <AddressRow settings={settings} />
       <PortField key={settings.server.port} port={settings.server.port} />
+      {lan ? (
+        <ApiKeySection
+          settings={settings}
+          onChanged={() => setKeyChanged(true)}
+        />
+      ) : null}
       {error ? (
         <p role="alert" className="text-destructive text-xs">
           {error}
         </p>
       ) : null}
       {stale ? (
-        <div className="flex items-center gap-3 text-sm">
-          <span className="text-muted-foreground">
-            The running server still uses the old address.
+        <div className="flex items-center gap-3 rounded-md bg-pane px-3 py-2 text-sm">
+          <span className="flex-1 text-muted-foreground">
+            The running server still uses the old settings.
           </span>
           <Button
             size="sm"
             variant="outline"
-            onClick={() => startIn(settings.server.mode)}
+            onClick={() => {
+              if (startIn(settings.server.mode)) setKeyChanged(false);
+            }}
           >
             Restart now
           </Button>
@@ -209,64 +231,5 @@ function PortField({ port }: { port: number }) {
         </span>
       ) : null}
     </div>
-  );
-}
-
-function SamplesCard({ settings }: { settings: Settings }) {
-  const scan = useModelScan();
-  const status = useServer((s) => s.status);
-  const routerModels = useServer((s) => s.models);
-  const [language, setLanguage] = useState<SampleLanguage>("curl");
-  const url = endpointUrl(settings.server);
-
-  const installed = (scan.data?.models ?? []).filter((m) => m.complete);
-  const first = installed[0];
-  const model = sampleModelName([
-    status.state === "running" && status.model.mode === "single"
-      ? status.model.name
-      : null,
-    settings.server.mode === "router" ? routerModels[0]?.alias : null,
-    first ? apiName(first, installed) : null,
-  ]);
-  const sample = buildSample(language, url, model);
-
-  return (
-    <SectionCard label="Try it">
-      <Tabs
-        value={language}
-        onValueChange={(value) => {
-          const next = SAMPLE_LANGUAGES.find((l) => l === value);
-          if (next) setLanguage(next);
-        }}
-        className="gap-2.5"
-      >
-        <div className="flex items-center gap-2.5">
-          <h2 className="flex-1 font-semibold text-sm">Try it</h2>
-          <TabsList aria-label="Language">
-            {SAMPLE_LANGUAGES.map((l) => (
-              <TabsTrigger key={l} value={l} className="px-3">
-                {SAMPLE_LABELS[l]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <CopyButton
-            text={sample}
-            label={`Copy the ${SAMPLE_LABELS[language]} example`}
-          />
-        </div>
-        {SAMPLE_LANGUAGES.map((l) => (
-          <TabsContent key={l} value={l}>
-            <CodeBlock label={`${SAMPLE_LABELS[l]} example`}>
-              {buildSample(l, url, model)}
-            </CodeBlock>
-          </TabsContent>
-        ))}
-      </Tabs>
-      {first ? null : (
-        <p className="text-muted-foreground text-xs">
-          Download a model and its name appears in these examples.
-        </p>
-      )}
-    </SectionCard>
   );
 }

@@ -7,7 +7,18 @@ import {
 import { AppShellPanel } from "@/features/shell/app-shell";
 import { useLayout } from "@/state/layout";
 import { EndpointPanel } from "./endpoint-panel";
-import { FlagsPanel } from "./flags-panel";
+import { FlagGroup } from "./flag-group";
+import {
+  FlagsAdvanced,
+  FlagsContext,
+  FlagsFlashAttention,
+  FlagsGpuLayers,
+  FlagsIntro,
+  FlagsPanel,
+  FlagsParallel,
+  FlagsSaveBar,
+  FlagsThreads,
+} from "./flags-panel";
 import {
   LogInspector,
   LogInspectorDetail,
@@ -20,6 +31,12 @@ import {
 } from "./log-inspector";
 import { LogSidePanel } from "./log-side-panel";
 import { ModePanel } from "./mode-panel";
+import {
+  RequestsFilter,
+  RequestsPanel,
+  RequestsSummary,
+  RequestsTable,
+} from "./requests-panel";
 import { ServerHeader } from "./server-header";
 
 function isServerTab(value: unknown): value is ServerTab {
@@ -58,11 +75,32 @@ export function ServerScreen() {
             <TabsContent value="overview">
               <ModePanel />
             </TabsContent>
+            <TabsContent value="requests">
+              <RequestsPanel>
+                <RequestsSummary />
+                <RequestsTable>
+                  <RequestsFilter />
+                </RequestsTable>
+              </RequestsPanel>
+            </TabsContent>
             <TabsContent value="endpoint">
               <EndpointPanel />
             </TabsContent>
             <TabsContent value="flags">
-              <FlagsPanel />
+              <FlagsPanel>
+                <FlagsIntro />
+                <FlagGroup title="Memory">
+                  <FlagsContext />
+                  <FlagsGpuLayers />
+                </FlagGroup>
+                <FlagGroup title="Speed">
+                  <FlagsParallel />
+                  <FlagsThreads />
+                  <FlagsFlashAttention />
+                </FlagGroup>
+                <FlagsAdvanced />
+                <FlagsSaveBar />
+              </FlagsPanel>
             </TabsContent>
             <TabsContent value="logs" className="flex min-h-[560px] flex-col">
               <LogInspector className="flex-1">

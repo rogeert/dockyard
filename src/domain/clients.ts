@@ -135,3 +135,13 @@ export function maskKey(key: string): string {
   if (key.length <= 10) return "•".repeat(key.length);
   return `${key.slice(0, 3)}${"•".repeat(16)}${key.slice(-4)}`;
 }
+
+/** A model name for the snippets: the first one known, or a stand-in. */
+export function defaultModelName(
+  candidates: readonly (string | null | undefined)[],
+): string {
+  for (const name of candidates) {
+    if (name && name.trim() !== "") return name;
+  }
+  return "your-model";
+}

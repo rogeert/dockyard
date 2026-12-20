@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CLIENT_APPS, clientSetup, isClientApp, maskKey } from "./clients";
+import {
+  CLIENT_APPS,
+  clientSetup,
+  defaultModelName,
+  isClientApp,
+  maskKey,
+} from "./clients";
 
 const target = {
   baseUrl: "http://192.168.1.24:8080/v1",
@@ -43,5 +49,15 @@ describe("maskKey", () => {
   it("keeps the prefix and last four characters", () => {
     expect(maskKey("dk-7Qm2v9XcLr4pT8sNw3Fz")).toBe(`dk-${"•".repeat(16)}w3Fz`);
     expect(maskKey("short")).toBe("•••••");
+  });
+});
+
+describe("defaultModelName", () => {
+  it("takes the first usable name", () => {
+    expect(defaultModelName([null, " ", "qwen", "llama"])).toBe("qwen");
+  });
+
+  it("falls back to a stand-in", () => {
+    expect(defaultModelName([undefined, null])).toBe("your-model");
   });
 });

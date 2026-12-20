@@ -12,7 +12,7 @@ import {
 } from "@/domain/settings";
 import { useApiKey, useRegenerateApiKey } from "@/queries/api-key";
 import { useModelScan } from "@/queries/models";
-import { useSettings } from "@/queries/settings";
+import { useSaveSettings, useSettings } from "@/queries/settings";
 import { useServer } from "@/state/server";
 import { ApiKeySection } from "./api-key-section";
 import {
@@ -25,7 +25,7 @@ import {
 } from "./connect-app";
 import { OptionCard, OptionCardGroup } from "./option-card";
 import { SectionCard, SectionHeading } from "./section-card";
-import { useSaveSettings, useStartNow } from "./server-actions";
+import { useStartNow } from "./server-actions";
 
 /** The "Endpoint" tab: where apps connect, who may, and how to try it. */
 export function EndpointPanel() {

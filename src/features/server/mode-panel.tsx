@@ -19,11 +19,11 @@ import {
 } from "@/domain/settings";
 import { useModelScan } from "@/queries/models";
 import { useStartServer } from "@/queries/server";
-import { useSettings } from "@/queries/settings";
+import { useSaveSettings, useSettings } from "@/queries/settings";
 import { useServer, useServerPrefs } from "@/state/server";
 import { OptionCard, OptionCardGroup } from "./option-card";
 import { SectionCard, SectionHeading } from "./section-card";
-import { useSaveSettings, useStartNow } from "./server-actions";
+import { useStartNow } from "./server-actions";
 import {
   ServerModels,
   ServerModelsHeading,

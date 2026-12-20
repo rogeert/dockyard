@@ -38,11 +38,11 @@ import {
   type Settings,
   splitArgs,
 } from "@/domain/settings";
-import { useSettings } from "@/queries/settings";
+import { useSaveSettings, useSettings } from "@/queries/settings";
 import { useServer } from "@/state/server";
 import { CodeBlock } from "./code-block";
 import { FlagRow } from "./flag-group";
-import { useSaveSettings, useStartNow } from "./server-actions";
+import { useStartNow } from "./server-actions";
 
 type Draft = {
   contextSize: string;

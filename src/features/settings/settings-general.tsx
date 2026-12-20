@@ -16,9 +16,8 @@ import {
 } from "@/domain/settings";
 import { useNow } from "@/lib/use-now";
 import { useCheckModelUpdates, useModelUpdates } from "@/queries/model-updates";
-import { useSettings } from "@/queries/settings";
+import { useSaveSettings, useSettings } from "@/queries/settings";
 import { useLayout } from "@/state/layout";
-import { useSaveSettings } from "../server/server-actions";
 import { SettingsCard, SettingsRow } from "./settings-layout";
 
 function SaveError({ message }: { message: string | null }) {

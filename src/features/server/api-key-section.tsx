@@ -22,7 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { maskKey } from "@/domain/clients";
 import type { Settings } from "@/domain/settings";
 import { useApiKey, useRegenerateApiKey } from "@/queries/api-key";
-import { useSaveSettings } from "./server-actions";
+import { useSaveSettings } from "@/queries/settings";
 
 /**
  * The API key switch for a server open to the network, with the key itself.
@@ -45,7 +45,7 @@ export function ApiKeySection({
 
   const toggle = async (next: boolean) => {
     // The key is made when the switch first goes on, so it can be shown and copied at once.
-    if (next && key.data === null) await regenerate.mutateAsync();
+    if (next && !key.data) await regenerate.mutateAsync();
     await save((current) => ({
       ...current,
       server: { ...current.server, requireApiKey: next },
@@ -53,7 +53,7 @@ export function ApiKeySection({
     onChanged();
   };
 
-  const busy = pending || regenerate.isPending;
+  const busy = pending || regenerate.isPending || key.isPending;
   const failure = error ?? regenerate.error?.message ?? null;
 
   return (

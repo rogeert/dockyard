@@ -42,3 +42,14 @@ export function usePatchSettings() {
     },
   });
 }
+
+/** Saves a change to the settings, queued after any other change. */
+export function useSaveSettings() {
+  const update = usePatchSettings();
+  return {
+    save: (change: (current: Settings) => Settings): Promise<Settings> =>
+      update.mutateAsync(change),
+    pending: update.isPending,
+    error: update.error?.message ?? null,
+  };
+}

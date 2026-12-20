@@ -8,8 +8,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { isPortInUse } from "@/domain/logs";
 import { MAX_PORT } from "@/domain/settings";
+import { useSaveSettings } from "@/queries/settings";
 import { useServer } from "@/state/server";
-import { useSaveSettings, useStartNow } from "./server-actions";
+import { useStartNow } from "./server-actions";
 
 /** The page title, the server's state and the one button that changes it. */
 export function ServerHeader() {

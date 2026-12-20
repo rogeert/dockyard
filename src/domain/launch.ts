@@ -9,7 +9,15 @@ export type CommandInput = {
   /** Router mode: GPU memory cap in MiB; 0 means none. */
   memoryCapMib: number;
   launch: LaunchOptions;
+  /** The server is started with --api-key-file. */
+  requireApiKey?: boolean;
+  /** Minutes without requests before a model is unloaded; 0 or absent is off. */
+  idleUnloadMinutes?: number;
 };
+
+function gpuLayers(launch: LaunchOptions): string {
+  return launch.gpuLayers.trim().toLowerCase() || "auto";
+}
 
 function quote(arg: string): string {
   return /\s/.test(arg) || arg === "" ? `"${arg}"` : arg;
@@ -42,19 +50,40 @@ export function buildCommandLines(input: CommandInput): string[] {
     `--port ${input.port}`,
     "--offline",
     "--log-colors off",
-    `--n-gpu-layers ${launch.gpuLayers.trim().toLowerCase() || "auto"}`,
     `--flash-attn ${launch.flashAttention}`,
   );
-  if (launch.contextSize > 0) lines.push(`--ctx-size ${launch.contextSize}`);
+  // In router mode these two live in the preset file's [*] section instead:
+  // llama-server lets router arguments beat the preset, so a model's own
+  // section could not override them.
+  if (input.mode === "single") {
+    lines.push(`--n-gpu-layers ${gpuLayers(launch)}`);
+    if (launch.contextSize > 0) lines.push(`--ctx-size ${launch.contextSize}`);
+  }
   if (launch.threads > 0) lines.push(`--threads ${launch.threads}`);
   if (launch.parallel > 0) lines.push(`--parallel ${launch.parallel}`);
+  if (input.requireApiKey) lines.push("--api-key-file <key file>");
+  if (input.idleUnloadMinutes && input.idleUnloadMinutes > 0)
+    lines.push(`--sleep-idle-seconds ${input.idleUnloadMinutes * 60}`);
   if (launch.extraArgs.length > 0)
     lines.push(launch.extraArgs.map(quote).join(" "));
   return lines;
 }
 
+/** The shared `[*]` section Dockyard writes into the preset file in router mode. */
+export function presetDefaultLines(input: CommandInput): string[] {
+  if (input.mode !== "router") return [];
+  const { launch } = input;
+  return [
+    `n-gpu-layers = ${gpuLayers(launch)}`,
+    ...(launch.contextSize > 0 ? [`ctx-size = ${launch.contextSize}`] : []),
+  ];
+}
+
 /** The command as text for the preview and for copying. */
 export function formatCommand(input: CommandInput): string {
   const [program = "llama-server", ...flags] = buildCommandLines(input);
-  return [program, ...flags.map((flag) => `  ${flag}`)].join("\n");
+  const command = [program, ...flags.map((flag) => `  ${flag}`)].join("\n");
+  const preset = presetDefaultLines(input);
+  if (preset.length === 0) return command;
+  return `${command}\n\n; preset file, shared section\n[*]\n${preset.join("\n")}`;
 }

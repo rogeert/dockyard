@@ -1,6 +1,7 @@
 //! Typed launch options and the llama-server argument list built from them.
 //! Arguments are always a list handed to the OS, never a shell string.
 
+use super::presets::ModelPreset;
 use crate::error::{AppError, AppResult};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
@@ -147,15 +148,28 @@ pub fn validate(options: &LaunchOptions) -> AppResult<()> {
     Ok(())
 }
 
+/// What Dockyard adds to a launch beyond the person's launch options.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LaunchExtras<'a> {
+    /// A file of API keys; the server then refuses requests without one.
+    pub api_key_file: Option<&'a Path>,
+    /// Seconds without requests after which a model is unloaded; 0 is off.
+    pub idle_seconds: u32,
+}
+
 /// Builds llama-server's arguments for one model.
 /// `alias` is the name apps see in `/v1/models`; without it llama-server
-/// reports the model's file path.
+/// reports the model's file path. The model's preset overrides the context
+/// size and GPU layers and adds sampling defaults. Those come before the
+/// person's extra arguments, so an extra argument still wins.
 pub fn build_args(
     model: &Path,
     alias: &str,
     host: IpAddr,
     port: u16,
     options: &LaunchOptions,
+    preset: Option<&ModelPreset>,
+    extras: LaunchExtras<'_>,
 ) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec![
         "--model".into(),
@@ -163,7 +177,9 @@ pub fn build_args(
         "--alias".into(),
         alias.into(),
     ];
-    args.extend(common_args(host, port, options));
+    let options = preset.map_or_else(|| options.clone(), |p| p.apply_to(options));
+    let sampling = preset.map(ModelPreset::sampling_args).unwrap_or_default();
+    args.extend(common_args(host, port, &options, extras, true, sampling));
     args
 }
 
@@ -178,13 +194,17 @@ pub struct RouterLimits {
 
 /// Builds arguments for llama-server's router mode: no model of its own,
 /// the models listed in `preset`, each loaded when a request names it. The
-/// launch options become defaults that every model instance inherits.
+/// launch options become defaults that every model instance inherits. The
+/// context size and GPU layers are left out: llama-server lets router
+/// arguments beat the preset file, so they go into the file's shared section
+/// instead, where a model's own section can override them.
 pub fn build_router_args(
     preset: &Path,
     host: IpAddr,
     port: u16,
     options: &LaunchOptions,
     limits: RouterLimits,
+    extras: LaunchExtras<'_>,
 ) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec![
         "--models-preset".into(),
@@ -199,11 +219,18 @@ pub fn build_router_args(
             limits.keep_free_mib.to_string().into(),
         ]);
     }
-    args.extend(common_args(host, port, options));
+    args.extend(common_args(host, port, options, extras, false, Vec::new()));
     args
 }
 
-fn common_args(host: IpAddr, port: u16, options: &LaunchOptions) -> Vec<OsString> {
+fn common_args(
+    host: IpAddr,
+    port: u16,
+    options: &LaunchOptions,
+    extras: LaunchExtras<'_>,
+    with_model_options: bool,
+    sampling: Vec<OsString>,
+) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec![
         "--host".into(),
         host.to_string().into(),
@@ -213,8 +240,6 @@ fn common_args(host: IpAddr, port: u16, options: &LaunchOptions) -> Vec<OsString
         "--offline".into(),
         "--log-colors".into(),
         "off".into(),
-        "--n-gpu-layers".into(),
-        String::from(options.gpu_layers).into(),
         "--flash-attn".into(),
         match options.flash_attention {
             FlashAttention::Auto => "auto",
@@ -223,8 +248,14 @@ fn common_args(host: IpAddr, port: u16, options: &LaunchOptions) -> Vec<OsString
         }
         .into(),
     ];
-    if options.context_size > 0 {
-        args.extend(["--ctx-size".into(), options.context_size.to_string().into()]);
+    if with_model_options {
+        args.extend([
+            "--n-gpu-layers".into(),
+            String::from(options.gpu_layers).into(),
+        ]);
+        if options.context_size > 0 {
+            args.extend(["--ctx-size".into(), options.context_size.to_string().into()]);
+        }
     }
     if options.threads > 0 {
         args.extend(["--threads".into(), options.threads.to_string().into()]);
@@ -232,6 +263,16 @@ fn common_args(host: IpAddr, port: u16, options: &LaunchOptions) -> Vec<OsString
     if options.parallel > 0 {
         args.extend(["--parallel".into(), options.parallel.to_string().into()]);
     }
+    if let Some(file) = extras.api_key_file {
+        args.extend(["--api-key-file".into(), file.as_os_str().to_owned()]);
+    }
+    if extras.idle_seconds > 0 {
+        args.extend([
+            "--sleep-idle-seconds".into(),
+            extras.idle_seconds.to_string().into(),
+        ]);
+    }
+    args.extend(sampling);
     args.extend(options.extra_args.iter().map(OsString::from));
     args
 }
@@ -260,6 +301,8 @@ mod tests {
             IpAddr::from([127, 0, 0, 1]),
             8080,
             &options,
+            None,
+            LaunchExtras::default(),
         ));
         assert_eq!(
             args,
@@ -275,10 +318,10 @@ mod tests {
                 "--offline",
                 "--log-colors",
                 "off",
-                "--n-gpu-layers",
-                "20",
                 "--flash-attn",
                 "on",
+                "--n-gpu-layers",
+                "20",
                 "--ctx-size",
                 "16384",
                 "--parallel",
@@ -296,6 +339,8 @@ mod tests {
             IpAddr::from([127, 0, 0, 1]),
             1,
             &LaunchOptions::default(),
+            None,
+            LaunchExtras::default(),
         ));
         assert!(
             !args
@@ -331,6 +376,107 @@ mod tests {
             ..Default::default()
         };
         assert!(validate(&ok).is_ok());
+    }
+
+    fn single(preset: Option<&ModelPreset>, extras: LaunchExtras<'_>) -> Vec<String> {
+        let options = LaunchOptions {
+            context_size: 4096,
+            gpu_layers: GpuLayers::All,
+            extra_args: vec!["--jinja".into()],
+            ..Default::default()
+        };
+        strings(build_args(
+            Path::new("m.gguf"),
+            "m",
+            IpAddr::from([127, 0, 0, 1]),
+            1,
+            &options,
+            preset,
+            extras,
+        ))
+    }
+
+    fn value_of<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
+        args.windows(2)
+            .find(|w| w[0] == flag)
+            .map(|w| w[1].as_str())
+    }
+
+    #[test]
+    fn a_model_preset_overrides_global_options_and_adds_sampling() {
+        let preset = ModelPreset {
+            context_size: Some(32_768),
+            gpu_layers: Some(GpuLayers::Count(10)),
+            temperature: Some(0.2),
+            top_k: Some(20),
+            ..Default::default()
+        };
+        let args = single(Some(&preset), LaunchExtras::default());
+        assert_eq!(value_of(&args, "--ctx-size"), Some("32768"));
+        assert_eq!(value_of(&args, "--n-gpu-layers"), Some("10"));
+        assert_eq!(value_of(&args, "--temp"), Some("0.2"));
+        assert_eq!(value_of(&args, "--top-k"), Some("20"));
+        assert_eq!(value_of(&args, "--top-p"), None);
+        // The person's own extra arguments stay last, so they still win.
+        assert_eq!(args.last().map(String::as_str), Some("--jinja"));
+        let plain = single(None, LaunchExtras::default());
+        assert_eq!(value_of(&plain, "--ctx-size"), Some("4096"));
+        assert_eq!(value_of(&plain, "--temp"), None);
+    }
+
+    #[test]
+    fn adds_the_key_file_and_idle_time_only_when_asked() {
+        let file = Path::new("/cfg/api-key");
+        let args = single(
+            None,
+            LaunchExtras {
+                api_key_file: Some(file),
+                idle_seconds: 600,
+            },
+        );
+        assert_eq!(value_of(&args, "--api-key-file"), Some("/cfg/api-key"));
+        assert_eq!(value_of(&args, "--sleep-idle-seconds"), Some("600"));
+        assert!(!args.iter().any(|a| a == "--api-key"));
+        let off = single(None, LaunchExtras::default());
+        assert!(
+            !off.iter()
+                .any(|a| a == "--api-key-file" || a == "--sleep-idle-seconds")
+        );
+    }
+
+    #[test]
+    fn the_router_leaves_context_and_layers_to_the_preset_file() {
+        let options = LaunchOptions {
+            context_size: 4096,
+            parallel: 2,
+            ..Default::default()
+        };
+        let args = strings(build_router_args(
+            Path::new("/d/router-models.ini"),
+            IpAddr::from([127, 0, 0, 1]),
+            8080,
+            &options,
+            RouterLimits {
+                max_loaded: 2,
+                keep_free_mib: 0,
+            },
+            LaunchExtras {
+                api_key_file: Some(Path::new("/cfg/api-key")),
+                idle_seconds: 300,
+            },
+        ));
+        assert_eq!(
+            value_of(&args, "--models-preset"),
+            Some("/d/router-models.ini")
+        );
+        assert_eq!(value_of(&args, "--parallel"), Some("2"));
+        assert_eq!(value_of(&args, "--api-key-file"), Some("/cfg/api-key"));
+        assert_eq!(value_of(&args, "--sleep-idle-seconds"), Some("300"));
+        assert!(
+            !args
+                .iter()
+                .any(|a| a == "--ctx-size" || a == "--n-gpu-layers")
+        );
     }
 
     #[test]

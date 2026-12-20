@@ -9,6 +9,7 @@
 use super::process::{self, Spawner};
 use super::router::{self, RouterEntry, RouterModel};
 use crate::error::{AppError, AppResult};
+use crate::usage::UsageStore;
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::ffi::OsString;
@@ -157,6 +158,9 @@ struct State {
     /// Router mode: the models in its preset, and what it reports of them.
     router_entries: Vec<RouterEntry>,
     router_models: Vec<RouterModel>,
+    /// The key the running server was started with, which Dockyard's own
+    /// requests to it must send. Never logged or sent to the webview.
+    api_key: Option<String>,
 }
 
 /// The id of the running child, readable without any lock, so a panic can
@@ -170,6 +174,8 @@ pub struct ServerManager {
     /// Where the running child's id is remembered, to clear a leftover
     /// after a crash on systems that cannot tie it to Dockyard.
     pid_file: Option<PathBuf>,
+    /// Records which models are in use, for the Models list.
+    usage: Option<UsageStore>,
 }
 
 fn now_ms() -> u64 {
@@ -200,9 +206,11 @@ impl ServerManager {
                 status_listener: None,
                 router_entries: Vec::new(),
                 router_models: Vec::new(),
+                api_key: None,
             })),
             spawner: Spawner::new(),
             pid_file,
+            usage: None,
         };
         let flusher = manager.clone();
         std::thread::spawn(move || {
@@ -216,6 +224,22 @@ impl ServerManager {
             }
         });
         manager
+    }
+
+    pub fn with_usage(mut self, usage: UsageStore) -> Self {
+        self.usage = Some(usage);
+        self
+    }
+
+    /// The key the running server requires, for Dockyard's own requests.
+    pub fn api_key(&self) -> Option<String> {
+        self.lock().api_key.clone()
+    }
+
+    fn touch(&self, id: &str) {
+        if let Some(usage) = &self.usage {
+            usage.touch(id);
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -398,6 +422,7 @@ impl ServerManager {
 
     /// Starts serving `model`, stopping a server that is already running. A
     /// Stop pressed while this runs wins: nothing is left running.
+    /// `api_key` is the key the arguments make the server require, if any.
     pub fn start(
         &self,
         binary: &Path,
@@ -405,6 +430,7 @@ impl ServerManager {
         env: &[(OsString, OsString)],
         model: ServedModel,
         router_entries: Vec<RouterEntry>,
+        api_key: Option<String>,
     ) -> AppResult<ServerStatus> {
         let epoch = self.lock().stop_epoch;
         self.stop_and_wait(STOP_GRACE);
@@ -431,6 +457,7 @@ impl ServerManager {
             state.generation += 1;
             state.child = Some(Arc::new(Mutex::new(child)));
             state.router_entries = router_entries;
+            state.api_key = api_key;
             state.last_error = None;
             self.remember_pid(pid);
             push_line(
@@ -453,6 +480,9 @@ impl ServerManager {
         }
         if let Some(err) = stderr {
             self.read_lines(err, LogStream::Err, generation);
+        }
+        if let Serving::Single { id, .. } = &model.serving {
+            self.touch(id);
         }
         let watcher = self.clone();
         std::thread::spawn(move || watcher.watch(generation, model));
@@ -493,6 +523,7 @@ impl ServerManager {
     fn watch(&self, generation: u64, model: ServedModel) {
         let mut last_check = Instant::now();
         let mut last_models = Instant::now();
+        let key = self.lock().api_key.clone();
         let client = model
             .is_router()
             .then(|| {
@@ -544,18 +575,22 @@ impl ServerManager {
                     true
                 } else {
                     drop(state);
+                    // A model served alone counts as used while it runs.
+                    if let Serving::Single { id, .. } = &model.serving {
+                        self.touch(id);
+                    }
                     if let Some(client) = &client
                         && last_models.elapsed() >= MODELS_EVERY
                     {
                         last_models = Instant::now();
-                        self.poll_router(client, generation, &model);
+                        self.poll_router(client, key.as_deref(), generation, &model);
                     }
                     false
                 }
             };
             if starting && last_check.elapsed() >= Duration::from_millis(500) {
                 last_check = Instant::now();
-                if health_ok(model.host, model.port) {
+                if health_ok(model.host, model.port, key.as_deref()) {
                     let mut state = self.lock();
                     if state.generation == generation
                         && let ServerStatus::Starting { since_ms, .. } = state.status
@@ -584,12 +619,16 @@ impl ServerManager {
     fn poll_router(
         &self,
         client: &reqwest::blocking::Client,
+        key: Option<&str>,
         generation: u64,
         model: &ServedModel,
     ) {
         let url = format!("http://{}/models", local_addr(model.host, model.port));
-        let Some(body) = client
-            .get(url)
+        let mut request = client.get(url);
+        if let Some(key) = key {
+            request = request.bearer_auth(key);
+        }
+        let Some(body) = request
             .send()
             .ok()
             .and_then(|r| r.json::<serde_json::Value>().ok())
@@ -602,8 +641,18 @@ impl ServerManager {
             return;
         }
         let models = router::parse_models(&body, &state.router_entries);
+        // A model loaded in memory counts as used; one that sleeps does not.
+        let loaded: Vec<String> = models
+            .iter()
+            .filter(|m| m.state == router::LoadState::Loaded)
+            .map(|m| m.id.clone())
+            .collect();
         if models != state.router_models {
             set_router_models(&mut state, models);
+        }
+        drop(state);
+        for id in loaded {
+            self.touch(&id);
         }
     }
 
@@ -786,14 +835,16 @@ fn ensure_port_free(host: IpAddr, port: u16) -> AppResult<()> {
 }
 
 /// True once llama-server answers /health with 200, which it does only after
-/// the model has loaded.
-pub fn health_ok(host: IpAddr, port: u16) -> bool {
+/// the model has loaded. Sends the key when the server requires one.
+pub fn health_ok(host: IpAddr, port: u16, key: Option<&str>) -> bool {
     let addr = local_addr(host, port);
     let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(300)) else {
         return false;
     };
     let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-    let request = format!("GET /health HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    let auth = key.map_or_else(String::new, |k| format!("Authorization: Bearer {k}\r\n"));
+    let request =
+        format!("GET /health HTTP/1.1\r\nHost: {addr}\r\n{auth}Connection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return false;
     }
@@ -830,8 +881,8 @@ mod tests {
             }
         });
         let localhost = IpAddr::V4(Ipv4Addr::LOCALHOST);
-        assert!(!health_ok(localhost, port));
-        assert!(health_ok(localhost, port));
+        assert!(!health_ok(localhost, port, None));
+        assert!(health_ok(localhost, port, None));
         server.join().unwrap();
     }
 
@@ -865,7 +916,7 @@ mod tests {
             port: free_port(),
         };
         manager
-            .start(&binary, &args, &[], model, Vec::new())
+            .start(&binary, &args, &[], model, Vec::new(), None)
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
@@ -898,7 +949,7 @@ mod tests {
             port: free_port(),
         };
         manager
-            .start(&binary, &args, &[], model, Vec::new())
+            .start(&binary, &args, &[], model, Vec::new(), None)
             .unwrap();
         assert!(manager.is_using("m.gguf"));
         assert!(!manager.is_using("other.gguf"));
@@ -951,12 +1002,12 @@ mod lifecycle_tests {
         let manager = ServerManager::new(None);
         let (binary, args) = sleeper();
         manager
-            .start(&binary, &args, &[], model(), Vec::new())
+            .start(&binary, &args, &[], model(), Vec::new(), None)
             .unwrap();
         manager.stop();
         // Start right away, while the first one may still be stopping.
         manager
-            .start(&binary, &args, &[], model(), Vec::new())
+            .start(&binary, &args, &[], model(), Vec::new(), None)
             .unwrap();
         assert!(matches!(manager.status(), ServerStatus::Starting { .. }));
         manager.stop_and_wait(Duration::from_secs(5));
@@ -970,7 +1021,7 @@ mod lifecycle_tests {
         let manager = ServerManager::new(Some(file.clone()));
         let (binary, args) = sleeper();
         manager
-            .start(&binary, &args, &[], model(), Vec::new())
+            .start(&binary, &args, &[], model(), Vec::new(), None)
             .unwrap();
         assert!(file.exists());
         manager.stop_and_wait(Duration::from_secs(5));
@@ -1020,6 +1071,26 @@ mod serialize_tests {
         assert_eq!(
             text,
             r#"{"state":"starting","model":{"mode":"router","host":"127.0.0.1","port":8080},"sinceMs":1}"#
+        );
+    }
+
+    #[test]
+    fn health_sends_the_key_when_there_is_one() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 512];
+            let n = socket.read(&mut buf).unwrap();
+            socket.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+            String::from_utf8_lossy(&buf[..n]).to_string()
+        });
+        let localhost = IpAddr::from([127, 0, 0, 1]);
+        assert!(health_ok(localhost, port, Some("dk-secret")));
+        let request = server.join().unwrap();
+        assert!(
+            request.contains("Authorization: Bearer dk-secret\r\n"),
+            "{request}"
         );
     }
 }

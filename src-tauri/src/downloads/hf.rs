@@ -348,11 +348,18 @@ fn next_link(header: &str) -> Option<String> {
     })
 }
 
+/// The message for a repository that is gone, private or gated.
+pub const REPO_GONE: &str = "That repository does not exist or is private.";
+
+/// Whether the error means the repository itself is unavailable (as opposed
+/// to a network problem or rate limit worth failing for).
+pub fn is_repo_gone(error: &AppError) -> bool {
+    matches!(error, AppError::Network(m) if m == REPO_GONE)
+}
+
 fn not_found(e: reqwest::Error) -> AppError {
     match e.status().map(|s| s.as_u16()) {
-        Some(401 | 404) => {
-            AppError::Network("That repository does not exist or is private.".into())
-        }
+        Some(401 | 403 | 404) => AppError::Network(REPO_GONE.into()),
         _ => network(e),
     }
 }

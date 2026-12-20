@@ -6,9 +6,11 @@
 //! suffix) and a sharded model counts once. Hugging Face's cache is hidden
 //! by pointing `LLAMA_CACHE` at an empty folder.
 
+use super::flags::LaunchOptions;
+use super::presets::ModelPreset;
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// One model the router can serve.
@@ -94,23 +96,47 @@ pub fn entries(models: impl IntoIterator<Item = (String, String, PathBuf)>) -> V
     out
 }
 
-/// The preset file's text: one section per model, naming its file.
-pub fn preset(entries: &[RouterEntry]) -> String {
+/// The preset file's text: a shared section with the launch options that a
+/// model's own section may override, then one section per model naming its
+/// file and holding its preset, keyed by Dockyard's model id.
+pub fn preset(
+    entries: &[RouterEntry],
+    defaults: &LaunchOptions,
+    presets: &BTreeMap<String, ModelPreset>,
+) -> String {
     let mut text = String::from("; Written by Dockyard; changes are overwritten.\nversion = 1\n");
+    text.push_str("\n[*]\n");
+    text.push_str(&format!(
+        "n-gpu-layers = {}\n",
+        String::from(defaults.gpu_layers)
+    ));
+    if defaults.context_size > 0 {
+        text.push_str(&format!("ctx-size = {}\n", defaults.context_size));
+    }
     for entry in entries {
         text.push_str(&format!(
             "\n[{}]\nmodel = {}\n",
             entry.alias,
             entry.path.display()
         ));
+        if let Some(preset) = presets.get(&entry.id) {
+            for (key, value) in preset.ini_lines() {
+                text.push_str(&format!("{key} = {value}\n"));
+            }
+        }
     }
     text
 }
 
 /// Writes the preset atomically, so the router never reads half a file.
-pub fn write_preset(file: &Path, entries: &[RouterEntry]) -> std::io::Result<()> {
+pub fn write_preset(
+    file: &Path,
+    entries: &[RouterEntry],
+    defaults: &LaunchOptions,
+    presets: &BTreeMap<String, ModelPreset>,
+) -> std::io::Result<()> {
     let temp = file.with_extension("ini.tmp");
-    std::fs::write(&temp, preset(entries))?;
+    std::fs::write(&temp, preset(entries, defaults, presets))?;
     std::fs::rename(&temp, file)
 }
 
@@ -215,9 +241,39 @@ mod tests {
     #[test]
     fn writes_one_section_per_model() {
         let list = entries([model("a/b.gguf", "b")]);
-        let text = preset(&list);
+        let text = preset(&list, &LaunchOptions::default(), &BTreeMap::new());
         assert!(text.contains("version = 1"));
         assert!(text.contains("\n[b]\nmodel = /m/a/b.gguf\n"), "{text}");
+        assert!(text.contains("\n[*]\nn-gpu-layers = auto\n"), "{text}");
+        assert!(!text.contains("ctx-size"));
+    }
+
+    #[test]
+    fn writes_global_defaults_and_each_models_preset_in_its_own_section() {
+        let list = entries([model("a/b.gguf", "b"), model("a/c.gguf", "c")]);
+        let defaults = LaunchOptions {
+            context_size: 4096,
+            ..Default::default()
+        };
+        let mut presets = BTreeMap::new();
+        presets.insert(
+            "a/c.gguf".to_owned(),
+            ModelPreset {
+                context_size: Some(65_536),
+                temperature: Some(0.3),
+                ..Default::default()
+            },
+        );
+        // A preset for a model that is not listed is ignored.
+        presets.insert("gone.gguf".to_owned(), ModelPreset::default());
+        let text = preset(&list, &defaults, &presets);
+        assert_eq!(
+            text,
+            "; Written by Dockyard; changes are overwritten.\nversion = 1\n\
+             \n[*]\nn-gpu-layers = auto\nctx-size = 4096\n\
+             \n[b]\nmodel = /m/a/b.gguf\n\
+             \n[c]\nmodel = /m/a/c.gguf\nctx-size = 65536\ntemp = 0.3\n"
+        );
     }
 
     #[test]

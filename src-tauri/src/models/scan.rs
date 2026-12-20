@@ -39,6 +39,10 @@ pub struct LocalModel {
     pub gguf: Option<GgufInfo>,
     /// Why the header could not be read, in plain words.
     pub header_error: Option<String>,
+    /// When the server last had this model loaded, in milliseconds since
+    /// 1970. Filled in by the caller from the usage record; the scan itself
+    /// only reads the folder.
+    pub last_used: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -163,6 +167,7 @@ pub fn scan(models: &ModelsDir) -> AppResult<ScanResult> {
                 complete,
                 gguf,
                 header_error,
+                last_used: None,
             }
         })
         .collect();

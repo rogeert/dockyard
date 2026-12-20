@@ -170,6 +170,19 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
+/// The main window is created hidden. Show it, unless the start-at-login
+/// entry opened Dockyard: then it stays in the tray. Without a tray the
+/// window would be unreachable, so it is shown anyway.
+pub fn show_main_at_start(app: &AppHandle, at_login: bool) {
+    if at_login && TRAY_READY.load(Ordering::SeqCst) {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 pub fn hide_panel(app: &AppHandle) {
     if let Some(panel) = app.get_webview_window(PANEL) {
         let _ = panel.hide();

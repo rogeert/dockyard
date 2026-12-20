@@ -12,6 +12,7 @@ import {
   parseServerConnection,
   parseServerEvent,
   parseServerStatus,
+  requestStats,
   requestTimings,
   startBlocker,
 } from "./server";
@@ -218,6 +219,8 @@ describe("requestTimings", () => {
         promptTokens: 10,
         generatedTokens: 8,
         tokensPerSecond: 8.13,
+        promptTokensPerSecond: 33.24,
+        durationMs: 1162.01,
       },
     ]);
   });
@@ -303,5 +306,36 @@ describe("installs", () => {
     expect(installLabel({ state: "downloading", received: 0, total: 0 })).toBe(
       "Downloading llama-server 0%",
     );
+  });
+});
+
+describe("requestStats", () => {
+  const request = (model: string | null, tps: number, out: number) => ({
+    task: 0,
+    model,
+    atMs: 0,
+    promptTokens: 10,
+    generatedTokens: out,
+    tokensPerSecond: tps,
+    promptTokensPerSecond: 0,
+    durationMs: 100,
+  });
+  it("averages speed over requests that generated text and counts per model", () => {
+    const stats = requestStats([
+      request("a", 40, 5),
+      request("b", 60, 5),
+      request("a", 0, 0),
+    ]);
+    expect(stats.count).toBe(3);
+    expect(stats.averageTokensPerSecond).toBe(50);
+    expect(stats.promptTokens).toBe(30);
+    expect(stats.generatedTokens).toBe(10);
+    expect(stats.byModel).toEqual([
+      { model: "a", count: 2 },
+      { model: "b", count: 1 },
+    ]);
+  });
+  it("is all zeros with no requests", () => {
+    expect(requestStats([]).averageTokensPerSecond).toBe(0);
   });
 });

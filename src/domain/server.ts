@@ -336,6 +336,10 @@ export type RequestTiming = {
   promptTokens: number;
   generatedTokens: number;
   tokensPerSecond: number;
+  /** Prompt processing speed, 0 when the prompt came from the cache. */
+  promptTokensPerSecond: number;
+  /** Prompt plus generation, from the "total time" line. */
+  durationMs: number;
 };
 
 /** Router mode prefixes each model's lines with its port. */
@@ -343,7 +347,7 @@ const INSTANCE = /^\[(\d+)\] /;
 const SPAWN = /spawning server instance with name=(.+) on port (\d+)/;
 
 const TIMING =
-  /print_timing: id\s+\d+ \| task (\d+) \|\s+(prompt eval|eval|total) time =\s+[\d.]+ ms \/\s+(\d+) tokens(?: \(\s*[\d.]+ ms per token,\s+([\d.]+) tokens per second\))?/;
+  /print_timing: id\s+\d+ \| task (\d+) \|\s+(prompt eval|eval|total) time =\s+([\d.]+) ms \/\s+(\d+) tokens(?: \(\s*[\d.]+ ms per token,\s+([\d.]+) tokens per second\))?/;
 
 /**
  * Reads the requests of the current run from the log, newest first.
@@ -383,15 +387,21 @@ export function requestTimings(logs: readonly LogLine[]): RequestTiming[] {
       model: port ? (names.get(port) ?? null) : null,
       order: byTask.size,
     };
-    const tokens = Number(match[3]);
-    if (match[2] === "prompt eval") entry.promptTokens = tokens;
+    const ms = Number(match[3]);
+    const tokens = Number(match[4]);
+    const perSecond = Number(match[5] ?? 0);
+    if (match[2] === "prompt eval") {
+      entry.promptTokens = tokens;
+      entry.promptTokensPerSecond = perSecond;
+    }
     if (match[2] === "eval") {
       entry.generatedTokens = tokens;
-      entry.tokensPerSecond = Number(match[4] ?? 0);
+      entry.tokensPerSecond = perSecond;
     }
     if (match[2] === "total") {
       entry.done = true;
       entry.atMs = line.atMs;
+      entry.durationMs = ms;
     }
     byTask.set(key, entry);
   }
@@ -407,9 +417,48 @@ export function requestTimings(logs: readonly LogLine[]): RequestTiming[] {
       promptTokens: entry.promptTokens ?? 0,
       generatedTokens: entry.generatedTokens ?? 0,
       tokensPerSecond: entry.tokensPerSecond ?? 0,
+      promptTokensPerSecond: entry.promptTokensPerSecond ?? 0,
+      durationMs: entry.durationMs ?? 0,
     });
   }
   return done
     .sort((a, b) => b.atMs - a.atMs || b.order - a.order)
     .map(({ order: _, ...timing }) => timing);
+}
+
+export type RequestStats = {
+  count: number;
+  /** Mean generation speed over requests that generated tokens. */
+  averageTokensPerSecond: number;
+  promptTokens: number;
+  generatedTokens: number;
+  /** Requests per model, busiest first; null is the single served model. */
+  byModel: { model: string | null; count: number }[];
+};
+
+/** Totals for the request log's summary tiles. */
+export function requestStats(requests: readonly RequestTiming[]): RequestStats {
+  let speedSum = 0;
+  let speedCount = 0;
+  let promptTokens = 0;
+  let generatedTokens = 0;
+  const counts = new Map<string | null, number>();
+  for (const request of requests) {
+    promptTokens += request.promptTokens;
+    generatedTokens += request.generatedTokens;
+    if (request.generatedTokens > 0 && request.tokensPerSecond > 0) {
+      speedSum += request.tokensPerSecond;
+      speedCount += 1;
+    }
+    counts.set(request.model, (counts.get(request.model) ?? 0) + 1);
+  }
+  return {
+    count: requests.length,
+    averageTokensPerSecond: speedCount ? speedSum / speedCount : 0,
+    promptTokens,
+    generatedTokens,
+    byModel: [...counts.entries()]
+      .map(([model, count]) => ({ model, count }))
+      .sort((a, b) => b.count - a.count),
+  };
 }

@@ -1,5 +1,5 @@
 import { CompassIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { isActive } from "@/domain/downloads";
 import {
@@ -8,7 +8,7 @@ import {
   type SummaryTone,
   summaryParts,
 } from "@/domain/home";
-import { activeModels, isRouter, requestTimings } from "@/domain/server";
+import { activeModels, isRouter } from "@/domain/server";
 import { endpointUrl } from "@/domain/settings";
 import { AppShellPanel } from "@/features/shell/app-shell";
 import { watchVisibility } from "@/lib/tauri/window";
@@ -17,6 +17,7 @@ import { useSettings } from "@/queries/settings";
 import { useSystemSamples } from "@/queries/system";
 import { useDownloads } from "@/state/downloads";
 import { useLayout } from "@/state/layout";
+import { useRequestTimings } from "@/state/requests";
 import { useServer } from "@/state/server";
 import { useSystem } from "@/state/system";
 import { LoadedNow } from "./loaded-now";
@@ -49,8 +50,7 @@ export function HomeScreen() {
   useSystemSamples(visible);
   const latest = useSystem((s) => s.history.at(-1) ?? null);
   // Parsing the log is the costly part; redo it only when lines arrive.
-  const logs = useServer((s) => s.logs);
-  const requests = useMemo(() => requestTimings(logs), [logs]);
+  const { requests } = useRequestTimings();
   const scan = useModelScan();
   const hasModels = (scan.data?.models ?? []).some((m) => m.complete);
   const noModels = scan.isSuccess && !hasModels;

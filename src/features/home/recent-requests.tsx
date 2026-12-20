@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -7,6 +8,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { RequestTiming } from "@/domain/server";
+import { useLayout } from "@/state/layout";
 import { Card, CardHead } from "./card";
 
 /** The latest answers from the log; the log does not carry the request path. */
@@ -20,7 +22,19 @@ export function RecentRequests({
   const shown = requests.slice(0, 6);
   return (
     <Card label="Recent requests">
-      <CardHead title="Recent requests" note="from apps using the endpoint" />
+      <CardHead title="Recent requests" note="from apps using the endpoint">
+        {requests.length > 0 ? (
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() =>
+              useLayout.setState({ section: "server", serverTab: "requests" })
+            }
+          >
+            See all
+          </Button>
+        ) : null}
+      </CardHead>
       {shown.length === 0 ? (
         <p className="m-0 px-3.5 pt-1 pb-4 text-muted-foreground">
           No requests yet.

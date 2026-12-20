@@ -21,11 +21,18 @@ export const SECTION_TITLES: Record<Section, string> = {
   settings: "Settings",
 };
 
-export const SERVER_TABS = ["overview", "endpoint", "flags", "logs"] as const;
+export const SERVER_TABS = [
+  "overview",
+  "requests",
+  "endpoint",
+  "flags",
+  "logs",
+] as const;
 export type ServerTab = (typeof SERVER_TABS)[number];
 
 export const SERVER_TAB_LABELS: Record<ServerTab, string> = {
   overview: "Models and mode",
+  requests: "Requests",
   endpoint: "Endpoint",
   flags: "Launch flags",
   logs: "Logs",

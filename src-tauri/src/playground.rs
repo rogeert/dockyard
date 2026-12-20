@@ -148,7 +148,10 @@ fn parse_line(line: &str, items: &mut Vec<SseItem>) {
         return;
     }
     let delta = &chunk["choices"][0]["delta"];
-    if let Some(text) = delta["reasoning_content"].as_str().filter(|t| !t.is_empty()) {
+    if let Some(text) = delta["reasoning_content"]
+        .as_str()
+        .filter(|t| !t.is_empty())
+    {
         items.push(SseItem::Reasoning(text.to_owned()));
     }
     if let Some(text) = delta["content"].as_str().filter(|t| !t.is_empty()) {
@@ -373,7 +376,12 @@ mod tests {
         assert_eq!(body["stream"], true);
         assert_eq!(body["model"], "a");
         assert_eq!(body["messages"][0]["role"], "user");
-        assert!(build_request(None, &m, None).unwrap().get("model").is_none());
+        assert!(
+            build_request(None, &m, None)
+                .unwrap()
+                .get("model")
+                .is_none()
+        );
         assert!(build_request(None, &m, Some(2.5)).is_err());
         assert!(build_request(None, &[], None).is_err());
         let many = vec![msg(Role::User, "x"); 201];
@@ -421,7 +429,10 @@ data: {\"choices\":[{\"delta\":{}}],\"timings\":{\"prompt_n\":3,\"predicted_n\":
 
     fn stub(status: &str, body: String) -> (String, std::thread::JoinHandle<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/v1/chat/completions", listener.local_addr().unwrap());
+        let url = format!(
+            "http://{}/v1/chat/completions",
+            listener.local_addr().unwrap()
+        );
         let status = status.to_owned();
         let h = std::thread::spawn(move || {
             let (mut s, _) = listener.accept().unwrap();

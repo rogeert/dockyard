@@ -1,4 +1,5 @@
 mod apikey;
+mod chats;
 mod commands;
 mod downloads;
 mod error;
@@ -82,6 +83,12 @@ pub fn run() {
         })
         .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
+            chats::list_chats,
+            chats::get_chat,
+            chats::save_chat,
+            chats::rename_chat,
+            chats::delete_chat,
+            chats::delete_all_chats,
             commands::get_settings,
             commands::update_settings,
             commands::scan_models,

@@ -80,12 +80,15 @@ fn io(e: std::io::Error) -> AppError {
     AppError::Io(format!("Could not use the saved chats: {e}"))
 }
 
-fn file_for(dir: &Path, id: &str) -> AppResult<PathBuf> {
-    let ok = (1..=64).contains(&id.len())
+fn valid_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
         && id
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-    if !ok {
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn file_for(dir: &Path, id: &str) -> AppResult<PathBuf> {
+    if !valid_id(id) {
         return Err(bad("That chat id is not valid."));
     }
     Ok(dir.join(format!("{id}.json")))
@@ -128,9 +131,17 @@ pub fn list(dir: &Path) -> Vec<ChatSummary> {
             let header = std::fs::read(&path)
                 .map_err(|e| e.to_string())
                 .and_then(|b| serde_json::from_slice::<Header>(&b).map_err(|e| e.to_string()));
-            match header {
-                Ok(h) => Some(h.into()),
-                Err(err) => {
+            // The file name is the id get_chat and delete_chat look up, so it
+            // wins over an id field that was edited by hand.
+            let stem = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned);
+            match (header, stem) {
+                (Ok(h), Some(stem)) if valid_id(&stem) => {
+                    let mut summary: ChatSummary = h.into();
+                    summary.id = stem;
+                    Some(summary)
+                }
+                (Ok(_), _) => None,
+                (Err(err), _) => {
                     eprintln!("chats: skipping {}: {err}", path.display());
                     None
                 }

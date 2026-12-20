@@ -10,6 +10,7 @@ const model: LocalModel = {
   files: [{ path: "a/m.gguf", size: 10 }],
   size: 10,
   modified: 0,
+  lastUsed: null,
   shardTotal: null,
   complete: true,
   gguf: null,

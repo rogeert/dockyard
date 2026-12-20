@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   apiName,
   arrangeModels,
+  cleanupCandidates,
   formatAge,
   formatContext,
+  formatLastUsed,
   type LocalModel,
   modelQuant,
   modelTitle,
@@ -18,6 +20,7 @@ const model = (over: Partial<LocalModel> = {}): LocalModel => ({
   files: [{ path: "a.gguf", size: 10 }],
   size: 10,
   modified: 0,
+  lastUsed: null,
   shardTotal: null,
   complete: true,
   gguf: null,
@@ -189,5 +192,37 @@ describe("apiName", () => {
     expect(apiName(a, [a])).toBe("m-Q4");
     expect(apiName(a, [a, b])).toBe("x/m-Q4");
     expect(apiName(c, [c])).toBe("odd");
+  });
+});
+
+describe("cleanupCandidates", () => {
+  const day = 86_400_000;
+  const now = 100 * day;
+  it("lists old and never used models, largest first, with a total", () => {
+    const models = [
+      model({ id: "recent", size: 500, lastUsed: now - 2 * day }),
+      model({ id: "old", size: 100, lastUsed: now - 40 * day }),
+      model({ id: "never", size: 300, lastUsed: null }),
+      model({ id: "loaded", size: 900, lastUsed: null }),
+    ];
+    const result = cleanupCandidates(models, now, 30, new Set(["loaded"]));
+    expect(result.models.map((m) => m.id)).toEqual(["never", "old"]);
+    expect(result.totalBytes).toBe(400);
+  });
+  it("is empty when everything is fresh", () => {
+    const result = cleanupCandidates([model({ lastUsed: now })], now);
+    expect(result).toEqual({ models: [], totalBytes: 0 });
+  });
+});
+
+describe("formatLastUsed", () => {
+  const now = new Date(2026, 11, 20, 15).getTime();
+  const ago = (d: number, h = 9) => new Date(2026, 11, 20 - d, h).getTime();
+  it("names the day", () => {
+    expect(formatLastUsed(null, now)).toBe("Never");
+    expect(formatLastUsed(ago(0, 1), now)).toBe("Today");
+    expect(formatLastUsed(ago(1, 23), now)).toBe("Yesterday");
+    expect(formatLastUsed(ago(3), now)).toBe("3 days ago");
+    expect(formatLastUsed(ago(41), now)).toBe("41 days ago");
   });
 });

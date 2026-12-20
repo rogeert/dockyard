@@ -16,6 +16,7 @@ const dl = (id: number, state: DownloadState): DownloadInfo => ({
   files: [],
   total: 1000,
   state,
+  queuePosition: null,
 });
 
 describe("describeDownload", () => {

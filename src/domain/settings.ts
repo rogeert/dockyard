@@ -35,10 +35,42 @@ export type RouterSettings = {
   memoryCapMib: number;
 };
 
+/** Mirrors `GeneralSettings` in `src-tauri/src/settings.rs`. */
+export type GeneralSettings = {
+  launchAtLogin: boolean;
+  startServerOnOpen: boolean;
+  /** Minutes without requests before a model unloads; 0 is off. */
+  idleUnloadMinutes: number;
+  checkModelUpdates: boolean;
+};
+
+export const DEFAULT_GENERAL: GeneralSettings = {
+  launchAtLogin: false,
+  startServerOnOpen: false,
+  idleUnloadMinutes: 0,
+  checkModelUpdates: true,
+};
+
+/** Mirrors `ModelPreset` in `src-tauri/src/server/presets.rs`; unset means "use the global value". */
+export type ModelPreset = {
+  contextSize?: number;
+  /** "auto", "all" or a layer count. */
+  gpuLayers?: string;
+  temperature?: number;
+  topP?: number;
+  topK?: number;
+  minP?: number;
+};
+
 /** Mirrors `Settings` in `src-tauri/src/settings.rs`. */
 export type Settings = {
   modelsDir: string;
+  general: GeneralSettings;
+  /** Keyed by model id (the path of its first file in the models folder). */
+  modelPresets: Record<string, ModelPreset>;
   server: {
+    /** Apps must send the API key as a bearer token. */
+    requireApiKey: boolean;
     host: string;
     port: number;
     mode: ServeMode;
@@ -77,6 +109,79 @@ function parseRouter(value: unknown): RouterSettings {
   };
 }
 
+function flag(value: unknown, fallback: boolean, what: string): boolean {
+  if (value === undefined) return fallback;
+  if (typeof value !== "boolean") {
+    throw new ParseError(`${what} is not on or off.`);
+  }
+  return value;
+}
+
+function parseGeneral(value: unknown): GeneralSettings {
+  if (value === undefined) return DEFAULT_GENERAL;
+  const r = record(value, "General settings");
+  return {
+    launchAtLogin: flag(
+      r.launchAtLogin,
+      DEFAULT_GENERAL.launchAtLogin,
+      "Start at login",
+    ),
+    startServerOnOpen: flag(
+      r.startServerOnOpen,
+      DEFAULT_GENERAL.startServerOnOpen,
+      "Start the server on open",
+    ),
+    idleUnloadMinutes:
+      r.idleUnloadMinutes === undefined
+        ? DEFAULT_GENERAL.idleUnloadMinutes
+        : integer(r.idleUnloadMinutes, "The idle unload time"),
+    checkModelUpdates: flag(
+      r.checkModelUpdates,
+      DEFAULT_GENERAL.checkModelUpdates,
+      "Checking for model updates",
+    ),
+  };
+}
+
+function optionalNumber(value: unknown, what: string): number | undefined {
+  if (value == null) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new ParseError(`${what} is not a number.`);
+  }
+  return value;
+}
+
+function optionalCount(value: unknown, what: string): number | undefined {
+  return value == null ? undefined : integer(value, what);
+}
+
+function parsePreset(value: unknown): ModelPreset {
+  const r = record(value, "A model's settings");
+  const preset: ModelPreset = {};
+  const contextSize = optionalCount(r.contextSize, "A context size");
+  const topK = optionalCount(r.topK, "Top-k");
+  const temperature = optionalNumber(r.temperature, "The temperature");
+  const topP = optionalNumber(r.topP, "Top-p");
+  const minP = optionalNumber(r.minP, "Min-p");
+  if (contextSize !== undefined) preset.contextSize = contextSize;
+  if (r.gpuLayers != null) {
+    preset.gpuLayers = string(r.gpuLayers, "The GPU layers");
+  }
+  if (temperature !== undefined) preset.temperature = temperature;
+  if (topP !== undefined) preset.topP = topP;
+  if (topK !== undefined) preset.topK = topK;
+  if (minP !== undefined) preset.minP = minP;
+  return preset;
+}
+
+function parsePresets(value: unknown): Record<string, ModelPreset> {
+  if (value === undefined) return {};
+  const r = record(value, "The per-model settings");
+  const out: Record<string, ModelPreset> = {};
+  for (const [id, preset] of Object.entries(r)) out[id] = parsePreset(preset);
+  return out;
+}
+
 export function parseSettings(value: unknown): Settings {
   const root = record(value, "Settings");
   const server = record(root.server, "Server settings");
@@ -89,7 +194,10 @@ export function parseSettings(value: unknown): Settings {
   }
   return {
     modelsDir: string(root.modelsDir, "The models folder"),
+    general: parseGeneral(root.general),
+    modelPresets: parsePresets(root.modelPresets),
     server: {
+      requireApiKey: flag(server.requireApiKey, false, "Requiring an API key"),
       host: string(server.host, "The host"),
       port,
       mode: server.mode,
@@ -184,4 +292,59 @@ export function endpointUrl(server: { host: string; port: number }): string {
     server.host === ALL_INTERFACES_HOST ? LOOPBACK_HOST : server.host;
   const host = local.includes(":") ? `[${local}]` : local;
   return `http://${host}:${server.port}/v1`;
+}
+
+/** The model's own settings, or an empty preset. */
+export function presetFor(
+  settings: Pick<Settings, "modelPresets">,
+  modelId: string,
+): ModelPreset {
+  return Object.hasOwn(settings.modelPresets, modelId)
+    ? (settings.modelPresets[modelId] ?? {})
+    : {};
+}
+
+export function isPresetEmpty(preset: ModelPreset): boolean {
+  return Object.values(preset).every((v) => v === undefined);
+}
+
+/**
+ * Settings with the model's preset replaced. A null or empty preset removes
+ * it, as Rust prunes empty ones on save.
+ */
+export function withPreset(
+  settings: Settings,
+  modelId: string,
+  preset: ModelPreset | null,
+): Settings {
+  const rest = Object.fromEntries(
+    Object.entries(settings.modelPresets).filter(([id]) => id !== modelId),
+  );
+  const modelPresets =
+    preset === null || isPresetEmpty(preset)
+      ? rest
+      : { ...rest, [modelId]: preset };
+  return { ...settings, modelPresets };
+}
+
+export const MAX_IDLE_MINUTES = 1440;
+
+export const IDLE_UNLOAD_CHOICES = [
+  { minutes: 0, label: "Off" },
+  { minutes: 5, label: "After 5 minutes" },
+  { minutes: 10, label: "After 10 minutes" },
+  { minutes: 15, label: "After 15 minutes" },
+  { minutes: 30, label: "After 30 minutes" },
+  { minutes: 60, label: "After 1 hour" },
+] as const;
+
+/** Label for any saved value, including ones not in the list. */
+export function idleUnloadLabel(minutes: number): string {
+  const known = IDLE_UNLOAD_CHOICES.find((c) => c.minutes === minutes);
+  if (known) return known.label;
+  if (minutes % 60 === 0) {
+    const hours = minutes / 60;
+    return `After ${hours} ${hours === 1 ? "hour" : "hours"}`;
+  }
+  return `After ${minutes} minutes`;
 }

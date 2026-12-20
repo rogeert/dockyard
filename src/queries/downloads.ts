@@ -18,6 +18,7 @@ import {
   cancelDownload,
   clearDownload,
   connectDownloads,
+  moveDownload,
   pauseDownload,
   recommendedModels,
   repoFiles,
@@ -25,6 +26,7 @@ import {
   resumePartial,
   searchModels,
   startDownload,
+  startDownloadNow,
 } from "@/lib/tauri/downloads";
 import { hasNativeWindow } from "@/lib/tauri/window";
 import { useDownloads } from "@/state/downloads";
@@ -152,4 +154,15 @@ export function useDownloadAction() {
       }
     },
   });
+}
+
+// The list itself is live (a Zustand store), so these need no invalidation.
+export function useMoveDownload() {
+  return useMutation<void, AppError, { id: number; delta: number }>({
+    mutationFn: ({ id, delta }) => moveDownload(id, delta),
+  });
+}
+
+export function useStartDownloadNow() {
+  return useMutation<void, AppError, number>({ mutationFn: startDownloadNow });
 }

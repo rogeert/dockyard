@@ -29,6 +29,7 @@ describe("itemNote", () => {
       folder: "",
       files: [],
       total: 100,
+      queuePosition: null,
       state: { state: "running", received: 40, bytesPerSecond: 1 },
     };
     expect(itemNote(item, running, true, now).text).toBe("Downloading 40%");

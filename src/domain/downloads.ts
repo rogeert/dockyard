@@ -59,6 +59,8 @@ export type DownloadInfo = {
   files: RepoFile[];
   total: number;
   state: DownloadState;
+  /** 1-based place in the waiting line; null unless queued. */
+  queuePosition: number | null;
 };
 
 function list(value: unknown, what: string): unknown[] {
@@ -66,7 +68,7 @@ function list(value: unknown, what: string): unknown[] {
   return value;
 }
 
-function parseFile(value: unknown): RepoFile {
+export function parseFile(value: unknown): RepoFile {
   const r = record(value, "A repository file");
   return {
     path: string(r.path, "A file path"),
@@ -180,6 +182,7 @@ export function parseDownloads(value: unknown): DownloadInfo[] {
       files: list(r.files, "The files").map(parseFile),
       total: integer(r.total, "A total size"),
       state: parseState(r.state),
+      queuePosition: optionalInteger(r.queuePosition, "A queue position"),
     };
   });
 }

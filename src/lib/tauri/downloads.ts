@@ -76,3 +76,12 @@ export function cancelDownload(id: number): Promise<void> {
 export function clearDownload(id: number): Promise<void> {
   return call("clear_download", isVoid, { id });
 }
+
+/** Moves a queued download up (negative) or down (positive) the line. */
+export function moveDownload(id: number, delta: number): Promise<void> {
+  return call("move_download", isVoid, { id, delta });
+}
+
+export function startDownloadNow(id: number): Promise<void> {
+  return call("start_download_now", isVoid, { id });
+}

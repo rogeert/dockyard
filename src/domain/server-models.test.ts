@@ -11,6 +11,7 @@ function model(id: string, complete = true): LocalModel {
     files: [],
     size: 1,
     modified: 0,
+    lastUsed: null,
     shardTotal: null,
     complete,
     gguf: null,

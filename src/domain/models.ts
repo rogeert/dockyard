@@ -19,6 +19,8 @@ export type LocalModel = {
   files: ModelFile[];
   size: number;
   modified: number;
+  /** When the server last loaded it, ms since 1970; null if never. */
+  lastUsed: number | null;
   shardTotal: number | null;
   complete: boolean;
   gguf: GgufInfo | null;
@@ -85,6 +87,7 @@ function parseModel(value: unknown): LocalModel {
     files,
     size: integer(r.size, "A model size"),
     modified: integer(r.modified, "A modification time"),
+    lastUsed: optionalInteger(r.lastUsed, "A last used time"),
     shardTotal: optionalInteger(r.shardTotal, "A part count"),
     complete: boolean(r.complete, "Whether a model is complete"),
     gguf: parseGguf(r.gguf),
@@ -278,4 +281,44 @@ export function formatAge(seconds: number, nowMs: number): string {
       return format.format(-Math.floor(elapsed / size), unit);
   }
   return "just now";
+}
+
+const DAY_MS = 86_400_000;
+
+export type Cleanup = { models: LocalModel[]; totalBytes: number };
+
+/**
+ * Models not used for `days` days (never used counts), largest first.
+ * Loaded models are left out.
+ */
+export function cleanupCandidates(
+  models: readonly LocalModel[],
+  nowMs: number,
+  days = 30,
+  loadedIds: ReadonlySet<string> = new Set(),
+): Cleanup {
+  const cutoff = nowMs - days * DAY_MS;
+  const picked = models
+    .filter((m) => !loadedIds.has(m.id) && (m.lastUsed ?? -Infinity) < cutoff)
+    .sort((a, b) => b.size - a.size);
+  return {
+    models: picked,
+    totalBytes: picked.reduce((sum, m) => sum + m.size, 0),
+  };
+}
+
+function dayNumber(ms: number): number {
+  const d = new Date(ms);
+  return Math.floor(
+    Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS,
+  );
+}
+
+/** "Never", "Today", "Yesterday" or "N days ago", by calendar day. */
+export function formatLastUsed(ms: number | null, nowMs: number): string {
+  if (ms === null) return "Never";
+  const days = dayNumber(nowMs) - dayNumber(ms);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return `${days} days ago`;
 }

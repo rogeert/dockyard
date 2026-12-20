@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defaultQuant,
   parseDownloadEvent,
+  parseDownloads,
   parseRepoInfo,
   quantOptions,
   type RepoFile,
@@ -88,5 +89,24 @@ describe("parsing", () => {
     expect(download && receivedBytes(download.state, download.total)).toBe(4);
     expect(download && timeLeft(download)).toBe("less than a minute left");
     expect(() => parseDownloadEvent({ kind: "other" })).toThrow(ParseError);
+  });
+});
+
+describe("queuePosition", () => {
+  const item = (extra: object) => ({
+    id: 1,
+    repo: "a/b",
+    file: "f",
+    folder: "",
+    files: [],
+    total: 1,
+    state: { state: "queued" },
+    ...extra,
+  });
+  it("parses a position or none", () => {
+    expect(parseDownloads([item({ queuePosition: 2 })])[0]?.queuePosition).toBe(
+      2,
+    );
+    expect(parseDownloads([item({})])[0]?.queuePosition).toBeNull();
   });
 });

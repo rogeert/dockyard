@@ -29,7 +29,8 @@ const FOLLOW_SLACK = 48;
  * person scrolls up, and offers a way back down.
  */
 export function PlaygroundMessages() {
-  const { conversation, streaming, target, retry } = usePlaygroundContext();
+  const { conversation, streaming, target, retry, ready } =
+    usePlaygroundContext();
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [away, setAway] = useState(false);
@@ -85,7 +86,7 @@ export function PlaygroundMessages() {
             />
             <p className="max-w-sm text-muted-foreground text-sm">
               {target
-                ? `Write a message to try ${target.label}. It clears when Dockyard closes.`
+                ? `Write a message to try ${target.label}. The chat is saved on this computer.`
                 : "Pick a model to start."}
             </p>
           </div>
@@ -98,7 +99,9 @@ export function PlaygroundMessages() {
                 ) : (
                   <AssistantMessage
                     reply={message}
-                    onRetry={index === messages.length - 1 ? retry : null}
+                    onRetry={
+                      ready && index === messages.length - 1 ? retry : null
+                    }
                   />
                 )}
               </li>

@@ -1,10 +1,11 @@
 import { SendIcon, SquareIcon } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import { formatShortcut } from "@/domain/shortcuts";
 import { isMac } from "@/lib/platform";
+import { usePlayground } from "@/state/playground";
 import { usePlaygroundContext } from "./playground";
 
 const SEND_KEYS = ["Mod", "Enter"] as const;
@@ -13,8 +14,15 @@ const SEND_KEYS = ["Mod", "Enter"] as const;
 export function PlaygroundComposer() {
   const { draft, setDraft, send, stop, streaming, target } =
     usePlaygroundContext();
+  const box = useRef<HTMLTextAreaElement>(null);
+  const focusTick = usePlayground((s) => s.composerTick);
   const canSend = target !== null && draft.trim() !== "" && !streaming;
   const sendKeys = formatShortcut(SEND_KEYS, isMac);
+
+  // A new chat (Ctrl or Cmd N) is ready to type into at once.
+  useEffect(() => {
+    if (focusTick > 0) box.current?.focus();
+  }, [focusTick]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== "Enter" || !(isMac ? event.metaKey : event.ctrlKey)) {
@@ -27,10 +35,11 @@ export function PlaygroundComposer() {
   };
 
   return (
-    <div className="shrink-0 border-t px-7 py-3.5">
+    <div className="shrink-0 border-t px-6 py-3.5">
       <div className="mx-auto flex w-full max-w-[820px] flex-col gap-2">
         <div className="flex items-end gap-2">
           <Textarea
+            ref={box}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}

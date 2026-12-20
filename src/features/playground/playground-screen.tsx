@@ -3,6 +3,7 @@ import {
   ServerStartStop,
   useServerControl,
 } from "@/components/server-controls";
+import { SplitView, SplitViewList } from "@/components/split-view";
 import {
   Empty,
   EmptyContent,
@@ -15,44 +16,70 @@ import { AppShellPanel } from "@/features/shell/app-shell";
 import { usePlayground } from "@/state/playground";
 import { useServer } from "@/state/server";
 import {
+  ChatHistory,
+  ChatHistoryHeader,
+  ChatHistoryList,
+} from "./chat-history";
+import {
   Playground,
-  PlaygroundClear,
   PlaygroundHeader,
   PlaygroundModelSelect,
-  PlaygroundNote,
   PlaygroundOffline,
   PlaygroundOnline,
+  PlaygroundTitle,
+  usePlaygroundContext,
 } from "./playground";
+import { PlaygroundResume, PlaygroundSaveNotice } from "./playground-bars";
 import { PlaygroundComposer } from "./playground-composer";
 import { PlaygroundMessages } from "./playground-messages";
 
 export function PlaygroundScreen() {
   return (
-    <AppShellPanel label="Playground">
-      <Playground>
-        <PlaygroundHeader>
+    <SplitView>
+      <ChatHistory>
+        <SplitViewList label="Chat history">
+          <ChatHistoryHeader />
+          <ChatHistoryList />
+        </SplitViewList>
+      </ChatHistory>
+      <AppShellPanel label="Playground">
+        <Playground>
+          <PlaygroundHeader>
+            <PlaygroundTitle />
+            <PlaygroundOnline>
+              <PlaygroundModelSelect />
+            </PlaygroundOnline>
+          </PlaygroundHeader>
+          <PlaygroundSaveNotice />
           <PlaygroundOnline>
-            <PlaygroundModelSelect />
-            <PlaygroundNote />
-            <PlaygroundClear />
+            <PlaygroundMessages />
+            <PlaygroundComposer />
           </PlaygroundOnline>
-        </PlaygroundHeader>
-        <PlaygroundOnline>
-          <PlaygroundMessages />
-          <PlaygroundComposer />
-        </PlaygroundOnline>
-        <PlaygroundOffline>
-          <PlaygroundStopped />
-        </PlaygroundOffline>
-      </Playground>
-    </AppShellPanel>
+          <PlaygroundOffline>
+            <PlaygroundOfflineBody />
+          </PlaygroundOffline>
+        </Playground>
+      </AppShellPanel>
+    </SplitView>
+  );
+}
+
+/** A saved chat stays readable; an empty one explains what to do. */
+function PlaygroundOfflineBody() {
+  const { hasMessages } = usePlaygroundContext();
+  if (!hasMessages) return <PlaygroundStopped />;
+  return (
+    <>
+      <PlaygroundMessages />
+      <PlaygroundResume />
+    </>
   );
 }
 
 const WORDS = {
   stopped: {
     title: "The server is not running",
-    text: "Start it to try a model here. Nothing you write is saved.",
+    text: "Start it to try a model here. Your chats are saved on this computer, and you can read them from the list.",
   },
   starting: {
     title: "The server is starting",

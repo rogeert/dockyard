@@ -1,4 +1,3 @@
-import { Trash2Icon } from "lucide-react";
 import {
   createContext,
   type KeyboardEvent,
@@ -6,7 +5,6 @@ import {
   use,
   useMemo,
 } from "react";
-import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -14,9 +12,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { lastModel, NEW_CHAT_TITLE } from "@/domain/chats";
 import { modelTitle } from "@/domain/models";
 import { type Conversation, isStreaming } from "@/domain/playground";
 import { servedModelId } from "@/domain/server";
+import { useChatListSync } from "@/queries/chats";
 import { useModelScan } from "@/queries/models";
 import { type PlaygroundTarget, usePlayground } from "@/state/playground";
 import { useServer } from "@/state/server";
@@ -26,6 +26,13 @@ export type PickerModel = { id: string; label: string; loaded: boolean };
 type PlaygroundContextValue = {
   conversation: Conversation;
   streaming: boolean;
+  /** The title of the chat on screen, or "New chat" before it is sent. */
+  title: string;
+  /** A chat has something to read, whether or not the server runs. */
+  hasMessages: boolean;
+  /** Why the last save failed, if it did. */
+  saveError: string | null;
+  retrySave: () => void;
   /** The server is up and can answer. */
   ready: boolean;
   models: PickerModel[];
@@ -42,7 +49,6 @@ type PlaygroundContextValue = {
   send: () => void;
   retry: () => void;
   stop: () => void;
-  clear: () => void;
 };
 
 const PlaygroundContext = createContext<PlaygroundContextValue | null>(null);
@@ -55,19 +61,24 @@ export function usePlaygroundContext(): PlaygroundContextValue {
   return context;
 }
 
-const DEFAULT_NOTE = "Uses this model's launch settings. Nothing is saved.";
+const DEFAULT_NOTE =
+  "Uses this model's launch settings. Chats are saved on this computer.";
 
 /**
- * A test bench for the running server: one conversation held in memory. The
- * root works out who can answer; the caller arranges the parts.
+ * A test bench for the server: one chat on screen, saved as it goes and
+ * readable while the server is stopped. The root works out who can answer; the
+ * caller arranges the parts.
  */
 export function Playground({ children }: { children: ReactNode }) {
   const conversation = usePlayground((s) => s.conversation);
   const pickedId = usePlayground((s) => s.modelId);
   const draft = usePlayground((s) => s.draft);
+  const chat = usePlayground((s) => s.chat);
+  const saveError = usePlayground((s) => s.saveError);
   const status = useServer((s) => s.status);
   const routerModels = useServer((s) => s.models);
   const scan = useModelScan();
+  useChatListSync();
 
   const ready = status.state === "running";
   const router = status.state !== "stopped" && status.model.mode === "router";
@@ -112,16 +123,23 @@ export function Playground({ children }: { children: ReactNode }) {
     return { model: alias ?? selected.id, label: selected.label };
   }, [ready, router, selected, routerModels]);
 
+  const earlier = lastModel(conversation);
   const note =
     !router && pickedId !== null && servedId !== null && pickedId !== servedId
       ? `Only ${servedName ?? "the served model"} is served right now. Serve all models to pick another.`
-      : DEFAULT_NOTE;
+      : target && earlier !== null && earlier !== target.label
+        ? `Earlier replies came from ${earlier}. New ones come from ${target.label}.`
+        : DEFAULT_NOTE;
 
   const value = useMemo<PlaygroundContextValue>(() => {
     const store = usePlayground.getState();
     return {
       conversation,
       streaming: isStreaming(conversation),
+      title: chat?.title ?? NEW_CHAT_TITLE,
+      hasMessages: conversation.messages.length > 0,
+      saveError,
+      retrySave: () => usePlayground.getState().persist(),
       ready,
       models,
       locked: !router,
@@ -138,9 +156,19 @@ export function Playground({ children }: { children: ReactNode }) {
         if (target) usePlayground.getState().retry(target);
       },
       stop: store.stop,
-      clear: store.clear,
     };
-  }, [conversation, ready, models, router, selectedId, note, target, draft]);
+  }, [
+    conversation,
+    chat,
+    saveError,
+    ready,
+    models,
+    router,
+    selectedId,
+    note,
+    target,
+    draft,
+  ]);
 
   // Esc stops a reply from anywhere in the Playground, unless a menu used it.
   const onKeyDown = (event: KeyboardEvent) => {
@@ -160,13 +188,23 @@ export function Playground({ children }: { children: ReactNode }) {
   );
 }
 
-/** The title, with whatever controls the caller puts beside it. */
+/** The bar above the chat, with whatever the caller puts in it. */
 export function PlaygroundHeader({ children }: { children?: ReactNode }) {
   return (
-    <header className="flex shrink-0 items-center gap-3 border-b px-7 py-3.5">
-      <h1 className="font-extrabold text-[21px] tracking-tight">Playground</h1>
+    <header className="flex shrink-0 items-center gap-3 border-b px-6 py-3">
       {children}
     </header>
+  );
+}
+
+/** The chat's title with the note about who answers beneath it. */
+export function PlaygroundTitle() {
+  const { title, note } = usePlaygroundContext();
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <h2 className="truncate font-semibold text-[15px]">{title}</h2>
+      <p className="truncate text-muted-foreground text-xs">{note}</p>
+    </div>
   );
 }
 
@@ -209,29 +247,5 @@ export function PlaygroundModelSelect() {
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-export function PlaygroundNote() {
-  const { note } = usePlaygroundContext();
-  return (
-    <p className="min-w-0 flex-1 truncate text-muted-foreground text-xs">
-      {note}
-    </p>
-  );
-}
-
-export function PlaygroundClear() {
-  const { conversation, clear } = usePlaygroundContext();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={clear}
-      disabled={conversation.messages.length === 0}
-    >
-      <Trash2Icon />
-      Clear
-    </Button>
   );
 }

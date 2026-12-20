@@ -22,6 +22,12 @@ export function installDemo(): (() => Promise<void> | void) | null {
       version: 2,
     }),
   );
+  // Headless Chrome's virtual time can freeze a transition halfway, which
+  // leaves a screenshot with the old tab still highlighted.
+  const still = document.createElement("style");
+  still.textContent =
+    "*,*::before,*::after{transition:none!important;animation:none!important}";
+  document.head.append(still);
   installIpc(scene.window ?? "main");
   return scene.run;
 }

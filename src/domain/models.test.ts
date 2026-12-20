@@ -222,6 +222,21 @@ describe("cleanupCandidates", () => {
     expect(result.models.map((m) => m.id)).toEqual(["never", "old"]);
     expect(result.totalBytes).toBe(400);
   });
+  it("does not count a never-used model as unused if its files are recent", () => {
+    const fresh = model({
+      id: "fresh",
+      lastUsed: null,
+      modified: (now - day) / 1000,
+    });
+    const old = model({
+      id: "old",
+      lastUsed: null,
+      modified: (now - 60 * day) / 1000,
+    });
+    expect(
+      cleanupCandidates([fresh, old], now).models.map((m) => m.id),
+    ).toEqual(["old"]);
+  });
   it("is empty when everything is fresh", () => {
     const result = cleanupCandidates([model({ lastUsed: now })], now);
     expect(result).toEqual({ models: [], totalBytes: 0 });

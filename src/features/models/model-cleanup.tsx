@@ -1,5 +1,13 @@
 import { CheckIcon, Trash2Icon, XCircleIcon } from "lucide-react";
-import { createContext, type ReactNode, use, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useServeMode } from "@/components/server-controls";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -40,6 +48,10 @@ type CleanupContextValue = {
   loadedIds: ReadonlySet<string>;
   now: number;
   running: boolean;
+  /** Single mode refuses to delete the loaded model, so it cannot be ticked. */
+  blocked: (id: string) => boolean;
+  stopAfterThis: () => void;
+  stopping: boolean;
   /** Bytes the ticked models would free. */
   freed: number;
   run: () => void;
@@ -98,18 +110,38 @@ export function ModelCleanup({
   );
   const [current, setCurrent] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const cancel = useRef(false);
+  const mounted = useRef(true);
   const deleteModel = useDeleteModel();
+  const router = useServeMode() === "router";
+
+  // The loop outlives renders, so unmounting has to stop it.
+  useEffect(
+    () => () => {
+      cancel.current = true;
+      mounted.current = false;
+    },
+    [],
+  );
 
   const setOpen = (next: boolean) => {
     if (running) return;
     if (next) {
       const now = Date.now();
       const arranged = arrange(models, now, loadedIds);
+      const skip = (m: LocalModel) => !router && loadedIds.has(m.id);
       setSnapshot({ ...arranged, now });
       setTicked(
-        new Set(arranged.rows.slice(0, arranged.unused).map((m) => m.id)),
+        new Set(
+          arranged.rows
+            .slice(0, arranged.unused)
+            .filter((m) => !skip(m))
+            .map((m) => m.id),
+        ),
       );
       setOutcomes(new Map());
+      setStopping(false);
     }
     setOpenState(next);
   };
@@ -118,11 +150,14 @@ export function ModelCleanup({
   const freed = totalSize(live.filter((m) => ticked.has(m.id)));
 
   const run = async () => {
+    cancel.current = false;
+    setStopping(false);
     setRunning(true);
     const next = new Map(outcomes);
     for (const model of snapshot.rows) {
       if (!ticked.has(model.id) || next.get(model.id)?.kind === "done")
         continue;
+      if (cancel.current) break;
       setCurrent(model.id);
       try {
         await deleteModel.mutateAsync(model);
@@ -138,10 +173,14 @@ export function ModelCleanup({
           message: error instanceof Error ? error.message : String(error),
         });
       }
+      if (cancel.current) break;
       setOutcomes(new Map(next));
     }
+    if (cancel.current && !mounted.current) return;
+    setOutcomes(new Map(next));
     setCurrent(null);
     setRunning(false);
+    setStopping(false);
   };
 
   return (
@@ -164,6 +203,12 @@ export function ModelCleanup({
         loadedIds,
         now: snapshot.now,
         running,
+        blocked: (id) => !router && loadedIds.has(id),
+        stopAfterThis: () => {
+          cancel.current = true;
+          setStopping(true);
+        },
+        stopping,
         freed,
         run,
       }}
@@ -227,6 +272,7 @@ export function ModelCleanupList() {
     now,
     running,
     unused,
+    blocked,
   } = useCleanup();
   if (rows.length === 0) {
     return (
@@ -258,7 +304,7 @@ export function ModelCleanupList() {
               <Checkbox
                 id={`cleanup-${model.id}`}
                 checked={ticked.has(model.id)}
-                disabled={running || done}
+                disabled={running || done || blocked(model.id)}
                 onCheckedChange={() => toggle(model.id)}
                 aria-label={`Delete ${title}`}
               />
@@ -271,7 +317,9 @@ export function ModelCleanupList() {
                       ? "Deleted"
                       : `Last used: ${formatLastUsed(model.lastUsed, now)}`}
                   {loadedIds.has(model.id) && !done
-                    ? ". Loaded now, unloaded first"
+                    ? blocked(model.id)
+                      ? ". Loaded now. Stop the server to delete it."
+                      : ". Loaded now, unloaded first"
                     : ""}
                 </span>
                 {outcome?.kind === "failed" ? (
@@ -300,7 +348,8 @@ export function ModelCleanupList() {
 }
 
 export function ModelCleanupFooter() {
-  const { ticked, freed, running, run, outcomes } = useCleanup();
+  const { ticked, freed, running, run, outcomes, stopAfterThis, stopping } =
+    useCleanup();
   const count = ticked.size;
   const deleted = [...outcomes.values()].filter((o) => o.kind === "done");
   return (
@@ -317,9 +366,15 @@ export function ModelCleanupFooter() {
               ? "Nothing ticked."
               : `Frees ${formatBytes(freed)}. Files are deleted, not moved to the trash.`}
       </p>
-      <DialogClose render={<Button variant="outline" disabled={running} />}>
-        {deleted.length > 0 ? "Close" : "Cancel"}
-      </DialogClose>
+      {running ? (
+        <Button variant="outline" disabled={stopping} onClick={stopAfterThis}>
+          {stopping ? "Stopping…" : "Stop after this one"}
+        </Button>
+      ) : (
+        <DialogClose render={<Button variant="outline" />}>
+          {deleted.length > 0 ? "Close" : "Cancel"}
+        </DialogClose>
+      )}
       <Button
         variant="destructive"
         disabled={count === 0 || running}

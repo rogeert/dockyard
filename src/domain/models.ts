@@ -290,6 +290,15 @@ export function formatAge(seconds: number, nowMs: number): string {
 
 const DAY_MS = 86_400_000;
 
+/**
+ * The later of when the server last loaded the model and when its files last
+ * changed (seconds to ms), so a fresh download or a model from before usage
+ * tracking is never counted as long unused.
+ */
+function lastActivity(model: LocalModel): number {
+  return Math.max(model.lastUsed ?? 0, model.modified * 1000);
+}
+
 export type Cleanup = { models: LocalModel[]; totalBytes: number };
 
 /**
@@ -304,7 +313,7 @@ export function cleanupCandidates(
 ): Cleanup {
   const cutoff = nowMs - days * DAY_MS;
   const picked = models
-    .filter((m) => !loadedIds.has(m.id) && (m.lastUsed ?? -Infinity) < cutoff)
+    .filter((m) => !loadedIds.has(m.id) && lastActivity(m) < cutoff)
     .sort((a, b) => b.size - a.size);
   return {
     models: picked,

@@ -1,6 +1,6 @@
 # Dockyard
 
-A local desktop utility for managing GGUF models and controlling a bundled `llama-server` (llama.cpp) sidecar. It is not a chat app: the only conversation view is the Playground, a test bench for a model, with no saved history.
+A local desktop utility for managing GGUF models and controlling a bundled `llama-server` (llama.cpp) sidecar. It is not a chat app: the only conversation view is the Playground, a test bench for a model, whose chats are saved on this computer.
 
 **Status:** following `docs/build-plan.md`. Built: phase 0, the C1 Classic rail shell with a custom title bar, phase 1 (local models), phase 2 (llama-server), phases 3 and 4 (Hugging Face downloads and Discover), and phase 2b (live usage on Home; GPU readings from NVML, NVIDIA only so far), and the tray (icon, menu, quick panel; closing the window hides to the tray). phase 5b (router mode), and the dark-sidebar redesign. Next: polish (shortcuts audit, long lists, accessibility) and phase 6 (release). Update this line when a phase ships.
 
@@ -11,7 +11,7 @@ A local desktop utility for managing GGUF models and controlling a bundled `llam
 - **Start and stop inference.** Spawn `llama-server` on a local port with the chosen model and flags, stream its logs, and stop it cleanly so RAM and VRAM are released.
 - **Stay out of the way.** The running server is a local HTTP endpoint (llama.cpp's OpenAI-compatible API) for other tools, editors and scripts. Dockyard lives in the system tray (the hidden icons on Windows). Clicking the tray icon opens a small tray panel with the essentials: Start/Stop, the current model and live usage; it also opens the main window.
 - **Local first.** No accounts or telemetry. The network is used only to fetch the manifest, search Hugging Face, download models and check GitHub Releases for an app update when Dockyard starts (can be turned off in Settings, About; nothing installs without the person).
-- **Not a chat app.** The Playground (owner, 2026-12-20) is the only conversation view: a test bench to try a model right after downloading it, using that model's launch settings. Its conversation lives in memory only and is never saved; there are no saved chats, conversation lists or chat features beyond testing. Anything that needs a real chat goes to another tool through the endpoint.
+- **Not a chat app.** The Playground (owner, 2026-12-20) is the only conversation view: a test bench to try a model right after downloading it, using that model's launch settings. Its chats are saved as files in the app data folder (owner, 2026-12-20) and can be read with the server stopped; keep it a test bench (no accounts, sync, sharing, attachments or plugins). Anything that needs a real chat app goes to another tool through the endpoint.
 - **Windows, macOS and Linux.** Never rely on one platform's paths, shortcuts, process signals or tray behaviour.
 
 ### Decisions still to settle with the owner

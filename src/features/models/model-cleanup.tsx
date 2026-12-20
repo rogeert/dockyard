@@ -353,7 +353,7 @@ export function ModelCleanupFooter() {
   const count = ticked.size;
   const deleted = [...outcomes.values()].filter((o) => o.kind === "done");
   return (
-    <DialogFooter className="items-center gap-2.5 px-5 py-3.5 sm:justify-end">
+    <DialogFooter className="mx-0 mb-0 items-center gap-2.5 px-5 py-3.5 sm:justify-end">
       <p
         aria-live="polite"
         className="min-w-0 flex-1 text-left text-sm sm:order-first"

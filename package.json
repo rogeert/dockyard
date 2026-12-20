@@ -13,7 +13,8 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "check": "bun run typecheck && bun run lint && bun run test",
-    "fetch:llama": "bun scripts/fetch-llama-server.ts"
+    "fetch:llama": "bun scripts/fetch-llama-server.ts",
+    "screenshots": "bun scripts/screenshots.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

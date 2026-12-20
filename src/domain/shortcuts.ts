@@ -22,6 +22,7 @@ export const SHORTCUTS = {
   discover: ["Mod", "3"],
   downloads: ["Mod", "4"],
   server: ["Mod", "5"],
+  playground: ["Mod", "6"],
   settings: ["Mod", ","],
   toggleMode: ["Mod", "Shift", "L"],
   logs: ["Mod", "J"],
@@ -35,6 +36,7 @@ const SECTION_KEYS: Record<string, Section> = {
   "3": "discover",
   "4": "downloads",
   "5": "server",
+  "6": "playground",
   ",": "settings",
 };
 

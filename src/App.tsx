@@ -6,6 +6,7 @@ import { DiscoverScreen } from "@/features/discover/discover-screen";
 import { DownloadsScreen } from "@/features/downloads/downloads-screen";
 import { HomeScreen } from "@/features/home/home-screen";
 import { ModelsScreen } from "@/features/models/models-screen";
+import { PlaygroundScreen } from "@/features/playground/playground-screen";
 import { ServerScreen } from "@/features/server/server-screen";
 import { SettingsPanel } from "@/features/settings/settings-panel";
 import {
@@ -45,6 +46,8 @@ function Screen({ section }: { section: Section }) {
       return <DownloadsScreen />;
     case "server":
       return <ServerScreen />;
+    case "playground":
+      return <PlaygroundScreen />;
     case "settings":
       return <SettingsPanel />;
   }

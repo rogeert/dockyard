@@ -4,6 +4,7 @@ export const SECTIONS = [
   "discover",
   "downloads",
   "server",
+  "playground",
   "settings",
 ] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -18,6 +19,7 @@ export const SECTION_TITLES: Record<Section, string> = {
   discover: "Discover",
   downloads: "Downloads",
   server: "Server",
+  playground: "Playground",
   settings: "Settings",
 };
 

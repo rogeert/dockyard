@@ -91,6 +91,10 @@ describe("shortcuts", () => {
       kind: "go",
       section: "server",
     });
+    expect(matchShortcut(press("6", { ctrlKey: true }), false)).toEqual({
+      kind: "go",
+      section: "playground",
+    });
   });
 
   it("formats per platform", () => {

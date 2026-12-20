@@ -2,6 +2,7 @@ import {
   CompassIcon,
   CopyIcon,
   DownloadIcon,
+  FlaskConicalIcon,
   HouseIcon,
   LayersIcon,
   type LucideIcon,
@@ -65,6 +66,7 @@ export const NAV: NavItem[] = [
   { section: "discover", label: "Discover", icon: CompassIcon },
   { section: "downloads", label: "Downloads", icon: DownloadIcon },
   { section: "server", label: "Server", icon: ServerIcon },
+  { section: "playground", label: "Playground", icon: FlaskConicalIcon },
 ];
 
 /**

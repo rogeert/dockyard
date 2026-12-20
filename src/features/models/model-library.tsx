@@ -1,6 +1,7 @@
 import {
   AlertTriangleIcon,
   CheckIcon,
+  FlaskConicalIcon,
   FolderOpenIcon,
   MemoryStickIcon,
   PackageIcon,
@@ -87,6 +88,7 @@ import {
 } from "@/queries/models";
 import { useModelAction } from "@/queries/server";
 import { useLayout } from "@/state/layout";
+import { usePlayground } from "@/state/playground";
 import { useServer } from "@/state/server";
 import { ModelCleanup, ModelCleanupTrigger } from "./model-cleanup";
 import { ModelLaunchSettings } from "./model-launch-settings";
@@ -533,6 +535,7 @@ export function ModelLibraryDetail() {
   const { scan, selected, askDelete, statusOf } = useModelLibrary();
   const reveal = useRevealModel();
   const isRouterMode = useServeMode() === "router";
+  const showSection = useLayout((s) => s.showSection);
 
   if (!selected) {
     return (
@@ -599,6 +602,19 @@ export function ModelLibraryDetail() {
             Delete
             <Kbd className="ml-1">{isMac ? "⌫" : "Del"}</Kbd>
           </Button>
+          {model.complete ? (
+            <Button
+              variant="outline"
+              className={BUTTON}
+              onClick={() => {
+                usePlayground.getState().selectModel(model.id);
+                showSection("playground");
+              }}
+            >
+              <FlaskConicalIcon />
+              Try in Playground
+            </Button>
+          ) : null}
           <ModelPrimaryAction model={model} />
         </div>
 

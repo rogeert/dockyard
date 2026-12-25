@@ -17,6 +17,7 @@ function hullStyle(colour: number): CSSProperties {
 /** "3.1 GB", or "about 10.5 GB" when it is an estimate. */
 export function holdSize(item: HoldItem): string {
   if (item.loading) return "Loading…";
+  if (item.asleep) return "Asleep";
   if (item.bytes === null) return "Size unknown";
   return `${item.estimated ? "about " : ""}${formatBytes(item.bytes)}`;
 }
@@ -77,22 +78,24 @@ export function HoldBar({
         className,
       )}
     >
-      {boxes.map(({ item, share, narrow }) => (
-        <div
-          key={item.id}
-          title={`${item.name}, ${holdSize(item)}`}
-          style={{
-            ...hullStyle(colours.get(item.id) ?? hullFor(item.id)),
-            width: `${share * 100}%`,
-          }}
-          className={cn(
-            "hull min-w-2 overflow-hidden rounded-sm",
-            item.loading && "opacity-60",
-          )}
-        >
-          {children?.(item, narrow)}
-        </div>
-      ))}
+      {boxes.map(({ item, share, narrow }) =>
+        item.asleep ? null : (
+          <div
+            key={item.id}
+            title={`${item.name}, ${holdSize(item)}`}
+            style={{
+              ...hullStyle(colours.get(item.id) ?? hullFor(item.id)),
+              width: `${share * 100}%`,
+            }}
+            className={cn(
+              "hull min-w-2 overflow-hidden rounded-sm",
+              item.loading && "[background-image:none]",
+            )}
+          >
+            {children?.(item, narrow)}
+          </div>
+        ),
+      )}
       {other > 0.005 ? (
         <div
           title="Other programs"
@@ -153,7 +156,10 @@ export function FitYard({
   const fit = measured ? "gpu" : fitOf(need, hardware);
   const note = {
     gpu: "Runs fully on the GPU",
-    split: `About ${formatBytes(Math.max(0, need - gpu))} goes to RAM, so answers are slower`,
+    split:
+      need > gpu
+        ? `About ${formatBytes(need - gpu)} goes to RAM, so answers are slower`
+        : "Close to the GPU's limit, so part of it may go to RAM",
     ram: "Runs from RAM. No GPU reports its memory on this PC",
     none: `Needs ${formatBytes(need - whole)} more memory than this PC has free`,
   }[fit];

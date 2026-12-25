@@ -15,7 +15,7 @@ const RUNS_ON: Record<Fit, string> = {
 };
 
 const COLUMNS =
-  "grid grid-cols-[16px_minmax(0,1fr)_72px_104px_88px] items-center gap-2 px-4";
+  "grid grid-cols-[16px_minmax(0,1fr)_72px_104px_88px] narrow:grid-cols-[16px_minmax(0,1fr)_64px_72px_80px] items-center gap-2 px-4";
 
 /** The "Pick a size" table: one radio row per file or shard set. */
 export function ModelDetailSizes() {

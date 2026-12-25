@@ -76,14 +76,27 @@ export function watchVisibility(
 ): () => void {
   if (!hasNativeWindow) return () => {};
   let stopped = false;
+  let told = false;
   let unlisten: (() => void) | null = null;
   getCurrentWindow()
     .listen<unknown>("window-visibility", ({ payload }) => {
-      if (typeof payload === "boolean") onChange(payload);
+      if (typeof payload === "boolean") {
+        told = true;
+        onChange(payload);
+      }
     })
-    .then((stop) => {
-      if (stopped) stop();
-      else unlisten = stop;
+    .then(async (stop) => {
+      if (stopped) {
+        stop();
+        return;
+      }
+      unlisten = stop;
+      // A start at sign-in leaves the window hidden without an event.
+      const visible = await getCurrentWindow().isVisible();
+      if (!stopped && !told) onChange(visible);
+    })
+    .catch(() => {
+      // Without an answer the window counts as visible.
     });
   return () => {
     stopped = true;

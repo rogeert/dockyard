@@ -116,7 +116,7 @@ export function HomeScreen() {
           </div>
         ) : null}
 
-        <LoadedHold hasModels={hasModels} />
+        <LoadedHold hasModels={!noModels} />
         <UsageCard />
         <RecentRequests
           requests={requests}

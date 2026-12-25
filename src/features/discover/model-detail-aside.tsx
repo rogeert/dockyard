@@ -50,9 +50,12 @@ export function ModelDetailOnPc() {
           hullFor(d.repo)
         }
       />
-      {router && loaded.length > 0 && crowded ? (
-        <p className="text-[13px] text-warning">
-          It may not fit next to {loaded.map((m) => m.alias).join(" and ")}
+      {router && loaded.length > 0 && pc.gpuTotal !== null ? (
+        <p
+          className={`text-[13px] ${crowded ? "text-warning" : "text-muted-foreground"}`}
+        >
+          {crowded ? "It may not fit next to" : "Fits next to"}{" "}
+          {loaded.map((m) => m.alias).join(" and ")}
           {maxLoaded ? `, with up to ${maxLoaded} loaded at once` : ""}
         </p>
       ) : null}

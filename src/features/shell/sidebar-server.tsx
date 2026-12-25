@@ -63,7 +63,7 @@ export function SidebarHold() {
         >
           <HullChip
             colour={colours.get(item.id) ?? hullFor(item.id)}
-            filled={!item.loading}
+            filled={!item.loading && !item.asleep}
           />
           <span className="min-w-0 flex-1 truncate text-foreground">
             {item.name}

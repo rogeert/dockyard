@@ -45,6 +45,8 @@ export type HoldItem = {
   /** True when the size comes from the file, not from the GPU. */
   estimated: boolean;
   loading: boolean;
+  /** Unloaded after sitting idle: listed, but it holds no memory. */
+  asleep: boolean;
   /** Only a server for all models can unload one of them. */
   canUnload: boolean;
 };
@@ -85,6 +87,7 @@ export function holdItems(
         bytes: estimate(id),
         estimated: true,
         loading: status.state === "starting",
+        asleep: false,
         canUnload: false,
       },
     ];
@@ -92,9 +95,10 @@ export function holdItems(
   return activeModels(routerModels).map((m) => ({
     id: m.id,
     name: nameOf(m.id, m.alias),
-    bytes: m.gpuMemory ?? estimate(m.id),
+    bytes: m.state === "sleeping" ? null : (m.gpuMemory ?? estimate(m.id)),
     estimated: m.gpuMemory === null,
     loading: m.state === "loading",
+    asleep: m.state === "sleeping",
     canUnload: true,
   }));
 }
@@ -132,11 +136,20 @@ export type HoldBox = { item: HoldItem; share: number; narrow: boolean };
  * estimate that is too high can add up to more than the memory there is; the
  * boxes then share the bar in proportion.
  */
-export function holdBoxes(hold: Hold): { boxes: HoldBox[]; other: number } {
+export function holdBoxes(hold: Hold): {
+  boxes: HoldBox[];
+  other: number;
+  /** What is left of the bar. */
+  free: number;
+  /** The bytes the whole bar stands for. */
+  whole: number;
+} {
   const known = hold.items.reduce((sum, item) => sum + (item.bytes ?? 0), 0);
   const whole = Math.max(hold.total ?? 0, known + hold.other);
   const share = (bytes: number) => (whole > 0 ? bytes / whole : 0);
   return {
+    whole,
+    free: whole > 0 ? Math.max(0, 1 - share(known + hold.other)) : 0,
     boxes: hold.items.map((item) => {
       const width = share(item.bytes ?? 0);
       return { item, share: width, narrow: width < NARROW };
@@ -168,6 +181,7 @@ export function holdNote(input: {
   if (status.state === "crashed") {
     return "Nothing is loaded because the server crashed";
   }
+  if (status.state === "stopping") return "The server is stopping";
   if (status.state !== "running" && status.state !== "starting") {
     return "Nothing is loaded while the server is stopped";
   }

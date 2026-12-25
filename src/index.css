@@ -12,7 +12,6 @@
   --font-heading: "Inter Variable", sans-serif;
   --font-sans: "Inter Variable", sans-serif;
   --font-mono: "JetBrains Mono Variable", monospace;
-  --color-pane: var(--pane);
   --color-line-strong: var(--line-strong);
   --color-chrome: var(--chrome);
   --color-success-soft: var(--success-soft);
@@ -76,9 +75,8 @@
   --muted-foreground: #5f6065;
   --border: rgb(26 26 27 / 10%);
   --input: rgb(26 26 27 / 18%);
-  --line-strong: #8a8b90;
+  --line-strong: #7a7b80;
 
-  --pane: var(--card);
   --card-foreground: var(--foreground);
   --popover: var(--background);
   --popover-foreground: var(--foreground);
@@ -149,7 +147,7 @@
   --muted-foreground: #96969c;
   --border: rgb(237 237 238 / 9%);
   --input: rgb(237 237 238 / 16%);
-  --line-strong: #6c6c73;
+  --line-strong: #7b7b82;
   --popover: var(--card);
 
   --success: #7bd88f;

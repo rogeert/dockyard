@@ -344,7 +344,9 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
       <SplitViewListBody>
         {visible.length === 0 && count > 0 ? (
           <p className="px-2 py-3 text-muted-foreground">
-            {query ? `No models match “${query}”` : "No model is loaded"}
+            {query
+              ? `No models match “${query}”`
+              : "No model is loaded. Start the server and load one to see it here"}
           </p>
         ) : null}
         <div
@@ -372,7 +374,7 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
               >
                 <HullChip
                   colour={colours.get(model.id) ?? 1}
-                  filled={isHeld(state)}
+                  filled={state.kind === "loaded"}
                   className="mt-1"
                 />
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -382,11 +384,14 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
                   <span className="truncate text-muted-foreground text-xs">
                     {quant ? `${quant}, ` : ""}
                     <span className={isProblem(state) ? "text-warning" : ""}>
-                      {isProblem(state) ||
-                      isHeld(state) ||
-                      !updateFor(updates.data, model.id)
-                        ? modelNote(model, state, now)
-                        : "update available"}
+                      {[
+                        modelNote(model, state, now),
+                        updateFor(updates.data, model.id)
+                          ? "update available"
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
                     </span>
                   </span>
                 </span>
@@ -542,6 +547,13 @@ export function ModelLibraryDetail() {
         {reveal.error ? (
           <p role="alert" className="text-destructive text-sm">
             {reveal.error.message}
+          </p>
+        ) : null}
+        {state.kind === "incomplete" ? (
+          <p className="flex items-center gap-2 text-sm text-warning">
+            <AlertTriangleIcon className="size-4 shrink-0" />
+            {modelNote(model, state, Date.now())}. It cannot be loaded until
+            every part is in the folder
           </p>
         ) : null}
         {model.headerError ? (
@@ -886,11 +898,13 @@ function ModelMemory({
       <h3 className="font-semibold text-sm">
         {!isHeld(state)
           ? "If you load it"
-          : state.kind === "loading"
-            ? "Loading now"
-            : pc.hardware.gpu === null
-              ? "In memory now"
-              : "On the GPU now"}
+          : state.kind === "asleep"
+            ? "Asleep, loads again on the next request"
+            : state.kind === "loading"
+              ? "Loading now"
+              : pc.hardware.gpu === null
+                ? "In memory now"
+                : "On the GPU now"}
       </h3>
       <FitYard
         name={modelTitle(model)}

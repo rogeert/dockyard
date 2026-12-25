@@ -7,6 +7,7 @@ import {
   formatContext,
   formatLastUsed,
   type LocalModel,
+  modelByRequestName,
   modelQuant,
   modelTitle,
   parseScanResult,
@@ -252,5 +253,30 @@ describe("formatLastUsed", () => {
     expect(formatLastUsed(ago(1, 23), now)).toBe("Yesterday");
     expect(formatLastUsed(ago(3), now)).toBe("3 days ago");
     expect(formatLastUsed(ago(41), now)).toBe("41 days ago");
+  });
+});
+
+describe("modelByRequestName", () => {
+  const model = (id: string, complete = true): LocalModel => ({
+    id,
+    stem: id.slice(id.lastIndexOf("/") + 1),
+    folder: "",
+    files: [],
+    size: 1,
+    modified: 0,
+    lastUsed: null,
+    shardTotal: null,
+    complete,
+    gguf: null,
+    headerError: null,
+  });
+
+  it("finds a model by the name apps send, and tells twins apart", () => {
+    const models = [model("x/a"), model("y/a"), model("b"), model("c", false)];
+    expect(modelByRequestName(models, "b")?.id).toBe("b");
+    expect(modelByRequestName(models, apiName(model("x/a"), models))?.id).toBe(
+      "x/a",
+    );
+    expect(modelByRequestName(models, "c")).toBeUndefined();
   });
 });

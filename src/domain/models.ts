@@ -147,6 +147,27 @@ export function apiName(
   return stem || cleanAlias(model.id);
 }
 
+const byApiName = new WeakMap<readonly LocalModel[], Map<string, LocalModel>>();
+
+/**
+ * The complete model behind the name in a request, by API name or file stem.
+ * The names of one scan are worked out once, as long lists ask for many rows.
+ */
+export function modelByRequestName(
+  models: readonly LocalModel[],
+  name: string,
+): LocalModel | undefined {
+  let names = byApiName.get(models);
+  if (!names) {
+    names = new Map();
+    const complete = models.filter((m) => m.complete);
+    for (const model of complete) names.set(model.stem, model);
+    for (const model of complete) names.set(apiName(model, complete), model);
+    byApiName.set(models, names);
+  }
+  return names.get(name);
+}
+
 export function isVoid(value: unknown): undefined {
   if (value != null && !(isRecord(value) && Object.keys(value).length === 0)) {
     throw new ParseError("Expected no result.");

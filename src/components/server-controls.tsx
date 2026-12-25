@@ -19,18 +19,15 @@ import { formatBytes } from "@/domain/bytes";
 import { type LocalModel, modelTitle } from "@/domain/models";
 import {
   activeModels,
-  formatDuration,
   installLabel,
   isBusy,
   isRouter,
   type RouterModel,
-  type ServerStatus,
   STATUS_LABELS,
   servedModelId,
   startBlocker,
 } from "@/domain/server";
 import type { ServeMode } from "@/domain/settings";
-import { useNow } from "@/lib/use-now";
 import { useModelScan } from "@/queries/models";
 import {
   useInstallServer,
@@ -90,38 +87,6 @@ export function useServerControl(preferredModelId?: string | null) {
     stop: () => stop.mutate(),
     pending,
   };
-}
-
-export function ServerStatusBadge({ status }: { status: ServerStatus }) {
-  const tone =
-    status.state === "running"
-      ? "bg-success-soft text-success"
-      : status.state === "crashed"
-        ? "bg-destructive-soft text-destructive"
-        : isBusy(status)
-          ? "bg-warning-soft text-warning"
-          : "bg-muted text-muted-foreground";
-  return (
-    <span
-      role="status"
-      className={`inline-flex h-6 items-center gap-2 rounded-md px-2 font-medium text-xs ${tone}`}
-    >
-      <span aria-hidden="true" className="size-2 rounded-full bg-current" />
-      {STATUS_LABELS[status.state]}
-    </span>
-  );
-}
-
-/** How long the server has been ready, ticking while it runs. */
-export function ServerUptime({ status }: { status: ServerStatus }) {
-  const running = status.state === "running";
-  const now = useNow(1000, running);
-  if (!running) return null;
-  return (
-    <span className="text-muted-foreground text-sm tabular-nums">
-      up {formatDuration(now - status.readyMs)}
-    </span>
-  );
 }
 
 /** Start or Stop, whichever applies, with the reason when Start cannot run. */

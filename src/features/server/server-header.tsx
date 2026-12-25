@@ -44,11 +44,11 @@ function ServerStateLine() {
     status.state === "stopped" ? settings.data?.server.port : status.model.port;
   const where = port === undefined ? "" : ` on port ${port}`;
   return (
-    <p
-      role="status"
-      aria-live="off"
-      className="text-[13px] text-muted-foreground tabular-nums"
-    >
+    <p className="text-[13px] text-muted-foreground tabular-nums">
+      {/* Only a change of state is announced, not the ticking clock. */}
+      <span role="status" className="sr-only">
+        {STATUS_LABELS[status.state]}
+      </span>
       {running
         ? `Running for ${formatDuration(now - status.readyMs)}${where}`
         : status.state === "stopped"

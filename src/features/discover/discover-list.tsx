@@ -22,7 +22,7 @@ export function DiscoverListSkeleton() {
 
 /**
  * The model list as a listbox: Up and Down move through it and pick, Home and
- * End jump. Only the picked row is in the Tab order.
+ * End jump. Only one row is in the Tab order.
  */
 export function DiscoverListbox({
   rows,
@@ -34,6 +34,10 @@ export function DiscoverListbox({
   onPick: (repo: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Without a picked row, the first one is the way in with Tab.
+  const tabStop = rows.some((row) => row.repo === selected)
+    ? selected
+    : rows[0]?.repo;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
@@ -76,6 +80,7 @@ export function DiscoverListbox({
           key={row.repo}
           row={row}
           selected={row.repo === selected}
+          tabStop={row.repo === tabStop}
           onPick={onPick}
         />
       ))}
@@ -86,10 +91,12 @@ export function DiscoverListbox({
 function DiscoverRow({
   row,
   selected,
+  tabStop,
   onPick,
 }: {
   row: DiscoverRowData;
   selected: boolean;
+  tabStop: boolean;
   onPick: (repo: string) => void;
 }) {
   return (
@@ -97,7 +104,7 @@ function DiscoverRow({
       type="button"
       role="option"
       aria-selected={selected}
-      tabIndex={selected ? 0 : -1}
+      tabIndex={tabStop ? 0 : -1}
       data-repo={row.repo}
       onClick={() => onPick(row.repo)}
       className="flex w-full flex-col rounded-lg px-2 py-2 text-left outline-none transition-colors [contain-intrinsic-size:auto_54px] [content-visibility:auto] hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent"

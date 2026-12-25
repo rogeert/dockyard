@@ -20,7 +20,7 @@ export function LoadedHold({ hasModels }: { hasModels: boolean }) {
   const status = useServer((s) => s.status);
   const settings = useSettings();
   const action = useModelAction();
-  const { boxes } = holdBoxes(hold);
+  const { boxes, free, whole } = holdBoxes(hold);
   const narrow = boxes.filter((box) => box.narrow).map((box) => box.item);
   const maxLoaded = settings.data?.server.router.maxLoaded ?? 1;
   const loaded = hold.items.length;
@@ -80,11 +80,11 @@ export function LoadedHold({ hasModels }: { hasModels: boolean }) {
               )
             }
           </HoldBar>
-          <HoldFree free={hold.free} total={hold.total} />
+          <HoldFree free={hold.free} share={free} />
         </div>
         {hold.total !== null ? (
           <div className="px-1">
-            <HoldScale total={hold.total} />
+            <HoldScale total={whole} />
           </div>
         ) : null}
       </div>
@@ -92,7 +92,10 @@ export function LoadedHold({ hasModels }: { hasModels: boolean }) {
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
           {narrow.map((item) => (
             <li key={item.id} className="flex items-center gap-2 text-[13px]">
-              <HullChip colour={colours.get(item.id) ?? hullFor(item.id)} />
+              <HullChip
+                colour={colours.get(item.id) ?? hullFor(item.id)}
+                filled={!item.asleep}
+              />
               <span className="min-w-0 truncate">{item.name}</span>
               <span className="flex-1 text-muted-foreground tabular-nums">
                 {holdSize(item)}
@@ -129,16 +132,17 @@ export function LoadedHold({ hasModels }: { hasModels: boolean }) {
 /** "1.8 GB free" in the empty part of the bar, when there is room for it. */
 function HoldFree({
   free,
-  total,
+  share,
 }: {
   free: number | null;
-  total: number | null;
+  /** The part of the bar that is drawn empty. */
+  share: number;
 }) {
-  if (free === null || total === null || free / total < 0.08) return null;
+  if (free === null || share < 0.08) return null;
   return (
     <div
       aria-hidden="true"
-      style={{ width: `${(free / total) * 100}%` }}
+      style={{ width: `${share * 100}%` }}
       className="pointer-events-none absolute inset-y-0 right-0 flex flex-col items-center justify-center text-muted-foreground text-xs"
     >
       <span className="whitespace-nowrap font-medium text-[13px] text-foreground tabular-nums">

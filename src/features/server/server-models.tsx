@@ -264,8 +264,7 @@ function pillFor(status: RowStatus): { label: string; tone: Tone } {
 function isInMemory(status: RowStatus): boolean {
   return (
     status.kind === "serving" ||
-    (status.kind === "router" &&
-      (status.state === "loaded" || status.state === "sleeping"))
+    (status.kind === "router" && status.state === "loaded")
   );
 }
 

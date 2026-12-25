@@ -21,6 +21,7 @@ const item = (id: string, gb: number | null): HoldItem => ({
   bytes: gb === null ? null : gb * GB,
   estimated: false,
   loading: false,
+  asleep: false,
   canUnload: true,
 });
 
@@ -96,6 +97,14 @@ describe("holdItems", () => {
       ["b", 11.5 * GB, true],
     ]);
   });
+  it("gives a sleeping model no memory", () => {
+    const [asleep] = holdItems(
+      router,
+      [{ id: "a", alias: "a", state: "sleeping", gpuMemory: null }],
+      [model("a", 2 * GB)],
+    );
+    expect(asleep).toMatchObject({ bytes: null, asleep: true });
+  });
   it("is empty while the server is stopped", () => {
     expect(holdItems({ state: "stopped" }, [], [])).toEqual([]);
   });
@@ -127,6 +136,11 @@ describe("holdBoxes", () => {
     expect(boxes.map((b) => b.narrow)).toEqual([false, true]);
     expect(boxes[0]?.share).toBeCloseTo(0.5);
     expect(other).toBe(0);
+  });
+  it("leaves only the space the boxes do not cover", () => {
+    // A 9 GB estimate where only 2 GB is in use.
+    const hold = buildHold([item("a", 9)], sample({ used: 2, total: 12 }));
+    expect(holdBoxes(hold).free).toBeCloseTo(0.25);
   });
   it("never goes past the bar", () => {
     const hold = buildHold(

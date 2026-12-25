@@ -182,7 +182,9 @@ export function ModelDetailHeader() {
           {d.title}
         </h2>
         <span className="truncate text-[13px] text-muted-foreground">
-          {[d.repo, ...caps].join(", ")}
+          {[d.repo, d.info?.about.architecture, ...caps]
+            .filter(Boolean)
+            .join(", ")}
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-2">

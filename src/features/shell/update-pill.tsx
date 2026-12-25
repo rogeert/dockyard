@@ -16,7 +16,7 @@ export function TitleBarUpdatePill() {
         setPage("about");
         showSection("settings");
       }}
-      className="mr-2 inline-flex h-6 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-2 font-medium text-primary-foreground text-xs outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-chrome"
+      className="mr-2 inline-flex h-6 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-2 font-medium text-primary-foreground text-xs outline-none hover:bg-primary/95 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-chrome"
     >
       <DownloadIcon className="size-3.5" aria-hidden="true" />
       Update

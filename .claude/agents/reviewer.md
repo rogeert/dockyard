@@ -2,7 +2,8 @@
 name: reviewer
 description: Reviews a finished change for bugs, lost or corrupted files, leaked processes, and breaks with CLAUDE.md. Use once per completed feature before committing. Reports findings and edits nothing.
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: opus
+effort: high
 color: orange
 ---
 

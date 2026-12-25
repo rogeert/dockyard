@@ -126,14 +126,14 @@ You, the main agent, own the task: understand it, split it, delegate, integrate,
 | `architect` | opus   | Decisions that are expensive to undo: the download pipeline, the sidecar lifecycle, command and event contracts, the manifest format. Returns a plan and writes no code. |
 | `frontend`  | sonnet | React, shadcn, TanStack Query hooks, Zustand stores, styling, interaction                                                                                                |
 | `rust`      | sonnet | Tauri commands, downloads, file system, the sidecar, the tray, capabilities                                                                                              |
-| `reviewer`  | sonnet | Checking a finished change. Reports findings and edits nothing.                                                                                                          |
+| `reviewer`  | opus   | Checking a finished change. Reports findings and edits nothing.                                                                                                          |
 
 **Spend usage where it matters:**
 
 - Do small work yourself. A one-file fix, a rename or a question costs more to delegate than to do.
 - Use `architect` only when a choice spans the webview and Rust or is hard to reverse. Skip it when this file already answers the question.
 - Use the built-in `Explore` agent for broad searches, with `model: haiku`.
-- Run `reviewer` once per finished feature, not after every edit. Pass `model: opus` for risky changes, such as deletes, downloads or process control.
+- Run `reviewer` once per finished feature, not after every edit. It runs on Opus with high effort, so make that one run count.
 
 **Usual flow for a feature:**
 
@@ -142,6 +142,7 @@ You, the main agent, own the task: understand it, split it, delegate, integrate,
 3. `rust` and `frontend`. Run them in parallel only when the command and event contracts are already agreed.
 4. Run `bun run check`, and in `src-tauri/` `cargo clippy` and `cargo test`.
 5. `reviewer`, then fix what it confirms.
-6. Commit in small, focused steps as you go. Push only when the owner asks.
+6. Work on a branch named after what it does, in a few plain words with hyphens, such as `add-download-queue`: never a generated name, an ID or a session's name.
+7. Commit in small, focused steps as you go. Push only when the owner asks.
 
-**Project skills** (`.claude/skills/`, pinned in `skills-lock.json`): `frontend-design` for new UI, `grill-me` and `grilling` to stress-test a plan, `handoff` to pass work to a new session, `mcp-builder` and `skill-creator` when building those, `caveman` for terse replies when the owner asks, and the `speckit-*` skills for spec-driven work (`.specify/`).
+**Project skills** (`.claude/skills/`, pinned in `skills-lock.json`): `frontend-design` for new UI, `grill-me` and `grilling` to stress-test a plan, `handoff` to pass work to a new session, `mcp-builder` and `skill-creator` when building those, `caveman` for terse replies when the owner asks, and the `speckit-*` skills for spec-driven work (`.specify/`). `tauri-v2` (github.com/nodnarbnitram/claude-code-extensions, MIT) is a community summary for work in `src-tauri/`, and Tauri's documentation wins over it. Known mistakes in it: only a command's argument names are converted between camelCase and snake_case, so fields of your own structs need `#[serde(rename_all = "camelCase")]`; the updater has no `active` or `dialog` setting, needs `bundle.createUpdaterArtifacts`, and downloads the `.app.tar.gz` on macOS, not the `.dmg`; the asset protocol is set with `app.security.assetProtocol`, not `assetScope`. Never copy its "Full Desktop App" capability or its sample commands that read any path or fetch any URL.

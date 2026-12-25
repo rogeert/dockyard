@@ -3,6 +3,7 @@ name: architect
 description: Designs decisions that span modules or are hard to reverse, such as the download pipeline, the sidecar lifecycle, the Rust–webview command and event contracts, the model manifest format and module boundaries. Returns a plan and writes no code. Do not use for single-module work or questions CLAUDE.md already answers.
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: opus
+effort: high
 color: purple
 ---
 

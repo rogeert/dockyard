@@ -7,8 +7,6 @@ import { useModelScan, useOpenModelsFolder } from "@/queries/models";
 import { usePatchSettings, useSettings } from "@/queries/settings";
 import { SettingsCard, SettingsRow } from "./settings-layout";
 
-const BUTTON = "h-[34px] rounded-md px-3.5";
-
 export function SettingsStorage() {
   const settings = useSettings();
   const scan = useModelScan();
@@ -39,17 +37,15 @@ export function SettingsStorage() {
   const error = pickError ?? update.error?.message ?? null;
 
   return (
-    <SettingsCard title="Storage">
+    <SettingsCard title="Storage" hideTitle>
       <SettingsRow
         label="Models folder"
         description={
-          <>
-            Downloads go here, and Dockyard only ever deletes files inside it.
-          </>
+          <>Downloads go here, and Dockyard only ever deletes files inside it</>
         }
       />
-      <div className="flex items-center gap-2.5 rounded-md border bg-pane px-3 py-2">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex items-center gap-2 rounded-lg bg-chrome px-3 py-2">
+        <span className="flex min-w-0 flex-1 flex-col">
           <span
             className="truncate font-mono text-xs"
             title={folder ?? undefined}
@@ -60,18 +56,12 @@ export function SettingsStorage() {
         </span>
         <Button
           variant="outline"
-          className={BUTTON}
           onClick={() => open.mutate()}
           disabled={!folder}
         >
           Open
         </Button>
-        <Button
-          variant="outline"
-          className={BUTTON}
-          onClick={change}
-          disabled={update.isPending}
-        >
+        <Button variant="outline" onClick={change} disabled={update.isPending}>
           {update.isPending ? "Changing…" : "Change"}
         </Button>
       </div>

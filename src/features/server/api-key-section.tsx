@@ -57,14 +57,14 @@ export function ApiKeySection({
   const failure = error ?? regenerate.error?.message ?? null;
 
   return (
-    <div className="flex flex-col gap-3 border-t pt-3">
+    <div className="flex flex-col gap-3 py-3">
       <div className="flex items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <label htmlFor={switchId} className="font-medium text-sm">
             Require an API key
           </label>
-          <span className="text-muted-foreground text-xs">
-            Apps send it as a bearer token. Strongly advised on a network.
+          <span className="text-[13px] text-muted-foreground">
+            Apps send it as a bearer token. Strongly advised on a network
           </span>
         </div>
         <Switch
@@ -93,7 +93,7 @@ export function ApiKeySection({
             aria-hidden="true"
             className="mt-0.5 size-4 shrink-0"
           />
-          Anyone on your network can use your models and GPU.
+          Anyone on your network can use your models and GPU
         </p>
       )}
       {failure ? (
@@ -123,7 +123,7 @@ function KeyRow({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <code className="flex h-8 min-w-0 flex-1 items-center truncate rounded-md border bg-pane px-2.5 font-mono text-xs">
+        <code className="flex h-8 min-w-0 flex-1 items-center truncate rounded-md bg-accent px-2 font-mono text-xs">
           <span className="sr-only">API key: </span>
           {loading
             ? "…"
@@ -150,7 +150,7 @@ function KeyRow({
       </div>
       <div className="flex items-center gap-2">
         <span className="flex-1 text-muted-foreground text-xs">
-          Stored in Dockyard&rsquo;s settings folder, never sent anywhere.
+          Stored in Dockyard&rsquo;s settings folder, never sent anywhere
         </span>
         <NewKeyButton
           replacing={value !== null}

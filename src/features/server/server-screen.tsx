@@ -55,7 +55,7 @@ function isServerTab(value: unknown): value is ServerTab {
 }
 
 const triggerClass =
-  "h-9 flex-none rounded-none px-3.5 text-[13px] after:bottom-0 after:h-0.5 after:bg-primary group-data-horizontal/tabs:after:bottom-0 group-data-[variant=line]/tabs-list:data-active:text-foreground";
+  "h-9 flex-none rounded-none px-0 after:bottom-0 after:h-0.5 after:bg-primary group-data-horizontal/tabs:after:bottom-0 group-data-[variant=line]/tabs-list:data-active:text-foreground";
 
 /** Shows or hides the log panel; the choice is kept across restarts. */
 function LogPanelToggle() {
@@ -73,7 +73,7 @@ function LogPanelToggle() {
             aria-pressed={open}
             aria-keyshortcuts={isMac ? "Meta+J" : "Control+J"}
             onClick={toggle}
-            className="mr-1 aria-pressed:text-foreground"
+            className="narrow:hidden aria-pressed:text-foreground"
           />
         }
       >
@@ -94,20 +94,20 @@ export function ServerScreen() {
   return (
     <>
       <AppShellPanel label="Server">
-        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-7 py-6">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
           <ServerHeader />
           <Tabs
             value={tab}
             onValueChange={(value) => {
               if (isServerTab(value)) showServerTab(value);
             }}
-            className="min-h-0 flex-1 gap-3.5"
+            className="min-h-0 flex-1 gap-4"
           >
             <div className="flex items-center border-b">
               <TabsList
                 variant="line"
                 aria-label="Server sections"
-                className="h-9 flex-1 justify-start gap-1 rounded-none p-0"
+                className="h-9 flex-1 justify-start gap-6 rounded-none p-0"
               >
                 {SERVER_TABS.map((value) => (
                   <TabsTrigger

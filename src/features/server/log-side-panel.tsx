@@ -36,18 +36,17 @@ function keep(line: ParsedLog, show: Show): boolean {
 }
 
 const TONES: Record<LogLevel, string> = {
-  info: "text-log-foreground",
+  info: "text-secondary-foreground",
   warn: "text-warning",
-  error: "text-chrome-danger",
+  error: "text-destructive",
 };
 
-const chip =
-  "h-6 rounded-md px-2 text-xs text-log-muted hover:bg-log-line hover:text-log-foreground aria-pressed:bg-log-line aria-pressed:text-log-foreground";
-const iconButton = "text-log-muted hover:bg-log-line hover:text-log-foreground";
+const iconButton =
+  "text-muted-foreground hover:bg-accent hover:text-secondary-foreground";
 
 /**
  * The latest output beside the other tabs. Clicking a line opens it in the
- * inspector. It is its own panel, dark in both themes like a terminal.
+ * inspector. It is its own panel, in view while the settings change.
  */
 export function LogSidePanel() {
   const all = useParsedLogs();
@@ -97,14 +96,14 @@ export function LogSidePanel() {
   return (
     <aside
       aria-label="Logs"
-      className="flex w-[400px] shrink-0 flex-col overflow-hidden rounded-[14px] bg-log text-log-foreground"
+      className="flex w-85 shrink-0 narrow:hidden flex-col overflow-hidden rounded-2xl border bg-background text-secondary-foreground"
     >
-      <div className="flex items-center gap-1.5 border-log-line border-b py-3 pr-2.5 pl-3.5">
+      <div className="flex items-center gap-2 border-b py-3 pr-2 pl-4">
         <h2 className="flex-1 font-semibold text-sm">Logs</h2>
         <ToggleGroup
           aria-label="Show"
-          size="sm"
-          spacing={0.5}
+          variant="outline"
+          spacing={0}
           value={[show]}
           onValueChange={(values) => {
             const next = values[0];
@@ -112,7 +111,7 @@ export function LogSidePanel() {
           }}
         >
           {(Object.keys(SHOW_LABELS) as Show[]).map((value) => (
-            <ToggleGroupItem key={value} value={value} className={chip}>
+            <ToggleGroupItem key={value} value={value}>
               {SHOW_LABELS[value]}
             </ToggleGroupItem>
           ))}
@@ -148,15 +147,15 @@ export function LogSidePanel() {
         onWheel={(event) => {
           if (event.deltaY < 0) setFollow(false);
         }}
-        className="flex min-h-0 flex-1 flex-col overflow-auto px-3.5 py-2.5 font-mono text-[11.5px] leading-normal outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+        className="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-2 font-mono text-xs leading-normal outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
       >
         {/* Short logs sit at the bottom, like a terminal. */}
         <span className="flex-1" />
         {lines.length === 0 ? (
-          <p className="font-sans text-log-muted text-sm">
+          <p className="font-sans text-muted-foreground text-sm">
             {all.length === 0
               ? "Nothing yet. The server's output appears here once it starts."
-              : "No lines match."}
+              : "No lines match"}
           </p>
         ) : (
           lines.map((line) => (
@@ -171,9 +170,9 @@ export function LogSidePanel() {
               title="Open in the inspector"
               tabIndex={-1}
               onClick={() => showLogs(line.seq)}
-              className="flex cursor-pointer gap-2.5 rounded-sm py-px hover:bg-log-line aria-selected:bg-log-line"
+              className="flex cursor-pointer gap-2 rounded-sm py-px hover:bg-accent aria-selected:bg-accent"
             >
-              <span className="shrink-0 text-log-muted tabular-nums">
+              <span className="shrink-0 text-muted-foreground tabular-nums">
                 {formatLogTime(line.atMs)}
               </span>
               <span className={cn("min-w-0 break-words", TONES[line.level])}>
@@ -183,7 +182,7 @@ export function LogSidePanel() {
           ))
         )}
       </div>
-      <div className="flex items-center gap-2 border-log-line border-t px-3.5 py-2 text-log-muted text-xs">
+      <div className="flex items-center gap-2 border-t px-4 py-2 text-muted-foreground text-xs">
         <span className="flex-1 truncate tabular-nums">
           {lines.length === RECENT
             ? `Latest ${RECENT} lines`
@@ -201,7 +200,7 @@ export function LogSidePanel() {
             aria-hidden="true"
             className={cn(
               "size-2 rounded-full",
-              follow ? "bg-success" : "bg-log-muted",
+              follow ? "bg-success" : "bg-line-strong",
             )}
           />
         </Button>

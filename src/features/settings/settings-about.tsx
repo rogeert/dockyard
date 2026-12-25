@@ -22,7 +22,7 @@ export function SettingsAbout() {
 
   return (
     <>
-      <SettingsCard title="About">
+      <SettingsCard title="Version" hideTitle>
         <SettingsRow
           label={`Dockyard ${pkg.version}`}
           description={<StatusText status={status} />}
@@ -40,10 +40,10 @@ export function SettingsAbout() {
         </SettingsRow>
         <UpdateDetails status={status} />
       </SettingsCard>
-      <SettingsCard title="Automatic checks">
+      <SettingsCard title="Automatic checks" hideTitle>
         <SettingsRow
           label="Check when Dockyard starts"
-          description="Asks GitHub for the latest version. Nothing about you or your models is sent."
+          description="Asks GitHub for the latest version. Nothing about you or your models is sent"
         >
           <Switch
             checked={checkOnStart}
@@ -57,29 +57,29 @@ export function SettingsAbout() {
 }
 
 function StatusText({ status }: { status: UpdateStatus }) {
-  const common = "flex items-center gap-1.5";
+  const common = "flex items-center gap-2";
   if (!canUpdate) {
     return (
       <span className={common}>
-        Only an installed Dockyard can update itself.
+        Only an installed Dockyard can update itself
       </span>
     );
   }
   switch (status.kind) {
     case "unknown":
-      return <span className={common}>Not checked yet.</span>;
+      return <span className={common}>Not checked yet</span>;
     case "checking":
       return <span className={common}>Checking…</span>;
     case "current":
       return (
         <span className={common}>
           <CircleCheckIcon className="size-3.5 text-success" aria-hidden />
-          This is the latest version.
+          This is the latest version
         </span>
       );
     case "available":
       return (
-        <span className={common}>Version {status.version} is available.</span>
+        <span className={common}>Version {status.version} is available</span>
       );
     case "installing":
       return (
@@ -103,13 +103,13 @@ function UpdateDetails({ status }: { status: UpdateStatus }) {
         {status.notes ? (
           <div className="grid gap-1">
             <h3 className="font-medium text-[13px]">What’s new</h3>
-            <p className="max-h-60 select-text overflow-y-auto whitespace-pre-wrap text-muted-foreground text-xs leading-relaxed">
+            <p className="max-h-60 select-text overflow-y-auto whitespace-pre-wrap text-[13px] text-muted-foreground">
               {status.notes}
             </p>
           </div>
         ) : null}
         <p className="text-muted-foreground text-xs">
-          The server stops while Dockyard restarts.
+          The server stops while Dockyard restarts
         </p>
         <Button className="justify-self-start" onClick={() => void install()}>
           <DownloadIcon />

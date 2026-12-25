@@ -1,10 +1,4 @@
-import {
-  EllipsisIcon,
-  MessageSquarePlusIcon,
-  PencilIcon,
-  SearchIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { EllipsisIcon, PencilIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import {
   createContext,
   type KeyboardEvent,
@@ -207,7 +201,7 @@ export function ChatHistory({ children }: { children: ReactNode }) {
       >
         <AlertDialogContent finalFocus={listRef}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="font-extrabold tracking-tight">
+            <AlertDialogTitle className="font-semibold">
               Delete this chat?
             </AlertDialogTitle>
             <AlertDialogDescription>
@@ -247,7 +241,7 @@ export function ChatHistory({ children }: { children: ReactNode }) {
       >
         <AlertDialogContent finalFocus={filterRef}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="font-extrabold tracking-tight">
+            <AlertDialogTitle className="font-semibold">
               Delete all chats?
             </AlertDialogTitle>
             <AlertDialogDescription>
@@ -287,55 +281,58 @@ export function ChatHistoryHeader() {
   const { chats, query, setQuery, newChat, askDeleteAll, filterRef } =
     useChatHistory();
   return (
-    <SplitViewListHeader title="Playground" count={chats.length || undefined}>
-      <div className="flex items-center gap-1.5">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                className="h-[34px] flex-1 rounded-md"
-                aria-keyshortcuts={isMac ? "Meta+N" : "Control+N"}
-                onClick={newChat}
-              />
-            }
-          >
-            <MessageSquarePlusIcon />
-            New chat
-          </TooltipTrigger>
-          <TooltipContent>
-            Start a new chat
-            <Kbd>{formatShortcut(NEW_CHAT_KEYS, isMac)}</Kbd>
-          </TooltipContent>
-        </Tooltip>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Chat options"
-                className="size-[34px] rounded-md"
-              />
-            }
-          >
-            <EllipsisIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44">
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={chats.length === 0}
-              onClick={askDeleteAll}
+    <SplitViewListHeader
+      title="Playground"
+      count={chats.length || undefined}
+      action={
+        <div className="flex items-center gap-1">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="sm"
+                  aria-keyshortcuts={isMac ? "Meta+N" : "Control+N"}
+                  onClick={newChat}
+                />
+              }
             >
-              <Trash2Icon />
-              Delete all chats
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+              New chat
+            </TooltipTrigger>
+            <TooltipContent>
+              Start a new chat
+              <Kbd>{formatShortcut(NEW_CHAT_KEYS, isMac)}</Kbd>
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Chat options"
+                />
+              }
+            >
+              <EllipsisIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-44">
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={chats.length === 0}
+                onClick={askDeleteAll}
+              >
+                <Trash2Icon />
+                Delete all chats
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      }
+    >
       <div className="relative">
         <SearchIcon
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-2.5 size-[15px] -translate-y-1/2 text-muted-foreground"
+          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
         />
         <Input
           ref={filterRef}
@@ -344,9 +341,9 @@ export function ChatHistoryHeader() {
           placeholder="Filter chats"
           aria-label="Filter chats"
           aria-keyshortcuts={isMac ? "Meta+F" : "Control+F"}
-          className="h-[34px] bg-pane pr-14 pl-8"
+          className="pr-14 pl-8"
         />
-        <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-[11px] text-muted-foreground">
+        <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-xs text-muted-foreground">
           {formatShortcut(FIND_KEYS, isMac)}
         </kbd>
       </div>
@@ -396,22 +393,22 @@ export function ChatHistoryList() {
       {notice ? (
         <p
           role="alert"
-          className="border-b bg-destructive-soft px-4 py-2 text-destructive text-xs"
+          className="rounded-md bg-destructive-soft px-2 py-2 text-destructive text-xs"
         >
           {notice}
         </p>
       ) : null}
       {loading ? (
-        <div aria-busy="true" className="flex flex-col gap-3 px-4 py-3">
+        <div aria-busy="true" className="flex flex-col gap-3 px-2 py-3">
           {[0, 1, 2, 3, 4].map((n) => (
-            <div key={n} className="flex flex-col gap-1.5">
+            <div key={n} className="flex flex-col gap-2">
               <Skeleton className="h-4 w-4/5" />
               <Skeleton className="h-3 w-1/2" />
             </div>
           ))}
         </div>
       ) : error ? (
-        <div className="flex flex-col items-start gap-2 px-4 py-[18px]">
+        <div className="flex flex-col items-start gap-2 px-2 py-4">
           <p role="alert" className="text-destructive text-sm leading-normal">
             Could not read your chats. {error}
           </p>
@@ -420,20 +417,20 @@ export function ChatHistoryList() {
           </Button>
         </div>
       ) : chats.length === 0 ? (
-        <p className="px-4 py-[18px] text-muted-foreground leading-normal">
+        <p className="px-2 py-4 text-muted-foreground leading-normal">
           No chats yet. A chat is saved on this computer once you send a
           message, and you can read it here even when the server is stopped.
         </p>
       ) : groups.length === 0 ? (
-        <p className="px-4 py-[18px] text-muted-foreground leading-normal">
-          No chats match “{query}”.
+        <p className="px-2 py-4 text-muted-foreground leading-normal">
+          No chats match “{query}”
         </p>
       ) : null}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: forwards arrow keys from the rows inside it */}
       <div ref={listRef} onKeyDown={onKeyDown}>
         {groups.map((group) => (
           <section key={group.label} aria-label={group.label}>
-            <h2 className="sticky top-0 z-10 border-b bg-background px-4 pt-2.5 pb-1.5 font-medium text-muted-foreground text-xs">
+            <h2 className="sticky top-0 z-10 bg-background px-2 pt-4 pb-2 font-medium text-muted-foreground text-xs">
               {group.label}
             </h2>
             <ul>
@@ -468,7 +465,7 @@ function ChatRow({
 
   if (renamingId === chat.id) {
     return (
-      <li className="border-b bg-accent-soft px-3 py-2">
+      <li className="py-1">
         <RenameField chat={chat} />
       </li>
     );
@@ -485,7 +482,7 @@ function ChatRow({
   };
 
   return (
-    <li className="group/row relative border-b [contain-intrinsic-size:auto_56px] [content-visibility:auto]">
+    <li className="group/row relative [contain-intrinsic-size:auto_56px] [content-visibility:auto]">
       <button
         type="button"
         data-chat-id={chat.id}
@@ -493,9 +490,9 @@ function ChatRow({
         tabIndex={tabStop ? 0 : -1}
         onClick={() => open(chat.id)}
         onKeyDown={onKeyDown}
-        className="flex w-full flex-col gap-0.5 px-4 py-2.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=true]:bg-accent-soft"
+        className="flex w-full flex-col rounded-lg px-2 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=true]:bg-accent"
       >
-        <span className="truncate pr-7 font-semibold">{chat.title}</span>
+        <span className="truncate pr-7 font-medium">{chat.title}</span>
         <span className="flex items-center gap-2 text-muted-foreground text-xs">
           <span className="min-w-0 flex-1 truncate">
             {chat.model ?? "No reply yet"}

@@ -1,5 +1,6 @@
 import { CheckIcon, SearchIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useState } from "react";
+import { HullChip } from "@/components/hold";
 import { ModelLoadButton } from "@/components/server-controls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ import {
 } from "@/domain/server-models";
 import type { ServeMode } from "@/domain/settings";
 import { cn } from "@/lib/utils";
+import { useHullColours } from "@/queries/hold";
 import { useModelScan } from "@/queries/models";
 import { useStartServer } from "@/queries/server";
 import { useServer } from "@/state/server";
@@ -102,7 +104,7 @@ export function ServerModelsHeading() {
   const { rows, mode } = useServerModels();
   const loaded = loadedCount(rows);
   return (
-    <div className="border-b px-3.5 py-3">
+    <div className="px-4 py-3">
       <SectionHeading
         note={
           mode === "router"
@@ -142,21 +144,21 @@ export function ServerModelsTable() {
   const { shown, rows, loading, error, mode, query } = useServerModels();
   if (loading) {
     return (
-      <p className="px-3.5 py-6 text-muted-foreground text-sm">
+      <p className="px-4 py-6 text-muted-foreground text-sm">
         Reading the models folder…
       </p>
     );
   }
   if (error) {
     return (
-      <p role="alert" className="px-3.5 py-6 text-destructive text-sm">
+      <p role="alert" className="px-4 py-6 text-destructive text-sm">
         {error}
       </p>
     );
   }
   if (rows.length === 0) {
     return (
-      <p className="px-3.5 py-6 text-muted-foreground text-sm">
+      <p className="px-4 py-6 text-muted-foreground text-sm">
         No models installed yet. Download one from Discover and it appears here.
       </p>
     );
@@ -166,10 +168,10 @@ export function ServerModelsTable() {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-[46%] pl-3.5">Model</TableHead>
+            <TableHead className="w-[46%] pl-4">Model</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="text-right">GPU memory</TableHead>
-            <TableHead className="pr-3.5 text-right">
+            <TableHead className="pr-4 text-right">
               <span className="sr-only">Action</span>
             </TableHead>
           </TableRow>
@@ -181,8 +183,8 @@ export function ServerModelsTable() {
         </TableBody>
       </Table>
       {shown.length === 0 ? (
-        <p className="px-3.5 py-4 text-muted-foreground text-sm">
-          No model matches “{query.trim()}”.
+        <p className="px-4 py-4 text-muted-foreground text-sm">
+          No model matches “{query.trim()}”
         </p>
       ) : null}
     </div>
@@ -191,24 +193,32 @@ export function ServerModelsTable() {
 
 function ModelRowView({ row, mode }: { row: ModelRow; mode: ServeMode }) {
   const { models } = useServerModels();
+  const colours = useHullColours();
   const model = models.find((m) => m.id === row.id);
   return (
     <TableRow>
-      <TableCell className="pl-3.5">
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate font-medium">{row.title}</span>
-          <span className="truncate font-mono text-muted-foreground text-xs">
-            {row.alias}
+      <TableCell className="max-w-0 pl-4">
+        <span className="flex min-w-0 items-start gap-2">
+          <HullChip
+            colour={colours.get(row.id) ?? 1}
+            filled={isInMemory(row.status)}
+            className="mt-1"
+          />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">{row.title}</span>
+            <span className="truncate font-mono text-muted-foreground text-xs">
+              {row.alias}
+            </span>
           </span>
         </span>
       </TableCell>
       <TableCell>
-        <StatusPill status={row.status} />
+        <StatusText status={row.status} />
       </TableCell>
       <TableCell className="text-right tabular-nums">
         {row.gpuMemory !== null ? formatBytes(row.gpuMemory) : "–"}
       </TableCell>
-      <TableCell className="pr-3.5 text-right">
+      <TableCell className="pr-4 text-right">
         {model ? (
           mode === "router" ? (
             <ModelLoadButton model={model} />
@@ -232,10 +242,10 @@ const LOAD_PILL: Record<LoadState, { label: string; tone: Tone }> = {
 type Tone = "muted" | "success" | "warning" | "error";
 
 const TONES: Record<Tone, string> = {
-  muted: "bg-muted text-muted-foreground",
-  success: "bg-success-soft text-success",
-  warning: "bg-warning-soft text-warning",
-  error: "bg-destructive-soft text-destructive",
+  muted: "text-muted-foreground",
+  success: "text-foreground",
+  warning: "text-warning",
+  error: "text-destructive",
 };
 
 function pillFor(status: RowStatus): { label: string; tone: Tone } {
@@ -251,18 +261,17 @@ function pillFor(status: RowStatus): { label: string; tone: Tone } {
   }
 }
 
-function StatusPill({ status }: { status: RowStatus }) {
-  const { label, tone } = pillFor(status);
+function isInMemory(status: RowStatus): boolean {
   return (
-    <span
-      className={cn(
-        "inline-flex h-5 items-center rounded-full px-2 font-medium text-xs",
-        TONES[tone],
-      )}
-    >
-      {label}
-    </span>
+    status.kind === "serving" ||
+    (status.kind === "router" &&
+      (status.state === "loaded" || status.state === "sleeping"))
   );
+}
+
+function StatusText({ status }: { status: RowStatus }) {
+  const { label, tone } = pillFor(status);
+  return <span className={cn("text-[13px]", TONES[tone])}>{label}</span>;
 }
 
 /** Switches the running server to this model; one model at a time. */

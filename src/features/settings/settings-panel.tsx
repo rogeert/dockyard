@@ -44,7 +44,7 @@ export function SettingsPanel() {
 
   return (
     <SplitView>
-      <SplitViewList label="Settings">
+      <SplitViewList label="Settings" narrow>
         <SplitViewListHeader title="Settings" />
         <SplitViewListBody>
           <div
@@ -53,7 +53,7 @@ export function SettingsPanel() {
             aria-label="Settings pages"
             tabIndex={-1}
             onKeyDown={onKeyDown}
-            className="flex flex-col gap-0.5 p-2"
+            className="flex flex-col gap-0.5"
           >
             {SETTINGS_PAGES.map((value) => (
               <button
@@ -64,7 +64,7 @@ export function SettingsPanel() {
                 tabIndex={value === page ? 0 : -1}
                 data-page={value}
                 onClick={() => setPage(value)}
-                className="h-9 rounded-md px-3 text-left font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-accent-soft aria-selected:text-accent-text"
+                className="h-9 rounded-md px-2 text-left font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent"
               >
                 {SETTINGS_PAGE_LABELS[value]}
               </button>

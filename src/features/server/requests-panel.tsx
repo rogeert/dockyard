@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
+import { RequestModel } from "@/components/request-model";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -25,7 +26,6 @@ import {
   pageOf,
   requestKey,
   requestModelChoices,
-  requestModelName,
 } from "@/domain/requests";
 import {
   type RequestStats,
@@ -89,7 +89,7 @@ export function RequestsPanel({ children }: { children: ReactNode }) {
         setFilter,
       }}
     >
-      <div className="flex flex-col gap-3.5">{children}</div>
+      <div className="flex flex-col gap-4">{children}</div>
     </PanelState>
   );
 }
@@ -121,20 +121,22 @@ export function RequestsSummary() {
   return (
     <section
       aria-label="Request summary"
-      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+      className="grid grid-cols-2 gap-4 rounded-xl border bg-card p-4 lg:grid-cols-4"
     >
       {tiles.map((tile) => (
         <div
           key={tile.label}
           title={tile.title}
-          className="flex min-w-0 flex-col gap-0.5 rounded-[10px] border bg-background px-4 py-3"
+          className="flex min-w-0 flex-col"
         >
-          <span className="text-muted-foreground text-xs">{tile.label}</span>
+          <span className="text-[13px] text-muted-foreground">
+            {tile.label}
+          </span>
           <span
             className={
               tile.mono
-                ? "truncate font-medium font-mono text-[15px] leading-[30px]"
-                : "font-heading font-semibold text-[23px] tabular-nums tracking-tight"
+                ? "truncate font-medium text-sm leading-7"
+                : "font-medium text-xl tabular-nums"
             }
           >
             {tile.value}
@@ -164,11 +166,7 @@ export function RequestsFilter() {
         if (typeof value === "string") setFilter(value);
       }}
     >
-      <SelectTrigger
-        aria-label="Filter by model"
-        size="sm"
-        className="w-52 font-mono text-xs"
-      >
+      <SelectTrigger aria-label="Filter by model" size="sm" className="w-52">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -182,8 +180,6 @@ export function RequestsFilter() {
   );
 }
 
-const HEAD = "text-muted-foreground text-xs";
-
 /** The requests, newest first. Long lists show a page at a time. */
 export function RequestsTable({ children }: { children?: ReactNode }) {
   const { shown, requests, servedName } = usePanel();
@@ -191,7 +187,7 @@ export function RequestsTable({ children }: { children?: ReactNode }) {
   const { visible, remaining } = pageOf(shown, count);
   return (
     <SectionCard label="Requests" className="gap-0 p-0">
-      <div className="px-3.5 py-2.5">
+      <div className="px-4 py-2">
         <SectionHeading
           note="since the server started, newest first"
           aside={children}
@@ -203,23 +199,15 @@ export function RequestsTable({ children }: { children?: ReactNode }) {
         <RequestsEmpty />
       ) : (
         <>
-          <Table className="table-fixed">
+          <Table className="min-w-lg table-fixed text-[13px]">
             <TableHeader>
               <TableRow>
-                <TableHead className={`${HEAD} w-20`}>Time</TableHead>
-                <TableHead className={HEAD}>Model</TableHead>
-                <TableHead className={`${HEAD} w-16 text-right`}>
-                  Prompt
-                </TableHead>
-                <TableHead className={`${HEAD} w-16 text-right`}>
-                  Output
-                </TableHead>
-                <TableHead className={`${HEAD} w-28 text-right`}>
-                  Speed
-                </TableHead>
-                <TableHead className={`${HEAD} w-20 text-right`}>
-                  Duration
-                </TableHead>
+                <TableHead className={`w-24`}>Time</TableHead>
+                <TableHead>Model</TableHead>
+                <TableHead className={`w-20 text-right`}>Prompt</TableHead>
+                <TableHead className={`w-20 text-right`}>Output</TableHead>
+                <TableHead className={`w-28 text-right`}>Speed</TableHead>
+                <TableHead className={`w-20 text-right`}>Duration</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -230,11 +218,11 @@ export function RequestsTable({ children }: { children?: ReactNode }) {
                       hour12: false,
                     })}
                   </TableCell>
-                  <TableCell
-                    className="truncate font-mono text-xs"
-                    title={requestModelName(request.model, servedName)}
-                  >
-                    {requestModelName(request.model, servedName)}
+                  <TableCell>
+                    <RequestModel
+                      model={request.model}
+                      servedName={servedName}
+                    />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {request.promptTokens.toLocaleString("en")}
@@ -242,7 +230,7 @@ export function RequestsTable({ children }: { children?: ReactNode }) {
                   <TableCell className="text-right tabular-nums">
                     {request.generatedTokens.toLocaleString("en")}
                   </TableCell>
-                  <TableCell className="text-right font-medium tabular-nums">
+                  <TableCell className="text-right tabular-nums">
                     {formatSpeed(request.tokensPerSecond)}
                     {request.tokensPerSecond > 0 ? (
                       <span className="font-normal text-muted-foreground text-xs">
@@ -258,7 +246,7 @@ export function RequestsTable({ children }: { children?: ReactNode }) {
               ))}
             </TableBody>
           </Table>
-          <div className="flex items-center gap-3 border-t px-3.5 py-2 text-muted-foreground text-xs">
+          <div className="flex items-center gap-3 border-t px-4 py-2 text-muted-foreground text-xs">
             <span className="tabular-nums">
               Showing {visible.length.toLocaleString("en")} of{" "}
               {shown.length.toLocaleString("en")}
@@ -289,7 +277,7 @@ function RequestsEmpty() {
         ? endpointUrl(settings.data.server)
         : null;
   return (
-    <p className="m-0 px-3.5 pt-1 pb-5 text-muted-foreground text-sm">
+    <p className="m-0 px-4 pt-1 pb-5 text-muted-foreground text-sm">
       No requests yet.{" "}
       {url ? (
         <>

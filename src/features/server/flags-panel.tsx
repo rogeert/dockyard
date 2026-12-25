@@ -211,7 +211,7 @@ function FlagsRoot({
         },
       }}
     >
-      <div className="flex max-w-3xl flex-col gap-3.5">
+      <div className="flex max-w-3xl flex-col gap-4">
         <Fragment key={discards}>{children}</Fragment>
       </div>
     </FlagsState>
@@ -261,7 +261,6 @@ export function FlagChoices({
       <ToggleGroup
         aria-label={label}
         variant="outline"
-        size="sm"
         spacing={0}
         value={[selected]}
         onValueChange={(values) => {
@@ -278,11 +277,7 @@ export function FlagChoices({
         }}
       >
         {choices.map((choice) => (
-          <ToggleGroupItem
-            key={choice.label}
-            value={choice.label}
-            className="px-3 aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
-          >
+          <ToggleGroupItem key={choice.label} value={choice.label}>
             {choice.label}
           </ToggleGroupItem>
         ))}
@@ -309,7 +304,7 @@ export function FlagsContext() {
       field="contextSize"
       label="Context size"
       flag="--ctx-size"
-      description="How much text a model keeps in mind. More uses more memory."
+      description="How much text a model keeps in mind. More uses more memory"
       choices={CONTEXT_CHOICES}
       placeholder="Tokens"
     />
@@ -322,7 +317,7 @@ export function FlagsGpuLayers() {
       field="gpuLayers"
       label="GPU layers"
       flag="--n-gpu-layers"
-      description="How much of the model runs on the GPU."
+      description="How much of the model runs on the GPU"
       choices={GPU_LAYER_CHOICES}
       placeholder="Layers"
     />
@@ -335,7 +330,7 @@ export function FlagsParallel() {
       field="parallel"
       label="Parallel requests"
       flag="--parallel"
-      description="Requests served at the same time."
+      description="Requests served at the same time"
       choices={PARALLEL_CHOICES}
       placeholder="Count"
     />
@@ -348,7 +343,7 @@ export function FlagsThreads() {
       field="threads"
       label="CPU threads"
       flag="--threads"
-      description="Threads for work that stays on the CPU."
+      description="Threads for work that stays on the CPU"
       choices={THREAD_CHOICES}
       placeholder="Count"
     />
@@ -361,12 +356,11 @@ export function FlagsFlashAttention() {
     <FlagRow
       label="Flash attention"
       flag="--flash-attn"
-      description="Faster and leaner where the GPU supports it."
+      description="Faster and leaner where the GPU supports it"
     >
       <ToggleGroup
         aria-label="Flash attention"
         variant="outline"
-        size="sm"
         spacing={0}
         value={[draft.flashAttention]}
         onValueChange={(values) => {
@@ -375,11 +369,7 @@ export function FlagsFlashAttention() {
         }}
       >
         {FLASH_ATTENTION.map((option) => (
-          <ToggleGroupItem
-            key={option}
-            value={option}
-            className="px-3 capitalize aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
-          >
+          <ToggleGroupItem key={option} value={option} className="capitalize">
             {option}
           </ToggleGroupItem>
         ))}
@@ -393,8 +383,8 @@ export function FlagsAdvanced() {
   const { draft, change, command } = useFlags();
   const id = useId();
   return (
-    <Collapsible className="overflow-hidden rounded-[10px] border bg-background">
-      <CollapsibleTrigger className="group flex w-full items-center gap-2 px-4 py-3 text-left font-semibold text-sm outline-none hover:bg-pane focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
+    <Collapsible className="overflow-hidden rounded-xl border bg-card">
+      <CollapsibleTrigger className="group flex w-full items-center gap-2 px-4 py-3 text-left font-medium text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
         <ChevronRightIcon
           aria-hidden="true"
           className="size-4 text-muted-foreground transition-transform group-data-[panel-open]:rotate-90 motion-reduce:transition-none"
@@ -405,8 +395,8 @@ export function FlagsAdvanced() {
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="flex flex-col gap-4 border-t px-4 py-3.5">
-          <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-4 border-t px-4 py-4">
+          <div className="flex flex-col gap-2">
             <label htmlFor={id} className="font-medium text-sm">
               Extra arguments
             </label>
@@ -423,7 +413,7 @@ export function FlagsAdvanced() {
               --model, are refused.
             </span>
           </div>
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
               <span className="flex-1 font-medium text-sm">
                 Command Dockyard runs
@@ -445,13 +435,13 @@ export function FlagsSaveBar() {
   return (
     <section
       aria-label="Unsaved changes"
-      className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-[10px] border bg-popover px-4 py-2.5"
+      className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-popover px-4 py-2"
     >
       <span
         className={`mr-auto text-[13px] ${error ? "text-destructive" : ""}`}
         role={error ? "alert" : undefined}
       >
-        {error ?? "You have unsaved changes."}
+        {error ?? "You have unsaved changes"}
       </span>
       <Button variant="ghost" disabled={pending} onClick={discard}>
         Discard

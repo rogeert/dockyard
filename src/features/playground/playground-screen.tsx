@@ -1,4 +1,3 @@
-import { FlaskConicalIcon } from "lucide-react";
 import {
   ServerStartStop,
   useServerControl,
@@ -9,7 +8,6 @@ import {
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
 import { AppShellPanel } from "@/features/shell/app-shell";
@@ -106,9 +104,6 @@ function PlaygroundStopped() {
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <FlaskConicalIcon />
-        </EmptyMedia>
         <EmptyTitle>{words.title}</EmptyTitle>
         <EmptyDescription>
           {status.state === "crashed" ? status.message : words.text}

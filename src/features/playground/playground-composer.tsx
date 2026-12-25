@@ -35,8 +35,8 @@ export function PlaygroundComposer() {
   };
 
   return (
-    <div className="shrink-0 border-t px-6 py-3.5">
-      <div className="mx-auto flex w-full max-w-[820px] flex-col gap-2">
+    <div className="shrink-0 border-t px-6 py-4">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
         <div className="flex items-end gap-2">
           <Textarea
             ref={box}
@@ -61,12 +61,9 @@ export function PlaygroundComposer() {
             </Button>
           )}
         </div>
-        <p className="flex items-center gap-1.5 text-muted-foreground text-xs">
-          <Kbd>{sendKeys}</Kbd> to send
-          <span aria-hidden="true">·</span>
-          <Kbd>Esc</Kbd> to stop
-          <span aria-hidden="true">·</span>
-          Enter adds a line
+        <p className="flex items-center gap-2 text-muted-foreground text-xs">
+          <Kbd>{sendKeys}</Kbd> to send,
+          <Kbd>Esc</Kbd> to stop, Enter for a new line
         </p>
       </div>
     </div>

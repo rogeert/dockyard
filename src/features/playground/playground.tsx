@@ -191,7 +191,7 @@ export function Playground({ children }: { children: ReactNode }) {
 /** The bar above the chat, with whatever the caller puts in it. */
 export function PlaygroundHeader({ children }: { children?: ReactNode }) {
   return (
-    <header className="flex shrink-0 items-center gap-3 border-b px-6 py-3">
+    <header className="flex shrink-0 items-center gap-4 border-b px-6 py-3">
       {children}
     </header>
   );
@@ -201,9 +201,9 @@ export function PlaygroundHeader({ children }: { children?: ReactNode }) {
 export function PlaygroundTitle() {
   const { title, note } = usePlaygroundContext();
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <h2 className="truncate font-semibold text-[15px]">{title}</h2>
-      <p className="truncate text-muted-foreground text-xs">{note}</p>
+    <div className="flex min-w-0 flex-1 flex-col">
+      <h2 className="truncate font-semibold text-sm">{title}</h2>
+      <p className="truncate text-[13px] text-muted-foreground">{note}</p>
     </div>
   );
 }
@@ -231,7 +231,7 @@ export function PlaygroundModelSelect() {
         if (typeof value === "string") selectModel(value);
       }}
     >
-      <SelectTrigger size="sm" aria-label="Model" className="max-w-80">
+      <SelectTrigger aria-label="Model" className="max-w-80">
         <SelectValue placeholder="No models installed" />
       </SelectTrigger>
       <SelectContent>

@@ -1,9 +1,4 @@
-import {
-  ChevronRightIcon,
-  LoaderCircleIcon,
-  MessageSquareDashedIcon,
-  RotateCwIcon,
-} from "lucide-react";
+import { ChevronRightIcon, LoaderCircleIcon, RotateCwIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -80,10 +75,6 @@ export function PlaygroundMessages() {
       >
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-7 text-center">
-            <MessageSquareDashedIcon
-              aria-hidden="true"
-              className="size-6 text-muted-foreground"
-            />
             <p className="max-w-sm text-muted-foreground text-sm">
               {target
                 ? `Write a message to try ${target.label}. The chat is saved on this computer.`
@@ -91,7 +82,7 @@ export function PlaygroundMessages() {
             </p>
           </div>
         ) : (
-          <ol className="mx-auto flex w-full max-w-[820px] flex-col gap-6 px-7 py-6">
+          <ol className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
             {messages.map((message, index) => (
               <li key={message.id} className="flex flex-col">
                 {message.role === "user" ? (
@@ -151,7 +142,7 @@ function FinishedAnnouncement() {
 
 function UserMessage({ text }: { text: string }) {
   return (
-    <div className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-[10px] bg-pane px-3.5 py-2.5 text-sm leading-relaxed">
+    <div className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-xl bg-accent px-3 py-2 text-sm leading-relaxed">
       {text}
     </div>
   );
@@ -198,19 +189,19 @@ function ReplyFooter({
     case "streaming":
       return reply.text === "" ? null : (
         <p className="text-muted-foreground text-xs">
-          {reply.model} · Esc to stop
+          {reply.model}, Esc to stop
         </p>
       );
     case "done":
       return (
         <p className="text-muted-foreground text-xs tabular-nums">
-          {reply.model} · {formatReplyStats(phase.stats)}
+          {reply.model}, {formatReplyStats(phase.stats)}
         </p>
       );
     case "stopped":
       return (
         <div className="flex items-center gap-3 text-muted-foreground text-xs">
-          <span>{reply.model} · Stopped</span>
+          <span>{reply.model}, stopped</span>
           {onRetry ? <RetryButton onRetry={onRetry} /> : null}
         </div>
       );
@@ -240,7 +231,7 @@ function Reasoning({ reply }: { reply: Reply }) {
   const streaming = reply.phase.kind === "streaming";
   const thinking = streaming && reply.thoughtMs === null;
   return (
-    <Collapsible className="group/thought flex flex-col gap-1.5">
+    <Collapsible className="group/thought flex flex-col gap-2">
       <CollapsibleTrigger className="flex w-fit items-center gap-1 rounded-md text-muted-foreground text-xs outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/60">
         <ChevronRightIcon
           aria-hidden="true"
@@ -273,7 +264,7 @@ function PlainText({ text }: { text: string }) {
             // Segments only grow at the end, so the position is a stable key.
             // biome-ignore lint/suspicious/noArrayIndexKey: see above
             key={index}
-            className="overflow-x-auto rounded-md border bg-pane px-3 py-2 font-mono text-xs leading-relaxed"
+            className="overflow-x-auto rounded-lg bg-chrome p-3 font-mono text-xs leading-relaxed"
           >
             {segment.text}
           </pre>

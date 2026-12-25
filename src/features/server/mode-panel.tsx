@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatBytes } from "@/domain/bytes";
 import { modelQuant, modelTitle } from "@/domain/models";
 import {
@@ -21,8 +22,7 @@ import { useModelScan } from "@/queries/models";
 import { useStartServer } from "@/queries/server";
 import { useSaveSettings, useSettings } from "@/queries/settings";
 import { useServer, useServerPrefs } from "@/state/server";
-import { OptionCard, OptionCardGroup } from "./option-card";
-import { SectionCard, SectionHeading } from "./section-card";
+import { SectionCard, SettingRow } from "./section-card";
 import { useStartNow } from "./server-actions";
 import {
   ServerModels,
@@ -35,7 +35,7 @@ export function ModePanel() {
   const settings = useSettings();
   const mode: ServeMode = settings.data?.server.mode ?? "single";
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-4">
       <ModeChoice mode={mode} loaded={settings.data !== undefined} />
       <ServerModels mode={mode}>
         <ServerModelsHeading />
@@ -67,38 +67,42 @@ function ModeChoice({ mode, loaded }: { mode: ServeMode; loaded: boolean }) {
     setNote(
       startIn(saved.server.mode)
         ? null
-        : "Saved. Pick a model below, then start the server.",
+        : "Saved. Pick a model below, then start the server",
     );
   };
 
   return (
-    <SectionCard label="How apps pick a model">
-      <SectionHeading note="Switching restarts the server.">
-        How apps pick a model
-      </SectionHeading>
-      <OptionCardGroup
-        label="How apps pick a model"
-        value={mode}
-        disabled={!loaded || pending}
-        onValueChange={choose}
+    <SectionCard label="How apps pick a model" className="gap-0 divide-y py-1">
+      <SettingRow
+        title="How apps pick a model"
+        description={
+          mode === "router"
+            ? "Apps name the model in each request and it loads on demand. Switching restarts the server"
+            : "One model stays loaded. Requests that name another model get a 404. Switching restarts the server"
+        }
       >
-        <OptionCard
-          value="router"
-          title="All models"
-          description="Apps name the model in each request and Dockyard loads it on demand."
-        />
-        <OptionCard
-          value="single"
-          title="Single model"
-          description="One model stays loaded. Requests that name another model get a 404."
-        />
-      </OptionCardGroup>
+        <ToggleGroup
+          aria-label="How apps pick a model"
+          variant="outline"
+          spacing={0}
+          value={[mode]}
+          disabled={!loaded || pending}
+          onValueChange={(values) => {
+            if (values[0] !== undefined) void choose(values[0]);
+          }}
+        >
+          <ToggleGroupItem value="single">One model</ToggleGroupItem>
+          <ToggleGroupItem value="router">All models</ToggleGroupItem>
+        </ToggleGroup>
+      </SettingRow>
       {error ? (
-        <p role="alert" className="text-destructive text-xs">
+        <p role="alert" className="py-3 text-destructive text-xs">
           {error}
         </p>
       ) : null}
-      {note ? <p className="text-muted-foreground text-xs">{note}</p> : null}
+      {note ? (
+        <p className="py-3 text-muted-foreground text-xs">{note}</p>
+      ) : null}
       {loaded ? (
         mode === "router" ? (
           <RouterLimits />
@@ -130,14 +134,14 @@ function RouterLimits() {
   };
 
   return (
-    <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
-      <div className="flex items-center gap-2.5 text-sm">
-        <span id={labelId} className="font-medium">
-          Keep at most
-        </span>
+    <>
+      <SettingRow
+        title={<span id={labelId}>Models loaded at once</span>}
+        description="At the limit, the least recently used model is unloaded first"
+      >
         <fieldset
           aria-labelledby={labelId}
-          className="m-0 flex items-center overflow-hidden rounded-md border p-0"
+          className="m-0 flex items-center overflow-hidden rounded-md border-0 bg-accent p-0"
         >
           <Button
             variant="ghost"
@@ -151,7 +155,7 @@ function RouterLimits() {
           </Button>
           <output
             aria-live="polite"
-            className="w-9 text-center font-semibold tabular-nums"
+            className="w-9 text-center font-medium tabular-nums"
           >
             {maxLoaded}
           </output>
@@ -166,13 +170,9 @@ function RouterLimits() {
             <PlusIcon />
           </Button>
         </fieldset>
-        <span>models loaded</span>
-      </div>
+      </SettingRow>
       <MemoryCapField key={capMib} capMib={capMib} />
-      <p className="basis-full text-muted-foreground text-xs">
-        At the limit, the least recently used model is unloaded first.
-      </p>
-    </div>
+    </>
   );
 }
 
@@ -199,35 +199,34 @@ function MemoryCapField({ capMib }: { capMib: number }) {
   };
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2.5 text-sm">
-        <label htmlFor={id} className="font-medium">
-          GPU memory cap
-        </label>
-        <Input
-          id={id}
-          inputMode="decimal"
-          value={text}
-          placeholder="None"
-          disabled={pending}
-          aria-invalid={problem !== null}
-          aria-describedby={`${id}-note`}
-          className="h-8 w-20 text-right tabular-nums"
-          onChange={(event) => setText(event.target.value)}
-          onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commit();
-          }}
-        />
-        <span>GB</span>
-      </div>
-      <span
-        id={`${id}-note`}
-        className={`text-xs ${problem ? "text-destructive" : "text-muted-foreground"}`}
-      >
-        {problem ?? "Blank means no cap. Needs an NVIDIA GPU for now."}
-      </span>
-    </div>
+    <SettingRow
+      title={<label htmlFor={id}>GPU memory cap</label>}
+      description={
+        <span
+          id={`${id}-note`}
+          className={problem ? "text-destructive" : undefined}
+        >
+          {problem ?? "Blank means no cap. Needs an NVIDIA GPU for now"}
+        </span>
+      }
+    >
+      <Input
+        id={id}
+        inputMode="decimal"
+        value={text}
+        placeholder="None"
+        disabled={pending}
+        aria-invalid={problem !== null}
+        aria-describedby={`${id}-note`}
+        className="h-8 w-20 text-right tabular-nums"
+        onChange={(event) => setText(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+        }}
+      />
+      <span>GB</span>
+    </SettingRow>
   );
 }
 
@@ -243,8 +242,14 @@ function SingleModelPicker() {
   const chosen = control.target?.complete ? control.target.id : null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2.5 text-sm">
-      <span className="font-medium">Model</span>
+    <SettingRow
+      title="Model"
+      description={
+        live
+          ? "Picking another model restarts the server"
+          : "Used the next time the server starts"
+      }
+    >
       <Select
         value={chosen}
         items={items}
@@ -280,11 +285,6 @@ function SingleModelPicker() {
           ))}
         </SelectContent>
       </Select>
-      <span className="text-muted-foreground text-xs">
-        {live
-          ? "Picking another model restarts the server."
-          : "Used the next time the server starts."}
-      </span>
-    </div>
+    </SettingRow>
   );
 }

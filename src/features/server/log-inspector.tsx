@@ -164,7 +164,7 @@ export function LogInspectorSearch() {
         type="search"
         value={filter.query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search messages and models"
+        placeholder="Search logs"
         aria-label="Search logs"
         className="h-8 pr-28 pl-8"
       />
@@ -180,9 +180,6 @@ export function LogInspectorSearch() {
     </div>
   );
 }
-
-const chipClass =
-  "h-[26px] rounded-full px-2.5 text-xs aria-pressed:bg-accent-soft aria-pressed:text-accent-text";
 
 const LEVEL_CHIPS: { value: LevelFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -212,11 +209,7 @@ export function LogInspectorLevels() {
       }}
     >
       {LEVEL_CHIPS.map((chip) => (
-        <ToggleGroupItem
-          key={chip.value}
-          value={chip.value}
-          className={chipClass}
-        >
+        <ToggleGroupItem key={chip.value} value={chip.value}>
           {chip.label}
           <span className="ml-1 text-muted-foreground tabular-nums">
             {counts[chip.value].toLocaleString("en")}
@@ -235,7 +228,7 @@ export function LogInspectorSources() {
     ...sources,
   ];
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-2">
       <span className="mr-1 text-muted-foreground text-xs">Source</span>
       <ToggleGroup
         aria-label="Source"
@@ -247,11 +240,7 @@ export function LogInspectorSources() {
         onValueChange={(values) => setSource(values[0] ?? "all")}
       >
         {chips.map((chip) => (
-          <ToggleGroupItem
-            key={chip.key}
-            value={chip.key}
-            className={chipClass}
-          >
+          <ToggleGroupItem key={chip.key} value={chip.key}>
             {chip.label}
           </ToggleGroupItem>
         ))}
@@ -261,7 +250,7 @@ export function LogInspectorSources() {
 }
 
 const BAR_TONES: Record<LogLevel, string> = {
-  info: "bg-primary/40",
+  info: "bg-line-strong",
   warn: "bg-warning",
   error: "bg-destructive",
 };
@@ -281,28 +270,28 @@ export function LogInspectorTimeline() {
   return (
     <section
       aria-label="Events over time"
-      className="flex shrink-0 flex-col gap-1.5 rounded-[10px] border bg-background px-3.5 pt-2.5 pb-2"
+      className="flex shrink-0 flex-col gap-2 rounded-xl border bg-card px-4 pt-2 pb-2"
     >
       <div className="flex items-center gap-3 text-muted-foreground text-xs">
-        <span className="flex-1 font-semibold text-foreground">
+        <span className="flex-1 font-medium text-foreground">
           {first
             ? `Events per ${formatSpan(first.endMs - first.startMs)}`
             : "Events"}
         </span>
         {(["info", "warn", "error"] as const).map((level) => (
-          <span key={level} className="inline-flex items-center gap-1.5">
-            <span className={cn("size-2 rounded-[2px]", BAR_TONES[level])} />
+          <span key={level} className="inline-flex items-center gap-2">
+            <span className={cn("size-2 rounded-xs", BAR_TONES[level])} />
             {LEVEL_LABELS[level]}
           </span>
         ))}
       </div>
       {timeline.length === 0 ? (
         <p className="py-3 text-muted-foreground text-xs">
-          Events appear here once the server prints something.
+          Events appear here once the server prints something
         </p>
       ) : (
         <>
-          <div className="flex h-10 items-end gap-[3px]">
+          <div className="flex h-10 items-end gap-1">
             {timeline.map((bucket) => (
               <button
                 key={bucket.startMs}
@@ -311,11 +300,11 @@ export function LogInspectorTimeline() {
                 aria-label={bucketTitle(bucket)}
                 disabled={bucket.firstNotableSeq === null}
                 onClick={() => select(bucket.firstNotableSeq)}
-                className="group flex h-full min-w-0 flex-1 items-end rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+                className="group flex h-full min-w-0 flex-1 items-end rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
               >
                 <span
                   className={cn(
-                    "w-full rounded-[2px] group-enabled:group-hover:opacity-80",
+                    "w-full rounded-xs group-enabled:group-hover:opacity-80",
                     bucket.count === 0
                       ? "h-0.5 bg-border"
                       : BAR_TONES[bucket.worst],
@@ -331,7 +320,7 @@ export function LogInspectorTimeline() {
               </button>
             ))}
           </div>
-          <div className="flex justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
+          <div className="flex justify-between font-mono text-xs text-muted-foreground tabular-nums">
             <span>{first ? formatLogTime(first.startMs) : ""}</span>
             <span>{last ? formatLogTime(last.endMs) : ""}</span>
           </div>
@@ -341,10 +330,10 @@ export function LogInspectorTimeline() {
   );
 }
 
-const LEVEL_PILLS: Record<LogLevel, string> = {
-  info: "bg-muted text-muted-foreground",
-  warn: "bg-warning-soft text-warning",
-  error: "bg-destructive-soft text-destructive",
+const LEVEL_TONES: Record<LogLevel, string> = {
+  info: "text-muted-foreground",
+  warn: "text-warning",
+  error: "text-destructive",
 };
 
 const LEVEL_SHORT: Record<LogLevel, string> = {
@@ -353,14 +342,9 @@ const LEVEL_SHORT: Record<LogLevel, string> = {
   error: "Error",
 };
 
-function LevelPill({ level }: { level: LogLevel }) {
+function LevelText({ level }: { level: LogLevel }) {
   return (
-    <span
-      className={cn(
-        "inline-flex h-[18px] w-[46px] items-center justify-center rounded-full font-sans font-medium text-[11px]",
-        LEVEL_PILLS[level],
-      )}
-    >
+    <span className={cn("w-10 shrink-0 font-sans text-xs", LEVEL_TONES[level])}>
       {LEVEL_SHORT[level]}
     </span>
   );
@@ -376,7 +360,7 @@ function Marked({ text, query }: { text: string; query: string }) {
             // The parts of one string have no identity beyond their order.
             // biome-ignore lint/suspicious/noArrayIndexKey: see above
             key={index}
-            className="rounded-[2px] bg-accent-soft px-px text-accent-text"
+            className="rounded-xs bg-accent-soft px-px text-accent-text"
           >
             {part.text}
           </mark>
@@ -456,7 +440,7 @@ export function LogInspectorLines({ className }: { className?: string }) {
         if (event.deltaY < 0) setFollow(false);
       }}
       className={cn(
-        "min-h-40 min-w-0 flex-1 overflow-auto rounded-[10px] border bg-background font-mono text-[11.5px] leading-[1.6] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "min-h-40 min-w-0 flex-1 overflow-auto rounded-xl border bg-card font-mono text-xs leading-[1.6] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         className,
       )}
     >
@@ -481,14 +465,14 @@ export function LogInspectorLines({ className }: { className?: string }) {
             tabIndex={-1}
             onClick={() => select(line.seq)}
             className={cn(
-              "flex cursor-default items-start gap-2.5 border-border/60 border-b px-3 py-0.5 last:border-b-0 hover:bg-pane aria-selected:bg-accent-soft",
+              "flex cursor-default items-start gap-2 px-3 py-0.5 hover:bg-accent/60 aria-selected:bg-accent",
               wrap ? "" : "h-6 items-center",
             )}
           >
             <span className="w-[60px] shrink-0 text-muted-foreground tabular-nums">
               {formatLogTime(line.atMs)}
             </span>
-            <LevelPill level={line.level} />
+            <LevelText level={line.level} />
             <span className="w-24 shrink-0 truncate text-muted-foreground">
               {line.sourceLabel}
             </span>
@@ -515,17 +499,17 @@ export function LogInspectorDetail({ className }: { className?: string }) {
     <aside
       aria-label="Selected line"
       className={cn(
-        "flex w-[280px] shrink-0 flex-col overflow-auto rounded-[10px] border bg-background",
+        "flex w-[280px] shrink-0 flex-col overflow-auto rounded-xl border bg-card",
         className,
       )}
     >
       {selected ? (
         <>
-          <div className="flex flex-col gap-2 border-b px-3.5 py-3">
+          <div className="flex flex-col gap-2 border-b px-4 py-3">
             <div className="flex items-center gap-2 text-muted-foreground text-xs">
-              <LevelPill level={selected.level} />
+              <LevelText level={selected.level} />
               <span className="font-mono">
-                {formatLogTime(selected.atMs)} · {selected.sourceLabel}
+                {formatLogTime(selected.atMs)}, {selected.sourceLabel}
               </span>
             </div>
             <p className="break-words font-mono text-xs leading-relaxed">
@@ -533,7 +517,7 @@ export function LogInspectorDetail({ className }: { className?: string }) {
             </p>
           </div>
           {selected.fields.length > 0 ? (
-            <dl className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-x-2.5 gap-y-1.5 px-3.5 py-2.5 text-xs">
+            <dl className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-x-2 gap-y-2 px-4 py-2 text-xs">
               {selected.fields.map((field) => (
                 <FieldRow
                   key={`${field.label}:${field.value}`}
@@ -544,12 +528,12 @@ export function LogInspectorDetail({ className }: { className?: string }) {
             </dl>
           ) : null}
           {selected.hint ? (
-            <div className="mx-3.5 mb-1 rounded-md border bg-pane p-2.5 text-xs leading-relaxed">
-              <strong className="font-semibold">What to do. </strong>
+            <div className="mx-4 mb-1 rounded-md bg-accent p-2 text-xs leading-relaxed">
+              <strong className="font-medium">What to do. </strong>
               {selected.hint}
             </div>
           ) : null}
-          <div className="flex flex-wrap gap-1.5 px-3.5 py-3">
+          <div className="flex flex-wrap gap-2 px-4 py-3">
             <CopyAction size="xs" getText={() => selected.raw}>
               Copy line
             </CopyAction>
@@ -562,7 +546,7 @@ export function LogInspectorDetail({ className }: { className?: string }) {
           </div>
         </>
       ) : (
-        <p className="p-3.5 text-muted-foreground text-sm">
+        <p className="p-4 text-muted-foreground text-sm">
           Pick a line, or a bar in the timeline, to see it in full.
         </p>
       )}
@@ -592,7 +576,7 @@ export function LogInspectorFooter() {
     : exported.data
       ? `Saved to ${exported.data}`
       : exported.isSuccess
-        ? "Export cancelled."
+        ? "Export cancelled"
         : null;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -623,7 +607,6 @@ export function LogInspectorFooter() {
       </span>
       <Button
         variant="outline"
-        size="lg"
         disabled={exported.isPending}
         onClick={() => exported.mutate()}
       >

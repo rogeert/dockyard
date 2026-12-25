@@ -71,7 +71,7 @@ export function SettingsGeneral() {
       <SettingsCard title="Startup">
         <SettingsRow
           label="Open Dockyard when you sign in"
-          description="Starts hidden in the tray."
+          description="Starts hidden in the tray"
         >
           <Switch
             aria-label="Open Dockyard when you sign in"
@@ -83,7 +83,7 @@ export function SettingsGeneral() {
         <SettingsRow
           divided
           label="Start the server when Dockyard opens"
-          description="Uses the last mode; single mode loads the last model you used."
+          description="Uses the last mode; single mode loads the last model you used"
         >
           <Switch
             aria-label="Start the server when Dockyard opens"
@@ -100,7 +100,7 @@ export function SettingsGeneral() {
       <SettingsCard title="Memory">
         <SettingsRow
           label="Unload idle models"
-          description="The next request loads the model again. Applies the next time the server starts."
+          description="The next request loads the model again. Applies the next time the server starts"
         >
           <Select
             value={general.idleUnloadMinutes}
@@ -157,14 +157,14 @@ function ModelUpdatesCard({
 
   const lastChecked =
     checkedAt === null
-      ? "Not checked yet."
-      : `Last checked ${formatAge(checkedAt / 1000, now)}.`;
+      ? "Not checked yet"
+      : `Last checked ${formatAge(checkedAt / 1000, now)}`;
 
   return (
     <SettingsCard title="Model updates">
       <SettingsRow
         label="Check for model updates every day"
-        description="Compares your models with Hugging Face. Nothing downloads without you."
+        description="Compares your models with Hugging Face. Nothing downloads without you"
       >
         <Switch
           aria-label="Check for model updates every day"
@@ -185,13 +185,13 @@ function ModelUpdatesCard({
           ) : check.isSuccess || checkedAt !== null ? (
             <span role="status">
               {found === 0
-                ? "Everything is up to date."
-                : `${found} ${found === 1 ? "update" : "updates"} found. `}
+                ? "Everything is up to date"
+                : `${found} ${found === 1 ? "update" : "updates"} found `}
               {found > 0 ? (
                 <Button
                   variant="link"
                   size="xs"
-                  className="h-auto p-0 text-xs"
+                  className="h-auto p-0 text-[13px]"
                   onClick={() => showSection("models")}
                 >
                   View in Models

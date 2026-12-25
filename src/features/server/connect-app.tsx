@@ -104,7 +104,7 @@ export function ConnectAppHeading() {
   const { hasKey } = useConnect();
   return (
     <SectionHeading
-      note={`Filled in with your address${hasKey ? ", key" : ""} and model.`}
+      note={`Filled in with your address${hasKey ? ", key" : ""} and model`}
     >
       Connect an app
     </SectionHeading>
@@ -134,7 +134,7 @@ export function ConnectAppTabs() {
 export function ConnectAppSteps() {
   const { shown } = useConnect();
   return (
-    <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-[13px] leading-relaxed marker:text-muted-foreground">
+    <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-[13px] marker:text-muted-foreground">
       {shown.steps.map((step) => (
         <li key={step}>{step}</li>
       ))}
@@ -145,7 +145,7 @@ export function ConnectAppSteps() {
 export function ConnectAppCode() {
   const { app, setup, shown } = useConnect();
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <CodeBlock label={`${CLIENT_LABELS[app]} setup`}>{shown.code}</CodeBlock>
       <div className="flex justify-end">
         <CopyButton
@@ -190,7 +190,7 @@ export function ConnectAppModel() {
         </SelectContent>
       </Select>
       {modelNames.length === 0 ? (
-        <span>Download a model and it appears here.</span>
+        <span>Download a model and it appears here</span>
       ) : null}
     </div>
   );

@@ -32,7 +32,7 @@ export function PlaygroundSaveNotice() {
 }
 
 const WORDS = {
-  stopped: "Start the server to continue this chat.",
+  stopped: "Start the server to continue this chat",
   starting: "The server is starting. You can keep reading.",
   stopping: "The server is stopping. Start it again once it has stopped.",
   crashed: "The server stopped unexpectedly. Start it again to continue.",
@@ -46,8 +46,8 @@ export function PlaygroundResume() {
   const modelId = usePlayground((s) => s.modelId);
   const control = useServerControl(modelId);
   return (
-    <div className="shrink-0 border-t bg-pane px-6 py-3">
-      <div className="mx-auto flex w-full max-w-[820px] items-center gap-3">
+    <div className="shrink-0 border-t px-6 py-3">
+      <div className="mx-auto flex w-full max-w-3xl items-center gap-3">
         <p className="min-w-0 flex-1 text-muted-foreground text-sm">
           {WORDS[status.state]}
           {control.error ? (

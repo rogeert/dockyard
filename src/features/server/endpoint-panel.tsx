@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   ALL_INTERFACES_HOST,
   endpointUrl,
@@ -23,8 +24,7 @@ import {
   ConnectAppSteps,
   ConnectAppTabs,
 } from "./connect-app";
-import { OptionCard, OptionCardGroup } from "./option-card";
-import { SectionCard, SectionHeading } from "./section-card";
+import { SectionCard, SettingRow } from "./section-card";
 import { useStartNow } from "./server-actions";
 
 /** The "Endpoint" tab: where apps connect, who may, and how to try it. */
@@ -41,7 +41,7 @@ export function EndpointPanel() {
     );
   }
   return (
-    <div className="grid grid-cols-1 items-start gap-3.5 2xl:grid-cols-[5fr_6fr]">
+    <div className="grid grid-cols-1 items-start gap-4 2xl:grid-cols-[5fr_6fr]">
       <AccessCard settings={settings.data} />
       <ConnectApp settings={settings.data}>
         <ConnectAppHeading />
@@ -60,22 +60,15 @@ function AddressRow({ settings }: { settings: Settings }) {
   const installed = (scan.data?.models ?? []).filter((m) => m.complete).length;
   const count = settings.server.mode === "router" ? installed : 1;
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="font-medium text-muted-foreground text-xs">Address</span>
-      <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-md border bg-pane px-3 py-1.5 font-mono text-sm">
-          {url}
-        </code>
-        <CopyButton text={url} label="Copy the address" />
-      </div>
-      <p className="text-muted-foreground text-xs">
-        OpenAI compatible. GET /v1/models lists {count}{" "}
-        {count === 1 ? "model" : "models"}.
-        {settings.server.mode === "router"
-          ? " Apps choose one with the model field."
-          : ""}
-      </p>
-    </div>
+    <SettingRow
+      title="Address"
+      description={`OpenAI compatible. GET /v1/models lists ${count} ${count === 1 ? "model" : "models"}`}
+    >
+      <code className="min-w-0 truncate rounded-md bg-accent px-2 py-1 font-mono text-xs leading-5">
+        {url}
+      </code>
+      <CopyButton text={url} label="Copy the address" />
+    </SettingRow>
   );
 }
 
@@ -118,37 +111,29 @@ function AccessCard({ settings }: { settings: Settings }) {
   };
 
   return (
-    <SectionCard label="Who can connect" className="gap-3.5">
-      <SectionHeading note="Applies the next time the server starts.">
-        Who can connect
-      </SectionHeading>
-      <OptionCardGroup
-        label="Who can connect"
-        value={lan ? "lan" : "local"}
-        disabled={pending || regenerate.isPending}
-        onValueChange={(value) => void choose(value)}
+    <SectionCard label="Who can connect" className="gap-0 divide-y py-1">
+      <SettingRow
+        title="Who can connect"
+        description={
+          lan
+            ? "Listens on 0.0.0.0, so phones and other computers on your network can connect"
+            : "Listens on 127.0.0.1, so nothing else on your network can connect"
+        }
       >
-        <OptionCard
-          value="local"
-          title="This computer only"
-          description={
-            <>
-              Listens on <span className="font-mono">127.0.0.1</span>. Nothing
-              else on your network can connect.
-            </>
-          }
-        />
-        <OptionCard
-          value="lan"
-          title="Devices on my network"
-          description={
-            <>
-              Listens on <span className="font-mono">0.0.0.0</span>. Phones and
-              other computers on your network can connect.
-            </>
-          }
-        />
-      </OptionCardGroup>
+        <ToggleGroup
+          aria-label="Who can connect"
+          variant="outline"
+          spacing={0}
+          value={[lan ? "lan" : "local"]}
+          disabled={pending || regenerate.isPending}
+          onValueChange={(values) => {
+            if (values[0] !== undefined) void choose(values[0]);
+          }}
+        >
+          <ToggleGroupItem value="local">This computer</ToggleGroupItem>
+          <ToggleGroupItem value="lan">My network</ToggleGroupItem>
+        </ToggleGroup>
+      </SettingRow>
       <AddressRow settings={settings} />
       <PortField key={settings.server.port} port={settings.server.port} />
       {lan ? (
@@ -158,14 +143,14 @@ function AccessCard({ settings }: { settings: Settings }) {
         />
       ) : null}
       {error ? (
-        <p role="alert" className="text-destructive text-xs">
+        <p role="alert" className="py-3 text-destructive text-xs">
           {error}
         </p>
       ) : null}
       {stale ? (
-        <div className="flex items-center gap-3 rounded-md bg-pane px-3 py-2 text-sm">
+        <div className="flex items-center gap-3 py-3">
           <span className="flex-1 text-muted-foreground">
-            The running server still uses the old settings.
+            The running server still uses the old settings
           </span>
           <Button
             size="sm"
@@ -198,38 +183,39 @@ function PortField({ port }: { port: number }) {
   };
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2.5 text-sm">
-        <label htmlFor={id} className="font-medium">
-          Port
-        </label>
-        <Input
-          id={id}
-          inputMode="numeric"
-          value={text}
-          disabled={pending}
-          aria-invalid={problem !== null}
-          aria-describedby={problem ? `${id}-problem` : undefined}
-          className="h-8 w-24 font-mono tabular-nums"
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commit();
-          }}
-        />
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pending || problem !== null || !dirty}
-          onClick={commit}
-        >
-          Save port
-        </Button>
-      </div>
-      {problem ? (
-        <span id={`${id}-problem`} className="text-destructive text-xs">
-          {problem}
-        </span>
-      ) : null}
-    </div>
+    <SettingRow
+      title={<label htmlFor={id}>Port</label>}
+      description={
+        problem ? (
+          <span id={`${id}-problem`} className="text-destructive">
+            {problem}
+          </span>
+        ) : (
+          "Changes here apply the next time the server starts"
+        )
+      }
+    >
+      <Input
+        id={id}
+        inputMode="numeric"
+        value={text}
+        disabled={pending}
+        aria-invalid={problem !== null}
+        aria-describedby={problem ? `${id}-problem` : undefined}
+        className="h-8 w-24 font-mono tabular-nums"
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+        }}
+      />
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={pending || problem !== null || !dirty}
+        onClick={commit}
+      >
+        Save port
+      </Button>
+    </SettingRow>
   );
 }

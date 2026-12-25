@@ -1,6 +1,7 @@
 import { ExternalLinkIcon, PowerIcon } from "lucide-react";
 import { createContext, use, useEffect, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
+import { HoldBar, HullChip } from "@/components/hold";
 import {
   ServerStartStop,
   useServerControl,
@@ -16,6 +17,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { resolveMode } from "@/domain/appearance";
 import { formatBytes } from "@/domain/bytes";
+import { hullFor } from "@/domain/hold";
 import { meterPercent, meterText } from "@/domain/meter";
 import { type LocalModel, modelTitle } from "@/domain/models";
 import {
@@ -31,6 +33,7 @@ import { queryClient } from "@/lib/query-client";
 import { hideTrayPanel, quitApp, showMainWindow } from "@/lib/tauri/tray";
 import { watchFocus } from "@/lib/tauri/window";
 import { useSystemDark } from "@/lib/use-system-dark";
+import { useHold, useHullColours } from "@/queries/hold";
 import { queryKeys } from "@/queries/keys";
 import { useModelScan } from "@/queries/models";
 import { useModelAction, useServerConnection } from "@/queries/server";
@@ -41,13 +44,6 @@ import { useServer, useServerPrefs } from "@/state/server";
 import { useSystem } from "@/state/system";
 
 const TILES = ["cpu", "memory", "gpu", "gpuMemory"] as const;
-
-const BAR_TONES: Record<(typeof TILES)[number], string> = {
-  cpu: "bg-series-cpu",
-  memory: "bg-series-ram",
-  gpu: "bg-series-gpu",
-  gpuMemory: "bg-series-vram",
-};
 
 /** The most free slots drawn, so the panel keeps its size. */
 const MAX_SLOTS_SHOWN = 4;
@@ -134,7 +130,7 @@ export function TrayPanel() {
   return (
     <TrayContext value={{ models, choice, setChoice: setPicked }}>
       <TooltipProvider delay={400}>
-        <main className="flex h-screen flex-col overflow-hidden rounded-[12px] border bg-background text-foreground">
+        <main className="flex h-screen flex-col overflow-hidden rounded-2xl border bg-background text-foreground">
           <TrayHeader />
           <TrayServer />
           <TrayUsage />
@@ -148,7 +144,7 @@ export function TrayPanel() {
 
 function TrayHeader() {
   return (
-    <header className="flex items-center gap-[9px] pt-3.5 pr-3.5 pb-2.5 pl-4">
+    <header className="flex items-center gap-2 pt-4 pr-4 pb-2 pl-4">
       <svg
         width="20"
         height="20"
@@ -182,10 +178,11 @@ function TrayHeader() {
           className="fill-muted-foreground"
         />
       </svg>
-      <span className="flex-1 font-bold text-[15px]">Dockyard</span>
+      <span className="flex-1 font-semibold text-sm">Dockyard</span>
       <Button
         variant="ghost"
-        className="size-[30px] rounded-full bg-pane p-0 text-muted-foreground"
+        size="icon-sm"
+        className="text-muted-foreground"
         aria-label="Open Dockyard"
         title="Open Dockyard"
         onClick={() => showMainWindow()}
@@ -194,7 +191,8 @@ function TrayHeader() {
       </Button>
       <Button
         variant="ghost"
-        className="size-[30px] rounded-full bg-pane p-0 text-muted-foreground"
+        size="icon-sm"
+        className="text-muted-foreground"
         aria-label="Quit Dockyard"
         title="Quit Dockyard (stops the server)"
         onClick={() => quitApp()}
@@ -219,20 +217,17 @@ function TrayServer() {
       : endpointUrl(status.model);
 
   return (
-    <section
-      aria-label="Server"
-      className="mx-2.5 flex flex-col gap-2.5 rounded-xl bg-pane p-3.5"
-    >
+    <section aria-label="Server" className="flex flex-col gap-2 px-4 pt-1 pb-4">
       <div className="flex items-center gap-2">
         <span
           aria-hidden="true"
-          className={`size-[9px] shrink-0 rounded-full ${DOT_TONES[status.state]}`}
+          className={`size-2 shrink-0 rounded-full ${DOT_TONES[status.state]}`}
         />
-        <span role="status" className="min-w-0 truncate font-bold text-base">
+        <span role="status" className="min-w-0 truncate font-semibold text-sm">
           {STATUS_LABELS[status.state]}
         </span>
         <span className="flex-1" />
-        <span className="rounded-md bg-accent-soft px-2 py-[3px] font-semibold text-accent-text text-xs">
+        <span className="text-muted-foreground text-xs">
           {MODE_NAMES[mode]}
         </span>
       </div>
@@ -253,11 +248,7 @@ function TrayServer() {
             (status.state === "crashed" ? status.message : null)}
         </p>
       ) : null}
-      <ServerStartStop
-        control={control}
-        size="lg"
-        className="h-10 w-full rounded-[10px] font-semibold text-sm"
-      />
+      <ServerStartStop control={control} className="w-full" />
     </section>
   );
 }
@@ -271,22 +262,18 @@ function TrayUsage() {
   return (
     <section
       aria-label="Usage"
-      className="mx-2.5 mt-2.5 grid grid-cols-2 gap-2"
+      className="grid grid-cols-2 gap-x-6 gap-y-3 border-t px-4 py-3"
     >
       {tiles.map((reading) => {
-        const tone = TILES.find((key) => key === reading.key);
         const percent = meterPercent(reading);
         return (
-          <div
-            key={reading.key}
-            className="flex flex-col gap-1.5 rounded-xl bg-pane px-3 py-2.5"
-          >
-            <div className="flex items-baseline justify-between gap-1.5">
+          <div key={reading.key} className="flex flex-col gap-1">
+            <div className="flex items-baseline justify-between gap-2">
               <span className="text-muted-foreground text-xs">
                 {reading.label}
               </span>
               <span
-                className="font-bold tabular-nums"
+                className="font-medium text-[13px] tabular-nums"
                 title={
                   reading.value === null
                     ? reading.note
@@ -304,10 +291,10 @@ function TrayUsage() {
               aria-valuemax={100}
               aria-valuenow={Math.round(percent)}
               aria-valuetext={meterText(reading)}
-              className="h-[5px] overflow-hidden rounded-[3px] bg-border"
+              className="h-1 overflow-hidden rounded-xs bg-border"
             >
               <div
-                className={`h-full rounded-[3px] ${tone ? BAR_TONES[tone] : "bg-primary"}`}
+                className="h-full rounded-xs bg-muted-foreground"
                 style={{ width: `${percent}%` }}
               />
             </div>
@@ -326,6 +313,8 @@ function TrayModels() {
   const routerModels = useServer((s) => s.models);
   const scan = useModelScan();
   const action = useModelAction();
+  const hold = useHold();
+  const colours = useHullColours();
   const router = settings.data?.server.mode === "router";
   const running = status.state === "running" && isRouter(status);
   const active = activeModels(routerModels);
@@ -339,9 +328,9 @@ function TrayModels() {
     return (
       <section
         aria-label="Model"
-        className="flex min-h-0 flex-1 flex-col gap-1.5 px-4 pt-3.5"
+        className="flex min-h-0 flex-1 flex-col gap-2 border-t px-4 pt-3"
       >
-        <h2 className="font-semibold text-muted-foreground text-xs">Serving</h2>
+        <h2 className="font-medium text-muted-foreground text-xs">Serving</h2>
         {models.length > 0 ? (
           <Select
             value={choice}
@@ -350,10 +339,7 @@ function TrayModels() {
               if (typeof value === "string") setChoice(value);
             }}
           >
-            <SelectTrigger
-              aria-label="Model to serve"
-              className="h-[34px] w-full bg-background"
-            >
+            <SelectTrigger aria-label="Model to serve" className="w-full">
               <SelectValue placeholder="Pick a model" />
             </SelectTrigger>
             <SelectContent>
@@ -376,9 +362,9 @@ function TrayModels() {
   return (
     <section
       aria-label="Loaded now"
-      className="flex min-h-0 flex-1 flex-col pt-3.5"
+      className="flex min-h-0 flex-1 flex-col border-t pt-3"
     >
-      <div className="flex items-center px-4 pb-1.5 font-semibold text-muted-foreground text-xs">
+      <div className="flex items-center px-4 pb-2 font-medium text-muted-foreground text-xs">
         <h2 className="flex-1">Loaded now</h2>
         {running && slots > 0 ? (
           <span className="font-medium">
@@ -386,21 +372,21 @@ function TrayModels() {
           </span>
         ) : null}
       </div>
-      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto px-2">
+      {hold.total !== null && active.length > 0 ? (
+        <HoldBar hold={hold} colours={colours} className="mx-4 mb-1 h-6" />
+      ) : null}
+      <ul className="flex min-h-0 flex-1 flex-col overflow-auto px-4">
         {active.map((entry) => {
           const local = scan.data?.models.find((m) => m.id === entry.id);
           const name = local ? modelTitle(local) : entry.alias;
           const pending = action.isPending && action.variables?.id === entry.id;
           return (
-            <li
-              key={entry.id}
-              className="flex h-[38px] shrink-0 items-center gap-2.5 rounded-lg py-0 pr-1.5 pl-2.5"
-            >
-              <span
-                aria-hidden="true"
-                className="size-2 shrink-0 rounded-full bg-primary"
+            <li key={entry.id} className="flex h-8 shrink-0 items-center gap-2">
+              <HullChip
+                colour={colours.get(entry.id) ?? hullFor(entry.id)}
+                filled={entry.state !== "loading"}
               />
-              <span className="min-w-0 flex-1 truncate font-semibold">
+              <span className="min-w-0 flex-1 truncate text-[13px]">
                 {name}
               </span>
               <span className="text-muted-foreground text-xs tabular-nums">
@@ -414,7 +400,7 @@ function TrayModels() {
               </span>
               <Button
                 variant="outline"
-                className="h-[26px] rounded-md px-[9px] text-xs"
+                size="xs"
                 disabled={pending || entry.state === "loading"}
                 onClick={() =>
                   action.mutate({ id: entry.id, action: "unload" })
@@ -430,17 +416,18 @@ function TrayModels() {
           <li
             // biome-ignore lint/suspicious/noArrayIndexKey: identical empty slots have no identity.
             key={index}
-            className="mx-0.5 flex h-[38px] shrink-0 items-center rounded-lg border border-line-strong border-dashed px-2.5 text-muted-foreground text-xs"
+            className="flex h-8 shrink-0 items-center gap-2 text-[13px] text-muted-foreground"
           >
-            Free slot, loads on the next request
+            <HullChip colour={1} filled={false} />
+            Free, loads on the next request
           </li>
         ))}
         {active.length === 0 && free === 0 ? (
-          <li className="px-2.5 py-2 text-[13px] text-muted-foreground">
+          <li className="py-2 text-[13px] text-muted-foreground">
             {running
-              ? "Nothing loaded. Memory and GPU are free."
+              ? "Nothing loaded. Memory and GPU are free"
               : models.length > 0
-                ? `Apps can use any of your ${models.length} models by name.`
+                ? `Apps can use any of your ${models.length} models by name`
                 : "No models yet. Open Dockyard to download one."}
           </li>
         ) : null}
@@ -451,19 +438,15 @@ function TrayModels() {
 
 function TrayFooter() {
   return (
-    <footer className="mt-2 flex gap-1.5 border-t p-2.5">
+    <footer className="mt-2 flex gap-2 border-t px-4 py-3">
       <Button
         variant="secondary"
-        className="h-[34px] flex-1 rounded-lg font-medium"
+        className="flex-1"
         onClick={() => showMainWindow()}
       >
         Open Dockyard
       </Button>
-      <Button
-        variant="secondary"
-        className="h-[34px] rounded-lg font-medium"
-        onClick={() => showMainWindow("settings")}
-      >
+      <Button variant="secondary" onClick={() => showMainWindow("settings")}>
         Settings
       </Button>
     </footer>

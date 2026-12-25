@@ -5,6 +5,8 @@
 @import "@fontsource-variable/jetbrains-mono";
 
 @custom-variant dark (&:is(.dark *));
+/* A window too narrow for the full sidebar: it shrinks to a row of icons. */
+@custom-variant narrow (@media (width < 900px));
 
 @theme inline {
   --font-heading: "Inter Variable", sans-serif;
@@ -13,46 +15,15 @@
   --color-pane: var(--pane);
   --color-line-strong: var(--line-strong);
   --color-chrome: var(--chrome);
-  --color-chrome-raised: var(--chrome-raised);
-  --color-chrome-raised-2: var(--chrome-raised-2);
-  --color-chrome-card: var(--chrome-card);
-  --color-chrome-foreground: var(--chrome-foreground);
-  --color-chrome-strong: var(--chrome-strong);
-  --color-chrome-muted: var(--chrome-muted);
-  --color-chrome-danger: var(--chrome-danger);
   --color-success-soft: var(--success-soft);
   --color-warning-soft: var(--warning-soft);
   --color-destructive-soft: var(--destructive-soft);
   --color-destructive-fill: var(--destructive-fill);
-  --color-series-cpu: var(--series-cpu);
-  --color-series-ram: var(--series-ram);
-  --color-series-gpu: var(--series-gpu);
-  --color-series-vram: var(--series-vram);
-  --color-series-disk: var(--series-disk);
-  --color-series-temp: var(--series-temp);
-  --color-log: var(--log);
-  --color-log-foreground: var(--log-foreground);
-  --color-log-muted: var(--log-muted);
-  --color-log-line: var(--log-line);
-  --color-rail: var(--rail);
   --color-accent-soft: var(--accent-soft);
   --color-accent-text: var(--accent-text);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-window-close: var(--window-close);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -71,91 +42,69 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1.125rem;
+  --radius-4xl: 1.375rem;
 }
 
 /*
  * Dockyard palette. Three neutral themes (data-palette: harbor, graphite,
  * slate) in light and dark (.dark), and four accents (data-accent: ember,
- * cobalt, moss, signal), all on <html>. The title bar and sidebar ("chrome")
- * stay dark in both modes; pages float on it as rounded panels. Text colours
+ * cobalt, moss, signal), all on <html>. Each theme is four steps: the chrome
+ * behind everything, the page panels, the cards on them, and the raised
+ * surface for controls and selections. Colour is kept for the containers
+ * (--hull-*), which stand for models in memory, and the accent. Text colours
  * are checked for WCAG AA against the backgrounds they sit on.
  */
 :root {
-  --radius: 0.375rem;
+  --radius: 0.5rem;
   /* The Windows close-button red, which people recognise on sight. */
   --window-close: #c42b1c;
 
   /* Harbor, light */
-  --background: #fdfcfa;
-  --pane: #f5f4f1;
-  --rail: #efefec;
-  --border: #e2e2de;
-  --line-strong: #c3c3bd;
-  --foreground: #1a1a19;
-  --muted-foreground: #5e6064;
-  --accent: #ededea;
-  --chrome: #1c1c1e;
+  --chrome: #f0f0ef;
+  --background: #ffffff;
+  --card: #f8f8f7;
+  --raised: #e4e4e2;
+  --foreground: #1a1a1b;
+  --secondary-foreground: #515257;
+  --muted-foreground: #5f6065;
+  --border: rgb(26 26 27 / 10%);
+  --input: rgb(26 26 27 / 18%);
+  --line-strong: #8a8b90;
 
-  --card: var(--background);
+  --pane: var(--card);
   --card-foreground: var(--foreground);
   --popover: var(--background);
   --popover-foreground: var(--foreground);
-  --secondary: var(--accent);
-  --secondary-foreground: var(--foreground);
-  --muted: var(--pane);
+  --secondary: var(--raised);
+  --muted: var(--raised);
+  --accent: var(--raised);
   --accent-foreground: var(--foreground);
-  --input: var(--border);
 
-  --chrome-raised: #2a2a2e;
-  --chrome-raised-2: #34343a;
-  --chrome-card: #232326;
-  --chrome-foreground: #d4d4d8;
-  --chrome-strong: #ececee;
-  --chrome-muted: #8e8e95;
-  --chrome-danger: #ff8f8f;
-
-  --success: #1f7a3a;
-  --success-soft: #e6f3ea;
-  --warning: #8a6100;
-  --warning-soft: #f8efd9;
+  --success: #1b7437;
+  --success-soft: #e3f1e7;
+  --warning: #835c00;
+  --warning-soft: #f7eed8;
   --destructive: #b42318;
   --destructive-soft: #fbeae8;
   --destructive-fill: #b42318;
-  --series-cpu: #2f5bd3;
-  --series-ram: #7e3fb8;
-  --series-gpu: #1f7a3a;
-  --series-vram: #8a6100;
-  --series-disk: #5e6064;
-  --series-temp: #c2410c;
-  --chart-1: var(--series-cpu);
-  --chart-2: var(--series-ram);
-  --chart-3: var(--series-gpu);
-  --chart-4: var(--series-vram);
-  --chart-5: var(--series-temp);
 
-  --log: #232326;
-  --log-foreground: #d9dadf;
-  --log-muted: #8b8e96;
-  --log-line: #34343a;
-
-  --sidebar: var(--chrome);
-  --sidebar-foreground: var(--chrome-foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--chrome-raised);
-  --sidebar-accent-foreground: var(--chrome-strong);
-  --sidebar-border: var(--chrome-raised);
-  --sidebar-ring: var(--ring);
+  /* Containers, the same in both modes: white text passes on each. */
+  --hull-1: #2f6aa8;
+  --hull-2: #946510;
+  --hull-3: #8a4a78;
+  --hull-4: #55606e;
+  --hull-5: #a8472f;
+  --hull-6: #1f7a70;
 
   /* Ember, light */
-  --primary: #d93036;
+  --primary: #c9292f;
   --primary-foreground: #ffffff;
   --accent-soft: #fdecec;
   --accent-text: #b8262c;
@@ -163,26 +112,14 @@
 }
 
 :root[data-palette="graphite"] {
-  --background: #ffffff;
-  --pane: #fafafa;
-  --rail: #f4f4f5;
-  --border: #e4e4e7;
-  --line-strong: #c4c4ca;
-  --foreground: #18181b;
-  --muted-foreground: #52525b;
-  --accent: #f0f0f2;
-  --chrome: #18181b;
+  --chrome: #f4f4f5;
+  --card: #fafafa;
+  --raised: #e4e4e7;
 }
 :root[data-palette="slate"] {
-  --background: #f8fafc;
-  --pane: #f1f5f9;
-  --rail: #e7edf3;
-  --border: #d9e1ea;
-  --line-strong: #b4c0ce;
-  --foreground: #0f172a;
-  --muted-foreground: #475569;
-  --accent: #e9eef4;
-  --chrome: #121922;
+  --chrome: #e9eef3;
+  --card: #f5f8fa;
+  --raised: #e3e9ef;
 }
 
 :root[data-accent="cobalt"] {
@@ -196,22 +133,24 @@
   --accent-text: #456d1b;
 }
 :root[data-accent="signal"] {
-  --primary: #8a6d00;
+  --primary: #806500;
   --accent-soft: #f8f1d6;
-  --accent-text: #7a6000;
+  --accent-text: #755d00;
 }
 
 .dark {
   /* Harbor, dark */
-  --background: #1f1f22;
-  --pane: #27272b;
-  --rail: #161719;
-  --border: #323236;
-  --line-strong: #4a4d55;
-  --foreground: #f1f1f2;
-  --muted-foreground: #a3a6ad;
-  --accent: #26272c;
-  --chrome: #111113;
+  --chrome: #0f0f10;
+  --background: #171718;
+  --card: #1d1d1f;
+  --raised: #29292c;
+  --foreground: #ededee;
+  --secondary-foreground: #adadb2;
+  --muted-foreground: #96969c;
+  --border: rgb(237 237 238 / 9%);
+  --input: rgb(237 237 238 / 16%);
+  --line-strong: #6c6c73;
+  --popover: var(--card);
 
   --success: #7bd88f;
   --success-soft: rgb(123 216 143 / 14%);
@@ -219,14 +158,7 @@
   --warning-soft: rgb(242 196 90 / 14%);
   --destructive: #ff8f8f;
   --destructive-soft: rgb(255 143 143 / 12%);
-  --destructive-fill: #d93d3d;
-  --series-cpu: #8ab4ff;
-  --series-ram: #c79bf2;
-  --series-gpu: #7bd88f;
-  --series-vram: #f2c45a;
-  --series-disk: #a3a6ad;
-  --series-temp: #ff9f80;
-  --log: #161618;
+  --destructive-fill: #c93636;
 
   /* Ember, dark */
   --primary: #ff6b6b;
@@ -235,26 +167,16 @@
   --accent-text: #ff8f8f;
 }
 .dark[data-palette="graphite"] {
-  --background: #131316;
-  --pane: #18181b;
-  --rail: #0f0f11;
-  --border: #27272a;
-  --line-strong: #46464d;
-  --foreground: #fafafa;
-  --muted-foreground: #a1a1aa;
-  --accent: #202024;
   --chrome: #0b0b0d;
+  --background: #131316;
+  --card: #19191c;
+  --raised: #242428;
 }
 .dark[data-palette="slate"] {
-  --background: #0f141b;
-  --pane: #131a22;
-  --rail: #0b1016;
-  --border: #1f2a36;
-  --line-strong: #3a4a5c;
-  --foreground: #e2e8f0;
-  --muted-foreground: #94a3b8;
-  --accent: #18212b;
-  --chrome: #090d12;
+  --chrome: #0a0e13;
+  --background: #10151c;
+  --card: #161c24;
+  --raised: #212a34;
 }
 .dark[data-accent="cobalt"] {
   --primary: #7aa2ff;
@@ -275,44 +197,58 @@
   --accent-text: #f6dc7f;
 }
 
-/* Swatches show each accent's light and dark shade side by side, and each
- * theme's background, pane and chrome, so a choice does not depend on the
- * mode shown right now. */
 @layer components {
+  /* A model in memory: a container with ribs, coloured by --hull. */
+  .hull {
+    background-color: var(--hull);
+    background-image: repeating-linear-gradient(
+      90deg,
+      rgb(0 0 0 / 13%) 0 2px,
+      transparent 2px 10px
+    );
+    color: #ffffff;
+  }
+
+  /* Swatches show each accent's light and dark shade side by side, and each
+   * theme's light and dark surfaces, so a choice does not depend on the mode
+   * shown right now. */
   .accent-swatch[data-swatch="ember"] {
-    background: linear-gradient(135deg, #d93036 50%, #ff6b6b 50%);
+    background: linear-gradient(90deg, #c9292f 50%, #ff6b6b 50%);
   }
   .accent-swatch[data-swatch="cobalt"] {
-    background: linear-gradient(135deg, #2f5bd3 50%, #7aa2ff 50%);
+    background: linear-gradient(90deg, #2f5bd3 50%, #7aa2ff 50%);
   }
   .accent-swatch[data-swatch="moss"] {
-    background: linear-gradient(135deg, #4d7a1f 50%, #a3c86b 50%);
+    background: linear-gradient(90deg, #4d7a1f 50%, #a3c86b 50%);
   }
   .accent-swatch[data-swatch="signal"] {
-    background: linear-gradient(135deg, #8a6d00 50%, #f4d35e 50%);
+    background: linear-gradient(90deg, #806500 50%, #f4d35e 50%);
   }
   .palette-swatch[data-swatch="harbor"] {
     background: linear-gradient(
       90deg,
-      #fdfcfa 33%,
-      #f5f4f1 33% 66%,
-      #1c1c1e 66%
+      #f0f0ef 25%,
+      #ffffff 25% 50%,
+      #1d1d1f 50% 75%,
+      #0f0f10 75%
     );
   }
   .palette-swatch[data-swatch="graphite"] {
     background: linear-gradient(
       90deg,
-      #ffffff 33%,
-      #fafafa 33% 66%,
-      #18181b 66%
+      #f4f4f5 25%,
+      #ffffff 25% 50%,
+      #19191c 50% 75%,
+      #0b0b0d 75%
     );
   }
   .palette-swatch[data-swatch="slate"] {
     background: linear-gradient(
       90deg,
-      #f8fafc 33%,
-      #f1f5f9 33% 66%,
-      #121922 66%
+      #e9eef3 25%,
+      #ffffff 25% 50%,
+      #161c24 50% 75%,
+      #0a0e13 75%
     );
   }
 }
@@ -322,7 +258,7 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground text-sm;
   }
   html.tray,
   html.tray body {
@@ -334,6 +270,10 @@
   }
   html.dark {
     color-scheme: dark;
+  }
+  /* One stroke for every icon. */
+  .lucide {
+    stroke-width: 1.5;
   }
   h1,
   h2,

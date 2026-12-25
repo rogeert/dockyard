@@ -104,9 +104,9 @@ export function ServerStatusBadge({ status }: { status: ServerStatus }) {
   return (
     <span
       role="status"
-      className={`inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 font-medium text-xs ${tone}`}
+      className={`inline-flex h-6 items-center gap-2 rounded-md px-2 font-medium text-xs ${tone}`}
     >
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      <span aria-hidden="true" className="size-2 rounded-full bg-current" />
       {STATUS_LABELS[status.state]}
     </span>
   );
@@ -127,11 +127,11 @@ export function ServerUptime({ status }: { status: ServerStatus }) {
 /** Start or Stop, whichever applies, with the reason when Start cannot run. */
 export function ServerStartStop({
   control,
-  size = "sm",
+  size = "default",
   className,
 }: {
   control: ReturnType<typeof useServerControl>;
-  size?: "sm" | "lg";
+  size?: "sm" | "default";
   className?: string;
 }) {
   const { status, blocker, target, mode } = control;
@@ -162,7 +162,7 @@ export function ServerStartStop({
       <Button
         size={size}
         variant="outline"
-        className={`text-destructive ${className ?? ""}`}
+        className={className}
         // Stop stays available during a pending switch: Rust cancels it.
         onClick={control.stop}
       >
@@ -207,10 +207,10 @@ export function ServerStartStop({
  * downloads the pinned build on click, with its progress on the button.
  */
 export function InstallServerButton({
-  size = "sm",
+  size = "default",
   className,
 }: {
-  size?: "sm" | "lg";
+  size?: "sm" | "default";
   className?: string;
 }) {
   const install = useServer((s) => s.install);
@@ -282,11 +282,7 @@ export function ServeModeSwitch({ className }: { className?: string }) {
       }}
     >
       {(["single", "router"] as const).map((value) => (
-        <ToggleGroupItem
-          key={value}
-          value={value}
-          className="px-3 aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
-        >
+        <ToggleGroupItem key={value} value={value}>
           {MODE_LABELS[value]}
         </ToggleGroupItem>
       ))}
@@ -408,7 +404,7 @@ export function LoadedModels({
         return (
           <li
             key={entry.id}
-            className="flex items-center gap-2.5 border-b py-1.5 last:border-b-0"
+            className="flex items-center gap-2 border-b py-2 last:border-b-0"
           >
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium text-sm">

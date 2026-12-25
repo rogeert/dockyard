@@ -112,8 +112,11 @@ export function AppShell({
         case "logs": {
           const { section: at, serverTab, showLogs } = useLayout.getState();
           const effect = logsShortcutEffect(at, serverTab);
-          if (effect === "toggle-panel") useLogPanel.getState().toggle();
-          else if (effect === "open-inspector") showLogs();
+          // A narrow window has no room for the panel, so it opens the tab.
+          const wide = window.matchMedia("(width >= 900px)").matches;
+          if (effect === "toggle-panel" && wide)
+            useLogPanel.getState().toggle();
+          else if (effect !== "none") showLogs();
           return;
         }
         case "startServer":
@@ -147,15 +150,7 @@ export function AppShell({
   );
 }
 
-export function DockyardMark({
-  className,
-  onChrome = true,
-}: {
-  className?: string;
-  onChrome?: boolean;
-}) {
-  const strong = onChrome ? "fill-chrome-strong" : "fill-foreground";
-  const muted = onChrome ? "fill-chrome-muted" : "fill-muted-foreground";
+export function DockyardMark({ className }: { className?: string }) {
   return (
     <svg
       width="20"
@@ -165,9 +160,30 @@ export function DockyardMark({
       className={className}
     >
       <path d="M4 18h20l-3 6H7z" className="fill-primary" />
-      <rect x="7" y="10" width="6" height="6" rx="1" className={strong} />
-      <rect x="15" y="10" width="6" height="6" rx="1" className={muted} />
-      <rect x="11" y="3" width="6" height="6" rx="1" className={muted} />
+      <rect
+        x="7"
+        y="10"
+        width="6"
+        height="6"
+        rx="1"
+        className="fill-foreground"
+      />
+      <rect
+        x="15"
+        y="10"
+        width="6"
+        height="6"
+        rx="1"
+        className="fill-muted-foreground"
+      />
+      <rect
+        x="11"
+        y="3"
+        width="6"
+        height="6"
+        rx="1"
+        className="fill-muted-foreground"
+      />
     </svg>
   );
 }
@@ -182,18 +198,18 @@ export function AppShellTitleBar({ children }: { children?: ReactNode }) {
   return (
     <header
       data-tauri-drag-region
-      className={`flex h-12 shrink-0 select-none items-center gap-2 bg-chrome text-[13px] ${
-        isMac ? "pl-[80px]" : "pl-[18px]"
+      className={`flex h-11 shrink-0 select-none items-center gap-2 bg-chrome text-[13px] ${
+        isMac ? "pl-20" : "pl-5"
       }`}
     >
       <span className="pointer-events-none flex items-center">
         <DockyardMark />
       </span>
-      <span className="pointer-events-none font-bold text-chrome-strong">
+      <span className="pointer-events-none font-medium text-foreground text-sm">
         Dockyard
       </span>
-      <span className="pointer-events-none font-mono text-[11px] text-chrome-muted tabular-nums">
-        v{pkg.version}
+      <span className="pointer-events-none text-muted-foreground text-xs tabular-nums">
+        {pkg.version}
       </span>
       <div data-tauri-drag-region className="h-full flex-1" />
       {children}
@@ -213,7 +229,7 @@ function WindowControls() {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => watchMaximized(setMaximized), []);
   const button =
-    "flex h-full w-[46px] items-center justify-center text-chrome-muted outline-none transition-colors hover:bg-chrome-raised hover:text-chrome-strong focus-visible:bg-chrome-raised focus-visible:text-chrome-strong";
+    "flex h-full w-11 items-center justify-center text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground";
   return (
     <div className="flex h-full">
       <button
@@ -222,7 +238,7 @@ function WindowControls() {
         className={button}
         onClick={() => minimizeWindow()}
       >
-        <MinusIcon className="size-4" strokeWidth={1.6} />
+        <MinusIcon className="size-4" />
       </button>
       <button
         type="button"
@@ -231,9 +247,9 @@ function WindowControls() {
         onClick={() => toggleMaximizeWindow()}
       >
         {maximized ? (
-          <CopyIcon className="size-3.5 -scale-x-100" strokeWidth={1.6} />
+          <CopyIcon className="size-3.5 -scale-x-100" />
         ) : (
-          <SquareIcon className="size-3.5" strokeWidth={1.6} />
+          <SquareIcon className="size-3.5" />
         )}
       </button>
       <Tooltip>
@@ -242,7 +258,7 @@ function WindowControls() {
           className={`${button} hover:bg-window-close hover:text-white focus-visible:bg-window-close focus-visible:text-white`}
           onClick={() => closeWindow()}
         >
-          <XIcon className="size-4" strokeWidth={1.6} />
+          <XIcon className="size-4" />
         </TooltipTrigger>
         <TooltipContent side="bottom">
           Dockyard keeps running in the tray
@@ -257,24 +273,33 @@ export function AppShellBody({ children }: { children: ReactNode }) {
   return <div className="flex min-h-0 flex-1 bg-chrome">{children}</div>;
 }
 
-/** The dark sidebar: navigation on top, then whatever the caller adds. */
+/** The sidebar: a scrolling part, then whatever stays at its foot. */
 export function AppShellSidebar({ children }: { children: ReactNode }) {
   return (
     <nav
       aria-label="Sections"
-      className="flex w-60 shrink-0 flex-col gap-1 overflow-y-auto px-3 pt-2 pb-3 text-sm text-chrome-foreground"
+      className="flex w-58 shrink-0 flex-col pt-1 pr-2 pb-2 pl-3 text-secondary-foreground narrow:w-14"
     >
       {children}
     </nav>
   );
 }
 
-const rowClass =
-  "group flex h-10 w-full shrink-0 items-center gap-3 rounded-lg pr-2.5 pl-1.5 text-left font-medium text-[#d4d4d8] outline-none transition-colors hover:bg-chrome-raised hover:text-white focus-visible:ring-2 focus-visible:ring-primary aria-[current=page]:bg-chrome-raised aria-[current=page]:text-white";
+/** Navigation and live status; it scrolls when the window is short. */
+export function AppShellSidebarBody({ children }: { children: ReactNode }) {
+  return (
+    <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pt-0.5 pb-2">
+      {children}
+    </div>
+  );
+}
 
-/** The tile behind a navigation icon; tinted with the accent when current. */
-const iconTile =
-  "flex size-7 shrink-0 items-center justify-center rounded-md bg-chrome-raised-2/60 text-chrome-muted transition-colors group-hover:text-chrome-strong group-aria-[current=page]:bg-primary group-aria-[current=page]:text-primary-foreground";
+const rowClass =
+  "group flex h-8 w-full shrink-0 items-center gap-3 rounded-lg px-2 text-left font-medium text-secondary-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-muted aria-[current=page]:text-foreground";
+
+/** Icons stay quiet; the current page's takes the accent. */
+const rowIcon =
+  "size-4 shrink-0 text-muted-foreground group-aria-[current=page]:text-primary";
 
 /** One navigation row, with its shortcut in a tooltip and an optional count. */
 export function AppShellNavRow({
@@ -293,12 +318,10 @@ export function AppShellNavRow({
         aria-current={current ? "page" : undefined}
         className={rowClass}
       >
-        <span className={iconTile}>
-          <item.icon className="size-4" strokeWidth={1.8} />
-        </span>
-        <span className="flex-1">{item.label}</span>
+        <item.icon className={rowIcon} />
+        <span className="flex-1 narrow:sr-only">{item.label}</span>
         {count ? (
-          <span className="min-w-6 rounded-full bg-chrome-raised-2 px-2 py-px text-center font-semibold text-[11px] text-chrome-strong tabular-nums">
+          <span className="font-normal text-muted-foreground text-xs tabular-nums narrow:sr-only">
             {count}
           </span>
         ) : null}
@@ -320,11 +343,9 @@ export function AppShellSidebarHeading({
   note?: ReactNode;
 }) {
   return (
-    <div className="flex items-baseline justify-between px-2 pt-5 pb-1.5 font-semibold text-chrome-muted text-xs">
+    <div className="flex items-baseline justify-between px-2 pt-5 pb-2 font-medium text-muted-foreground text-xs">
       <span>{children}</span>
-      {note ? (
-        <span className="font-medium text-[11px] tabular-nums">{note}</span>
-      ) : null}
+      {note ? <span className="tabular-nums">{note}</span> : null}
     </div>
   );
 }
@@ -335,17 +356,15 @@ export function AppShellSidebarFooter() {
   const modeLabel =
     shownMode === "dark" ? "Switch to light mode" : "Switch to dark mode";
   return (
-    <div className="flex items-center gap-1.5 border-chrome-raised border-t pt-2">
+    <div className="flex items-center gap-1 narrow:flex-col narrow:items-start">
       <Tooltip>
         <TooltipTrigger
           onClick={() => showSection("settings")}
           aria-current={section === "settings" ? "page" : undefined}
-          className={`${rowClass} w-auto flex-1`}
+          className={`${rowClass} w-auto flex-1 narrow:flex-none`}
         >
-          <span className={iconTile}>
-            <SlidersHorizontalIcon className="size-4" strokeWidth={1.8} />
-          </span>
-          <span className="flex-1">Settings</span>
+          <SlidersHorizontalIcon className={rowIcon} />
+          <span className="flex-1 narrow:sr-only">Settings</span>
         </TooltipTrigger>
         <TooltipContent side="right">
           Settings
@@ -356,12 +375,12 @@ export function AppShellSidebarFooter() {
         <TooltipTrigger
           onClick={toggleMode}
           aria-label={modeLabel}
-          className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-chrome-raised text-[#b4b4ba] outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-primary"
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           {shownMode === "dark" ? (
-            <SunIcon className="size-4" strokeWidth={1.7} />
+            <SunIcon className="size-4" />
           ) : (
-            <MoonIcon className="size-4" strokeWidth={1.7} />
+            <MoonIcon className="size-4" />
           )}
         </TooltipTrigger>
         <TooltipContent side="right">
@@ -395,7 +414,7 @@ export function AppShellPanel({
   return (
     <section
       aria-label={label}
-      className={`flex min-w-0 flex-col overflow-hidden rounded-[14px] bg-background ${className ?? "flex-1"}`}
+      className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-background ${className ?? "flex-1"}`}
     >
       {children}
     </section>

@@ -26,7 +26,7 @@ function describe(download: DownloadInfo): { text: string; tone: string } {
     case "verifying":
       return { text: "Checking the SHA-256", tone: "text-muted-foreground" };
     case "done":
-      return { text: "Downloaded and verified", tone: "text-success" };
+      return { text: "Downloaded and verified", tone: "text-muted-foreground" };
     case "failed":
       return { text: state.message, tone: "text-destructive" };
     case "cancelled":
@@ -49,7 +49,7 @@ export function DownloadRow({ download }: { download: DownloadInfo }) {
   const state = download.state.state;
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
         <span
           className="min-w-0 flex-1 truncate font-medium text-sm"

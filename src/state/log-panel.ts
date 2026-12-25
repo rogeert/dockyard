@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { isRecord } from "@/domain/parse";
 
 type LogPanelState = {
-  /** The dark log panel beside the Server tabs. */
+  /** The log panel beside the Server tabs. */
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ErrorBoundary,
   ErrorScreen,
@@ -24,22 +24,23 @@ import {
   AppShellMain,
   AppShellNavRow,
   AppShellSidebar,
+  AppShellSidebarBody,
   AppShellSidebarFooter,
   AppShellTitleBar,
   NAV,
 } from "@/features/shell/app-shell";
 import {
   SidebarDownloads,
-  SidebarLoadedNow,
-  SidebarServerCard,
-  TitleBarServerPill,
+  SidebarHold,
+  SidebarServer,
 } from "@/features/shell/sidebar-server";
 import { TitleBarUpdatePill } from "@/features/shell/update-pill";
-import { watchNavigate } from "@/lib/tauri/window";
+import { watchNavigate, watchVisibility } from "@/lib/tauri/window";
 import { useUpdateCheck } from "@/lib/use-update-check";
 import { useDownloadsConnection } from "@/queries/downloads";
 import { useModelScan, useModelsWatcher } from "@/queries/models";
 import { useServerConnection } from "@/queries/server";
+import { useSystemSamples } from "@/queries/system";
 import { useDownloads } from "@/state/downloads";
 import { useLayout } from "@/state/layout";
 
@@ -77,6 +78,11 @@ export function App() {
   useDownloadsConnection();
   useModelsWatcher();
   useUpdateCheck();
+  // The sidebar shows live memory on every page; sampling stops while the
+  // window sits hidden in the tray.
+  const [visible, setVisible] = useState(true);
+  useEffect(() => watchVisibility(setVisible), []);
+  useSystemSamples(visible);
   const section = useLayout((s) => s.section);
   useEffect(
     () =>
@@ -107,21 +113,21 @@ export function App() {
     <AppShell onServerShortcut={onServerShortcut}>
       <AppShellTitleBar>
         <TitleBarUpdatePill />
-        <TitleBarServerPill />
       </AppShellTitleBar>
       <AppShellBody>
         <AppShellSidebar>
-          {NAV.map((item) => (
-            <AppShellNavRow
-              key={item.section}
-              item={item}
-              count={counts[item.section]}
-            />
-          ))}
-          <SidebarLoadedNow />
-          <SidebarDownloads />
-          <div className="flex-1" />
-          <SidebarServerCard />
+          <AppShellSidebarBody>
+            {NAV.map((item) => (
+              <AppShellNavRow
+                key={item.section}
+                item={item}
+                count={counts[item.section]}
+              />
+            ))}
+            <SidebarHold />
+            <SidebarDownloads />
+          </AppShellSidebarBody>
+          <SidebarServer />
           <AppShellSidebarFooter />
         </AppShellSidebar>
         <AppShellMain>
@@ -133,7 +139,7 @@ export function App() {
               <ErrorScreen
                 caught={caught}
                 where={`the ${section} screen`}
-                className="rounded-[14px] bg-background"
+                className="rounded-2xl border bg-background"
               >
                 <ErrorScreenHeader title="This screen ran into a problem" />
                 <ErrorScreenActions>

@@ -1,4 +1,4 @@
-import { ChevronRight, RotateCcw, TriangleAlert } from "lucide-react";
+import { ChevronRight, RotateCcw } from "lucide-react";
 import {
   Component,
   createContext,
@@ -105,7 +105,7 @@ export function ErrorScreen({
           className,
         )}
       >
-        <div className="flex w-full max-w-md flex-col items-center gap-5 text-center">
+        <div className="flex w-full max-w-md flex-col items-center gap-4 text-center">
           {children}
         </div>
       </section>
@@ -116,22 +116,17 @@ export function ErrorScreen({
 export function ErrorScreenHeader({ title }: { title: string }) {
   const report = useReport();
   return (
-    <>
-      <span className="flex size-12 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
-        <TriangleAlert className="size-6" aria-hidden />
-      </span>
-      <div className="flex flex-col gap-2">
-        <h2 id="error-title" className="font-semibold text-xl tracking-tight">
-          {title}
-        </h2>
-        <p className="text-muted-foreground text-sm/relaxed">
-          Your models, downloads and the server are not affected.
-        </p>
-        <p className="break-words font-mono text-muted-foreground text-xs">
-          {report.message}
-        </p>
-      </div>
-    </>
+    <div className="flex flex-col gap-2">
+      <h2 id="error-title" className="font-semibold text-xl">
+        {title}
+      </h2>
+      <p className="text-muted-foreground text-sm">
+        Your models, downloads and the server are not affected
+      </p>
+      <p className="break-words font-mono text-muted-foreground text-xs">
+        {report.message}
+      </p>
+    </div>
   );
 }
 
@@ -182,7 +177,7 @@ export function ErrorScreenDetails() {
         <CopyButton text={report.details} label="Copy the error details" />
       </div>
       <CollapsibleContent>
-        <pre className="mt-3 max-h-56 overflow-auto rounded-lg border bg-muted/40 p-3 text-left font-mono text-[11px] text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">
+        <pre className="mt-3 max-h-56 overflow-auto rounded-lg bg-chrome p-3 text-left font-mono text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">
           {report.details}
         </pre>
       </CollapsibleContent>

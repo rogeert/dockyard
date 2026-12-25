@@ -20,6 +20,7 @@ import {
   useState,
 } from "react";
 import { CopyButton } from "@/components/copy-button";
+import { FitYard, HullChip } from "@/components/hold";
 import { useServeMode, useServerControl } from "@/components/server-controls";
 import {
   SplitViewCentered,
@@ -37,7 +38,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
@@ -51,12 +51,13 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { UnavailableAction } from "@/components/unavailable-action";
 import { formatBytes } from "@/domain/bytes";
+import { memoryNeeded } from "@/domain/discover";
 import {
   isHeld,
+  isProblem,
   type ModelStatus,
   modelNote,
   modelStatus,
-  noteTone,
 } from "@/domain/model-status";
 import { updateFor } from "@/domain/model-updates";
 import {
@@ -79,6 +80,7 @@ import {
 import { isBusy, isRouter, servedModelId } from "@/domain/server";
 import { isMac } from "@/lib/platform";
 import { useResumePartial } from "@/queries/downloads";
+import { useHullColours } from "@/queries/hold";
 import { useModelUpdates } from "@/queries/model-updates";
 import {
   useDeleteModel,
@@ -88,6 +90,7 @@ import {
 } from "@/queries/models";
 import { useModelAction } from "@/queries/server";
 import { useLayout } from "@/state/layout";
+import { usePc } from "@/state/pc";
 import { usePlayground } from "@/state/playground";
 import { useServer } from "@/state/server";
 import { ModelCleanup, ModelCleanupTrigger } from "./model-cleanup";
@@ -102,7 +105,6 @@ const FILTER_LABELS: Record<ModelFilter, string> = {
   loaded: "Loaded",
 };
 
-const BUTTON = "h-[34px] rounded-md px-3.5";
 const FIND_KEYS = isMac ? "⌘F" : "Ctrl F";
 
 type DeleteTarget =
@@ -210,21 +212,6 @@ export function ModelLibrary({
   );
 }
 
-const DOT_TONES: Record<ModelStatus["kind"], string> = {
-  loaded: "bg-success",
-  loading: "bg-warning",
-  asleep: "bg-warning",
-  idle: "bg-muted-foreground/40",
-  incomplete: "bg-warning",
-  unreadable: "bg-warning",
-};
-
-const NOTE_TONES = {
-  success: "text-success",
-  warning: "text-warning",
-  muted: "",
-} as const;
-
 export function ModelLibraryList({ children }: { children?: ReactNode }) {
   const {
     scan,
@@ -245,6 +232,7 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
   } = useModelLibrary();
   const open = useOpenModelsFolder();
   const updates = useModelUpdates();
+  const colours = useHullColours();
   const search = useRef<HTMLInputElement>(null);
   const count = scan.models.length;
   const now = Date.now();
@@ -289,9 +277,13 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
 
   return (
     <SplitViewList label="Models">
-      <SplitViewListHeader title="Models" count={count}>
+      <SplitViewListHeader
+        title="Models"
+        count={count}
+        action={<ModelUpdateCheck onResult={setNotice} />}
+      >
         <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-[15px] -translate-y-1/2 text-muted-foreground" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={search}
             value={query}
@@ -299,34 +291,30 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
             placeholder="Filter models"
             aria-label="Filter models"
             aria-keyshortcuts={isMac ? "Meta+F" : "Control+F"}
-            className="h-[34px] bg-pane pr-14 pl-8"
+            className="pr-14 pl-8"
           />
-          <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-[11px] text-muted-foreground">
+          <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-xs text-muted-foreground">
             {FIND_KEYS}
           </kbd>
         </div>
         <div className="flex items-center gap-2">
           <ToggleGroup
             aria-label="Show"
-            spacing={1}
+            variant="outline"
+            spacing={0}
             value={[filter]}
             onValueChange={(values) => {
               const next = FILTERS.find((value) => value === values[0]);
               if (next) setFilter(next);
             }}
-            className="flex-1"
           >
             {FILTERS.map((value) => (
-              <ToggleGroupItem
-                key={value}
-                value={value}
-                variant="outline"
-                className="h-[26px] min-w-0 rounded-full px-3 text-xs aria-pressed:border-primary aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
-              >
+              <ToggleGroupItem key={value} value={value}>
                 {FILTER_LABELS[value]}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
+          <span className="flex-1" />
           <Select
             value={sort}
             items={SORT_LABELS}
@@ -334,11 +322,7 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
               if (isModelSort(value)) setSort(value);
             }}
           >
-            <SelectTrigger
-              size="sm"
-              aria-label="Sort"
-              className="h-[26px] text-xs"
-            >
+            <SelectTrigger size="sm" aria-label="Sort">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -350,20 +334,17 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
             </SelectContent>
           </Select>
         </div>
-        <div className="flex items-center gap-2">
-          {count > 0 ? <ModelCleanupTrigger /> : <span className="flex-1" />}
-          <ModelUpdateCheck onResult={setNotice} />
-        </div>
-        <p aria-live="polite" className="text-success text-xs empty:hidden">
+        <p
+          aria-live="polite"
+          className="text-secondary-foreground text-xs empty:hidden"
+        >
           {notice}
         </p>
       </SplitViewListHeader>
       <SplitViewListBody>
         {visible.length === 0 && count > 0 ? (
-          <p className="px-4 py-[18px] text-muted-foreground leading-normal">
-            {query
-              ? `No models match “${query}”.`
-              : "No model is loaded. Start the server and load one to see it here."}
+          <p className="px-2 py-3 text-muted-foreground">
+            {query ? `No models match “${query}”` : "No model is loaded"}
           </p>
         ) : null}
         <div
@@ -372,11 +353,12 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
           aria-label="Models"
           tabIndex={-1}
           onKeyDown={onKeyDown}
-          className="flex flex-col"
+          className="flex flex-col gap-0.5"
         >
           {visible.map((model) => {
             const isSelected = model.id === selected?.id;
             const state = statusOf(model);
+            const quant = modelQuant(model);
             return (
               <button
                 key={model.id}
@@ -386,35 +368,30 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
                 tabIndex={isSelected ? 0 : -1}
                 data-model-id={model.id}
                 onClick={() => select(model.id)}
-                className="flex w-full flex-col gap-1 border-b px-4 py-[11px] text-left outline-none [contain-intrinsic-size:auto_58px] [content-visibility:auto] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft"
+                className="flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left outline-none transition-colors [contain-intrinsic-size:auto_54px] [content-visibility:auto] hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent"
               >
-                <span className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={`size-[7px] shrink-0 rounded-full ${DOT_TONES[state.kind]}`}
-                  />
-                  <span className="min-w-0 flex-1 truncate font-semibold">
+                <HullChip
+                  colour={colours.get(model.id) ?? 1}
+                  filled={isHeld(state)}
+                  className="mt-1"
+                />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium">
                     {modelTitle(model)}
                   </span>
-                  <span className="text-muted-foreground tabular-nums">
-                    {formatBytes(model.size)}
+                  <span className="truncate text-muted-foreground text-xs">
+                    {quant ? `${quant}, ` : ""}
+                    <span className={isProblem(state) ? "text-warning" : ""}>
+                      {isProblem(state) ||
+                      isHeld(state) ||
+                      !updateFor(updates.data, model.id)
+                        ? modelNote(model, state, now)
+                        : "update available"}
+                    </span>
                   </span>
                 </span>
-                <span className="flex items-center gap-2 pl-[15px] text-muted-foreground text-xs">
-                  <span className="font-mono">{modelQuant(model) ?? "—"}</span>
-                  <span
-                    className={`min-w-0 flex-1 truncate ${NOTE_TONES[noteTone(state)]}`}
-                  >
-                    {modelNote(model, state)}
-                  </span>
-                  {updateFor(updates.data, model.id) ? (
-                    <Badge className="h-[18px] rounded-md bg-accent-soft px-1.5 text-[11px] text-accent-text">
-                      Update
-                    </Badge>
-                  ) : null}
-                  <span className="shrink-0 tabular-nums">
-                    {formatLastUsed(model.lastUsed, now)}
-                  </span>
+                <span className="self-center text-[13px] text-muted-foreground tabular-nums">
+                  {formatBytes(model.size)}
                 </span>
               </button>
             );
@@ -422,17 +399,18 @@ export function ModelLibraryList({ children }: { children?: ReactNode }) {
         </div>
         {children}
       </SplitViewListBody>
-      <div className="flex items-center gap-2 border-t px-4 py-2.5 text-muted-foreground text-xs">
-        <span className="min-w-0 flex-1 truncate" title={scan.root}>
-          {count} {count === 1 ? "model" : "models"} ·{" "}
-          {formatBytes(totalSize(scan.models))} in {scan.root}
-        </span>
-        <Button
-          variant="outline"
-          size="xs"
-          className="h-7 shrink-0 rounded-md"
-          onClick={() => open.mutate()}
+      <div className="flex items-center gap-2 border-t narrow:flex-wrap p-4 text-muted-foreground text-xs">
+        <span
+          className="flex min-w-0 flex-1 flex-col narrow:basis-full"
+          title={`${formatBytes(totalSize(scan.models))} in ${scan.root}`}
         >
+          <span className="tabular-nums">
+            {formatBytes(totalSize(scan.models))} in
+          </span>
+          <span className="truncate">{scan.root}</span>
+        </span>
+        {count > 0 ? <ModelCleanupTrigger /> : null}
+        <Button variant="outline" size="sm" onClick={() => open.mutate()}>
           Open folder
         </Button>
       </div>
@@ -447,19 +425,16 @@ export function ModelLibraryPartials() {
   if (scan.partials.length === 0) return null;
   return (
     <section aria-label="Incomplete downloads" className="mt-2 flex flex-col">
-      <h2 className="px-4 py-2 font-semibold text-muted-foreground text-xs">
+      <h2 className="px-2 py-2 font-medium text-muted-foreground text-xs">
         Incomplete downloads
       </h2>
       {resume.error ? (
-        <p role="alert" className="px-4 pb-2 text-destructive text-xs">
+        <p role="alert" className="px-2 pb-2 text-destructive text-xs">
           {resume.error.message}
         </p>
       ) : null}
       {scan.partials.map((partial) => (
-        <div
-          key={partial.path}
-          className="flex items-center gap-2 border-t px-4 py-2.5"
-        >
+        <div key={partial.path} className="flex items-center gap-2 px-2 py-1">
           <span className="min-w-0 flex-1 truncate font-mono text-xs">
             {partial.path}
           </span>
@@ -487,50 +462,6 @@ export function ModelLibraryPartials() {
   );
 }
 
-const PILL = "rounded-md px-2 py-[3px] font-semibold text-xs";
-
-function StatusPill({
-  model,
-  state,
-}: {
-  model: LocalModel;
-  state: ModelStatus;
-}) {
-  switch (state.kind) {
-    case "loaded":
-      return (
-        <span className={`${PILL} bg-success-soft text-success`}>Loaded</span>
-      );
-    case "loading":
-      return (
-        <span className={`${PILL} bg-warning-soft text-warning`}>Loading…</span>
-      );
-    case "asleep":
-      return (
-        <span className={`${PILL} bg-warning-soft text-warning`}>Asleep</span>
-      );
-    case "incomplete":
-      return (
-        <span className={`${PILL} bg-destructive-soft text-destructive`}>
-          {model.shardTotal
-            ? `${model.files.length} of ${model.shardTotal} parts`
-            : "Missing parts"}
-        </span>
-      );
-    case "unreadable":
-      return (
-        <span className={`${PILL} bg-warning-soft text-warning`}>
-          Unreadable
-        </span>
-      );
-    case "idle":
-      return null;
-  }
-}
-
-const CHIP =
-  "rounded-md bg-accent-soft px-2 py-[3px] font-semibold text-accent-text text-xs";
-
 export function ModelLibraryDetail() {
   const { scan, selected, askDelete, statusOf } = useModelLibrary();
   const reveal = useRevealModel();
@@ -548,74 +479,64 @@ export function ModelLibraryDetail() {
 
   const model = selected;
   const state = statusOf(model);
-  const quant = modelQuant(model);
-  const gpuMemory = state.kind === "loaded" ? state.gpuMemory : null;
-  const facts: { label: string; value: string; tone?: "warning" }[] = [
+  const facts = [
     { label: "Size", value: formatBytes(model.size) },
+    { label: "Quantisation", value: modelQuant(model) ?? "Unknown" },
     {
       label: "Context",
       value: model.gguf?.contextLength
         ? formatContext(model.gguf.contextLength)
         : "Unknown",
     },
-    {
-      label: "GPU memory",
-      value: gpuMemory === null ? "—" : formatBytes(gpuMemory),
-    },
     { label: "Last used", value: formatLastUsed(model.lastUsed, Date.now()) },
   ];
   const origin = [
     model.folder,
     model.gguf?.architecture,
+    model.gguf?.sizeLabel,
     `changed ${formatAge(model.modified, Date.now())}`,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
   return (
     <SplitViewDetail>
-      <div className="flex flex-col gap-[18px] px-7 py-[22px]">
-        <div className="flex items-start gap-2.5">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              {quant ? (
-                <span className={`${CHIP} font-mono`}>{quant}</span>
-              ) : null}
-              {model.gguf?.sizeLabel ? (
-                <span className={CHIP}>{model.gguf.sizeLabel}</span>
-              ) : null}
-              <StatusPill model={model} state={state} />
-            </div>
-            <h2 className="break-words font-extrabold text-[27px] leading-tight tracking-tight">
+      <div className="flex flex-col gap-4 p-6">
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+          <div className="flex min-w-0 flex-1 basis-48 flex-col">
+            <h2 className="break-words font-semibold text-2xl leading-8">
               {modelTitle(model)}
             </h2>
-            <span className="truncate text-muted-foreground" title={origin}>
+            <span
+              className="truncate text-[13px] text-muted-foreground"
+              title={origin}
+            >
               {origin}
             </span>
           </div>
-          <Button
-            variant="outline"
-            className={BUTTON}
-            onClick={() => askDelete({ kind: "model", model })}
-            aria-keyshortcuts="Delete"
-          >
-            Delete
-            <Kbd className="ml-1">{isMac ? "⌫" : "Del"}</Kbd>
-          </Button>
-          {model.complete ? (
+          <div className="flex flex-wrap items-start gap-2">
             <Button
-              variant="outline"
-              className={BUTTON}
-              onClick={() => {
-                usePlayground.getState().selectModel(model.id);
-                showSection("playground");
-              }}
+              variant="ghost"
+              onClick={() => askDelete({ kind: "model", model })}
+              aria-keyshortcuts="Delete"
             >
-              <FlaskConicalIcon />
-              Try in Playground
+              Delete
+              <Kbd>{isMac ? "⌫" : "Del"}</Kbd>
             </Button>
-          ) : null}
-          <ModelPrimaryAction model={model} />
+            {model.complete ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  usePlayground.getState().selectModel(model.id);
+                  showSection("playground");
+                }}
+              >
+                <FlaskConicalIcon />
+                Try in Playground
+              </Button>
+            ) : null}
+            <ModelPrimaryAction model={model} />
+          </div>
         </div>
 
         {reveal.error ? (
@@ -630,25 +551,24 @@ export function ModelLibraryDetail() {
           </p>
         ) : null}
 
-        <ModelApiName model={model} />
-
         <ModelUpdateBanner model={model} />
 
-        <dl className="grid grid-cols-4 overflow-hidden rounded-[10px] border">
-          {facts.map((fact, index) => (
-            <div
-              key={fact.label}
-              className={`flex min-w-0 flex-col gap-1 px-4 py-3.5 ${index < facts.length - 1 ? "border-r" : ""}`}
-            >
-              <dt className="text-muted-foreground text-xs">{fact.label}</dt>
-              <dd
-                className={`truncate font-semibold text-lg ${fact.tone === "warning" ? "text-warning" : ""}`}
-              >
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-4">
+          {facts.map((fact) => (
+            <div key={fact.label} className="flex min-w-0 flex-col">
+              <dt className="text-[13px] text-muted-foreground">
+                {fact.label}
+              </dt>
+              <dd className="truncate font-medium text-base tabular-nums">
                 {fact.value}
               </dd>
             </div>
           ))}
         </dl>
+
+        {model.complete ? <ModelMemory model={model} state={state} /> : null}
+
+        <ModelApiName model={model} />
 
         {model.complete ? (
           <ModelLaunchSettings
@@ -659,29 +579,25 @@ export function ModelLibraryDetail() {
           />
         ) : null}
 
-        <section className="flex flex-col gap-2">
-          <h3 className="font-bold text-sm">
+        <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+          <h3 className="font-semibold text-sm">
             {model.files.length === 1 ? "File" : "Files"}
           </h3>
           {model.files.map((file) => (
-            <div
-              key={file.path}
-              className="flex items-center gap-3 rounded-md border px-3 py-[9px]"
-            >
+            <div key={file.path} className="flex items-center gap-3">
               <span
                 className="min-w-0 flex-1 truncate font-mono text-xs"
                 title={file.path}
               >
                 {file.path}
               </span>
-              <span className="tabular-nums">{formatBytes(file.size)}</span>
-              <span className="w-[110px] text-muted-foreground text-xs">
-                Not checked
+              <span className="text-[13px] tabular-nums">
+                {formatBytes(file.size)}
               </span>
+              <span className="text-muted-foreground text-xs">Not checked</span>
               <Button
                 variant="outline"
-                size="xs"
-                className="h-7 rounded-md"
+                size="sm"
                 onClick={() => reveal.mutate(model.id)}
                 disabled={reveal.isPending}
               >
@@ -752,7 +668,7 @@ export function ModelLibraryDeleteDialog() {
     >
       <AlertDialogContent finalFocus={listRef}>
         <AlertDialogHeader>
-          <AlertDialogTitle className="font-extrabold tracking-tight">
+          <AlertDialogTitle>
             {pending?.kind === "partial"
               ? "Discard this partial download?"
               : `Delete ${name}?`}
@@ -795,14 +711,8 @@ export function ModelLibraryEmpty({ onDiscover }: { onDiscover: () => void }) {
         </>
       }
     >
-      <Button className={BUTTON} onClick={onDiscover}>
-        Discover models
-      </Button>
-      <Button
-        variant="outline"
-        className={BUTTON}
-        onClick={() => open.mutate()}
-      >
+      <Button onClick={onDiscover}>Discover models</Button>
+      <Button variant="outline" onClick={() => open.mutate()}>
         Open folder
       </Button>
     </SplitViewCentered>
@@ -834,10 +744,7 @@ function ModelLoadAction({ model }: { model: LocalModel }) {
 
   if (!(status.state === "running" && isRouter(status))) {
     return (
-      <UnavailableAction
-        reason="Start the server for all models to load this one."
-        className={BUTTON}
-      >
+      <UnavailableAction reason="Start the server for all models to load this one.">
         <MemoryStickIcon />
         Load now
       </UnavailableAction>
@@ -845,10 +752,7 @@ function ModelLoadAction({ model }: { model: LocalModel }) {
   }
   if (!entry) {
     return (
-      <UnavailableAction
-        reason="The server does not list this model yet."
-        className={BUTTON}
-      >
+      <UnavailableAction reason="The server does not list this model yet.">
         <MemoryStickIcon />
         Load now
       </UnavailableAction>
@@ -863,7 +767,6 @@ function ModelLoadAction({ model }: { model: LocalModel }) {
     <span className="flex flex-col items-end gap-1">
       <Button
         variant={loaded ? "outline" : "default"}
-        className={BUTTON}
         disabled={busy !== null || entry.state === "loading"}
         onClick={() =>
           action.mutate({ id: model.id, action: loaded ? "unload" : "load" })
@@ -895,37 +798,33 @@ function ModelServeAction({ model }: { model: LocalModel }) {
   let button: ReactNode;
   if (serving && status.state === "running") {
     button = (
-      <Button variant="outline" className={BUTTON} disabled>
+      <Button variant="outline" disabled>
         <CheckIcon />
         Serving now
       </Button>
     );
   } else if (serving && status.state === "starting") {
     button = (
-      <Button variant="outline" className={BUTTON} disabled>
+      <Button variant="outline" disabled>
         Starting…
       </Button>
     );
   } else if (isBusy(status)) {
     button = (
-      <Button variant="outline" className={BUTTON} disabled>
+      <Button variant="outline" disabled>
         {status.state === "starting" ? "Starting…" : "Stopping…"}
       </Button>
     );
   } else if (blocker) {
     button = (
-      <UnavailableAction reason={blocker} className={BUTTON}>
+      <UnavailableAction reason={blocker}>
         <PlayIcon />
         Serve this model
       </UnavailableAction>
     );
   } else {
     button = (
-      <Button
-        className={BUTTON}
-        onClick={control.start}
-        disabled={control.pending}
-      >
+      <Button onClick={control.start} disabled={control.pending}>
         <PlayIcon />
         Serve this model
       </Button>
@@ -955,20 +854,52 @@ function ModelApiName({ model }: { model: LocalModel }) {
       scan.models.filter((m) => m.complete),
     );
   return (
-    <div className="flex items-center gap-2.5 rounded-[10px] border bg-pane px-3.5 py-2.5">
-      <span className="text-muted-foreground text-[13px]">
-        Apps ask for it as
-      </span>
-      <code className="rounded-md border bg-background px-2 py-[3px] font-mono text-[13px]">
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-4 py-3">
+      <span>Apps ask for it as</span>
+      <code className="min-w-0 truncate rounded-md bg-accent px-2 py-1 font-mono text-xs leading-5">
         {name}
       </code>
       <CopyButton text={name} label="Copy the model name" />
-      <span className="flex-1 text-muted-foreground text-xs">
+      <span className="text-[13px] text-muted-foreground">
         {mode === "router"
-          ? "Apps send this in the request's model field."
-          : "One model at a time: the server answers with it whatever name apps send."}
+          ? "in the request's model field"
+          : "One model at a time: the server answers with it whatever name apps send"}
       </span>
     </div>
+  );
+}
+
+/** Where the model sits in memory now, or would if it were loaded. */
+function ModelMemory({
+  model,
+  state,
+}: {
+  model: LocalModel;
+  state: ModelStatus;
+}) {
+  const pc = usePc();
+  const colours = useHullColours();
+  if (!pc) return null;
+  const measured = state.kind === "loaded" ? state.gpuMemory : null;
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+      <h3 className="font-semibold text-sm">
+        {!isHeld(state)
+          ? "If you load it"
+          : state.kind === "loading"
+            ? "Loading now"
+            : pc.hardware.gpu === null
+              ? "In memory now"
+              : "On the GPU now"}
+      </h3>
+      <FitYard
+        name={modelTitle(model)}
+        need={measured ?? memoryNeeded(model.size, false).total}
+        measured={measured !== null}
+        hardware={pc.hardware}
+        colour={colours.get(model.id) ?? 1}
+      />
+    </section>
   );
 }
 

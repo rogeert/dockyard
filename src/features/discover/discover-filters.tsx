@@ -1,3 +1,10 @@
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   type DiscoverFilter,
@@ -6,7 +13,7 @@ import {
   MODEL_KINDS,
 } from "@/domain/discover";
 
-const CHIPS: { value: DiscoverFilter; label: string }[] = [
+const TAGS: { value: DiscoverFilter; label: string }[] = [
   { value: "fits", label: "Fits my GPU" },
   ...MODEL_KINDS.map((kind) => ({
     value: kind as DiscoverFilter,
@@ -14,8 +21,8 @@ const CHIPS: { value: DiscoverFilter; label: string }[] = [
   })),
 ];
 
-/** Filter chips; pressing the active chip clears the filter. */
-export function FilterChips({
+/** Filter tags; pressing the active one clears the filter. */
+export function FilterTags({
   value,
   onChange,
 }: {
@@ -25,21 +32,23 @@ export function FilterChips({
   return (
     <ToggleGroup
       aria-label="Filter"
-      spacing={1.5}
+      variant="outline"
+      size="sm"
+      spacing={1}
       className="flex-wrap"
       value={value === "all" ? [] : [value]}
       onValueChange={(values) => {
-        const next = CHIPS.find((chip) => chip.value === values[0]);
+        const next = TAGS.find((tag) => tag.value === values[0]);
         onChange(next?.value ?? "all");
       }}
     >
-      {CHIPS.map((chip) => (
+      {TAGS.map((tag) => (
         <ToggleGroupItem
-          key={chip.value}
-          value={chip.value}
-          className="h-[26px] min-w-0 rounded-full border px-2.5 text-xs aria-pressed:border-primary aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+          key={tag.value}
+          value={tag.value}
+          className="font-normal"
         >
-          {chip.label}
+          {tag.label}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -52,8 +61,9 @@ const SORTS: { value: DiscoverSort; label: string }[] = [
   { value: "newest", label: "Newest" },
 ];
 
-/** Segmented sort control; one option is always on. */
-export function SortControl({
+const SORT_ITEMS = Object.fromEntries(SORTS.map((s) => [s.value, s.label]));
+
+export function SortMenu({
   value,
   onChange,
 }: {
@@ -61,24 +71,57 @@ export function SortControl({
   onChange: (value: DiscoverSort) => void;
 }) {
   return (
-    <ToggleGroup
-      aria-label="Sort"
-      variant="outline"
-      spacing={0}
-      className="w-full"
-      value={[value]}
-      onValueChange={(values) => {
-        const next = SORTS.find((sort) => sort.value === values[0]);
+    <Select
+      value={value}
+      items={SORT_ITEMS}
+      onValueChange={(picked) => {
+        const next = SORTS.find((sort) => sort.value === picked);
         if (next) onChange(next.value);
       }}
     >
-      {SORTS.map((sort) => (
-        <ToggleGroupItem
-          key={sort.value}
-          value={sort.value}
-          className="h-[26px] flex-1 px-1.5 text-[11.5px] aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
-        >
-          {sort.label}
+      <SelectTrigger size="sm" aria-label="Sort">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {SORTS.map((sort) => (
+          <SelectItem key={sort.value} value={sort.value}>
+            {sort.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export type DiscoverView = "search" | "browse";
+
+const VIEWS: { value: DiscoverView; label: string }[] = [
+  { value: "search", label: "Search" },
+  { value: "browse", label: "Browse" },
+];
+
+/** Search shows one model's details; Browse shows picks for this PC. */
+export function ViewSwitch({
+  value,
+  onChange,
+}: {
+  value: DiscoverView;
+  onChange: (value: DiscoverView) => void;
+}) {
+  return (
+    <ToggleGroup
+      aria-label="View"
+      variant="outline"
+      spacing={0}
+      value={[value]}
+      onValueChange={(values) => {
+        const next = VIEWS.find((view) => view.value === values[0]);
+        if (next) onChange(next.value);
+      }}
+    >
+      {VIEWS.map((view) => (
+        <ToggleGroupItem key={view.value} value={view.value}>
+          {view.label}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

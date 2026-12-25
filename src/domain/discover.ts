@@ -139,6 +139,13 @@ export function qualityPips(label: string): number {
   }
 }
 
+const QUALITY = ["Lowest", "Low", "Good", "Very good", "Near original"];
+
+/** How much of the original model a quantisation keeps, in words. */
+export function qualityLabel(label: string): string {
+  return QUALITY[qualityPips(label) - 1] ?? "Good";
+}
+
 /** The author part of "author/name". */
 export function repoAuthor(repo: string): string {
   const slash = repo.indexOf("/");
@@ -149,35 +156,27 @@ export function repoName(repo: string): string {
   return repo.slice(repo.indexOf("/") + 1);
 }
 
-/** Two letters for the avatar tile: "lmstudio-community" gives "LC". */
-export function initials(author: string): string {
-  const parts = author.split(/[-_.\s]+/).filter(Boolean);
-  const [first = "", second = ""] = parts;
-  if (second) return (first.charAt(0) + second.charAt(0)).toUpperCase();
-  return first.slice(0, 2).toUpperCase() || "?";
-}
-
-/** "8.03 B", "135 M". */
+/** "8.0B", "135M". */
 export function formatParameters(count: number | null): string {
   if (count === null || count <= 0) return "—";
-  if (count >= 1e9) return `${(count / 1e9).toFixed(count >= 1e10 ? 0 : 1)} B`;
-  if (count >= 1e6) return `${Math.round(count / 1e6)} M`;
+  if (count >= 1e9) return `${(count / 1e9).toFixed(count >= 1e10 ? 0 : 1)}B`;
+  if (count >= 1e6) return `${Math.round(count / 1e6)}M`;
   return count.toLocaleString("en");
 }
 
-/** "1.2M", "34k", "980". */
+/** "1.2M", "34K", "980". */
 export function formatCount(count: number): string {
   if (count >= 1e6) return `${(count / 1e6).toFixed(count >= 1e7 ? 0 : 1)}M`;
-  if (count >= 1e4) return `${Math.round(count / 1e3)}k`;
-  if (count >= 1e3) return `${(count / 1e3).toFixed(1)}k`;
+  if (count >= 1e4) return `${Math.round(count / 1e3)}K`;
+  if (count >= 1e3) return `${(count / 1e3).toFixed(1)}K`;
   return String(count);
 }
 
-/** "32k" for a context of 32 768 tokens. */
+/** "32K" for a context of 32 768 tokens. */
 export function formatContext(tokens: number | null): string {
   if (tokens === null || tokens <= 0) return "—";
   if (tokens >= 1_000_000) return `${+(tokens / 1_048_576).toFixed(1)}M`;
-  return `${Math.round(tokens / 1024)}k`;
+  return `${Math.round(tokens / 1024)}K`;
 }
 
 /** "3 days ago" from an ISO date, or "—". */

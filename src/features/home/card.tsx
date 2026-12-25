@@ -1,17 +1,23 @@
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 /** A bordered card with a label for assistive technology. */
 export function Card({
   label,
+  className,
   children,
 }: {
   label: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <section
       aria-label={label}
-      className="min-w-0 overflow-hidden rounded-[10px] border bg-background"
+      className={cn(
+        "min-w-0 shrink-0 overflow-hidden rounded-xl border bg-card",
+        className,
+      )}
     >
       {children}
     </section>
@@ -25,14 +31,16 @@ export function CardHead({
   children,
 }: {
   title: string;
-  note?: string;
+  note?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-[50px] items-center gap-2 px-3.5 py-2.5">
-      <h2 className="font-semibold text-sm">{title}</h2>
+    <div className="flex min-h-7 items-center gap-2">
+      <h2 className="shrink-0 font-semibold text-sm">{title}</h2>
       {note ? (
-        <span className="text-muted-foreground text-xs">{note}</span>
+        <span className="min-w-0 truncate text-[13px] text-muted-foreground tabular-nums">
+          {note}
+        </span>
       ) : null}
       <span className="flex-1" />
       {children}

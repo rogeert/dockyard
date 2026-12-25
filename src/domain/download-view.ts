@@ -9,8 +9,6 @@ import { parseQuantisation } from "./gguf-name";
 
 export type DownloadTone =
   "default" | "muted" | "warning" | "danger" | "success";
-export type DownloadIconKind =
-  "download" | "pause" | "waiting" | "verifying" | "failed" | "done";
 export type DownloadActionKind =
   "pause" | "resume" | "retry" | "cancel" | "remove" | "open";
 
@@ -22,7 +20,6 @@ export type DownloadView = {
   status: string;
   detail: string;
   tone: DownloadTone;
-  icon: DownloadIconKind;
   actions: DownloadActionKind[];
 };
 
@@ -56,9 +53,8 @@ export function describeDownload(download: DownloadInfo): DownloadView {
       return {
         ...base,
         status: "Waiting",
-        detail: `${formatBytes(download.total)} · starts when a slot is free`,
+        detail: `${formatBytes(download.total)}, starts when a slot is free`,
         tone: "muted",
-        icon: "waiting",
         actions: ["cancel"],
       };
     case "running": {
@@ -70,9 +66,8 @@ export function describeDownload(download: DownloadInfo): DownloadView {
       return {
         ...base,
         status: `${percent}%`,
-        detail: [of, speed ?? "Starting", left].filter(Boolean).join(" · "),
+        detail: [of, speed ?? "Starting", left].filter(Boolean).join(", "),
         tone: "default",
-        icon: "download",
         actions: ["pause", "cancel"],
       };
     }
@@ -82,7 +77,6 @@ export function describeDownload(download: DownloadInfo): DownloadView {
         status: `Paused at ${percent}%`,
         detail: of,
         tone: "muted",
-        icon: "pause",
         actions: ["resume", "cancel"],
       };
     case "verifying":
@@ -91,16 +85,14 @@ export function describeDownload(download: DownloadInfo): DownloadView {
         status: "Checking SHA-256…",
         detail: `${formatBytes(download.total)} downloaded`,
         tone: "warning",
-        icon: "verifying",
         actions: [],
       };
     case "done":
       return {
         ...base,
         status: "Verified",
-        detail: `${formatBytes(download.total)} · added to Models`,
+        detail: `${formatBytes(download.total)}, added to Models`,
         tone: "success",
-        icon: "done",
         actions: ["open", "remove"],
       };
     case "failed":
@@ -109,27 +101,25 @@ export function describeDownload(download: DownloadInfo): DownloadView {
         status: "Failed",
         detail: download.state.message,
         tone: "danger",
-        icon: "failed",
         actions: ["retry", "remove"],
       };
     case "cancelled":
       return {
         ...base,
         status: `Cancelled at ${percent}%`,
-        detail: `${of} · the partial file is kept so you can resume`,
+        detail: `${of}, the partial file is kept so you can resume`,
         tone: "muted",
-        icon: "pause",
         actions: ["resume", "remove"],
       };
   }
 }
 
-/** "2 in progress · 1 finished", or "" for an empty list. */
+/** "2 in progress, 1 finished", or "" for an empty list. */
 export function downloadsSummary(downloads: readonly DownloadInfo[]): string {
   if (downloads.length === 0) return "";
   const going = downloads.filter((d) => isActive(d.state)).length;
   const done = downloads.filter((d) => d.state.state === "done").length;
-  return `${going} in progress · ${done} finished`;
+  return `${going} in progress, ${done} finished`;
 }
 
 /** Whether the bulk button pauses what runs, or resumes what is paused. */

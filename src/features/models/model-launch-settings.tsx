@@ -182,7 +182,7 @@ export function LaunchSettings({
     >
       <section
         aria-label={`Launch settings for ${modelTitle(model)}`}
-        className="flex flex-col gap-4 rounded-[10px] border p-4"
+        className="flex flex-col gap-4 rounded-xl border bg-card p-4"
       >
         {children}
       </section>
@@ -196,18 +196,19 @@ export function LaunchSettingsHeader() {
   return (
     <div className="flex items-center gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <h3 className="font-bold text-sm">Launch settings</h3>
+        <h3 className="font-semibold text-sm">Launch settings</h3>
         <p className="text-muted-foreground text-xs">
           {mode === "custom"
-            ? "This model uses its own values. Blank fields use the server's."
+            ? "Blank fields use the server's values"
             : hasSaved
-              ? "Switch to the server's values and save to drop this model's own."
-              : "This model uses the values from the server."}
+              ? "Save to drop this model's own values"
+              : "This model uses the server's values"}
         </p>
       </div>
       <ToggleGroup
         aria-label="Launch settings for this model"
         variant="outline"
+        spacing={0}
         value={[mode]}
         onValueChange={(values) => {
           const next = MODES.find((m) => m.value === values[0]);
@@ -215,11 +216,7 @@ export function LaunchSettingsHeader() {
         }}
       >
         {MODES.map((m) => (
-          <ToggleGroupItem
-            key={m.value}
-            value={m.value}
-            className="h-7 px-3 text-xs aria-pressed:border-primary aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
-          >
+          <ToggleGroupItem key={m.value} value={m.value}>
             {m.label}
           </ToggleGroupItem>
         ))}
@@ -234,14 +231,14 @@ export function LaunchSettingsFields() {
   const base = useId();
   const custom = mode === "custom";
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-4 gap-y-3.5">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-4 gap-y-4">
       {FIELDS.map((spec) => {
         const id = `${base}-${spec.field}`;
         const problem = problems[spec.field];
         const inherited = spec.placeholder(launch);
         return (
-          <div key={spec.field} className="flex flex-col gap-1.5">
-            <Label htmlFor={id} className="text-muted-foreground text-xs">
+          <div key={spec.field} className="flex flex-col gap-2">
+            <Label htmlFor={id} className="font-normal text-[13px]">
               {spec.label}
             </Label>
             <Input
@@ -255,11 +252,11 @@ export function LaunchSettingsFields() {
               aria-invalid={problem ? true : undefined}
               aria-describedby={`${id}-hint`}
               onChange={(event) => setField(spec.field, event.target.value)}
-              className={`h-8 font-mono ${custom ? "" : "bg-pane text-muted-foreground"}`}
+              className={`font-mono text-xs md:text-xs ${custom ? "" : "bg-transparent text-muted-foreground"}`}
             />
             <p
               id={`${id}-hint`}
-              className={`text-[11px] leading-snug ${problem ? "text-destructive" : "text-muted-foreground"}`}
+              className={`text-xs leading-snug ${problem ? "text-destructive" : "text-muted-foreground"}`}
               role={problem ? "alert" : undefined}
             >
               {problem ?? spec.hint}
@@ -286,7 +283,7 @@ export function LaunchSettingsFooter() {
     reset,
   } = useLaunchSettings();
   return (
-    <div className="flex flex-col gap-2.5 border-t pt-3.5">
+    <div className="flex flex-col gap-2">
       {dirty && reloadsOnSave ? (
         <p
           role="status"
@@ -302,32 +299,21 @@ export function LaunchSettingsFooter() {
           {error}
         </p>
       ) : null}
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-muted-foreground text-xs">
           {justSaved ? (
             <span className="inline-flex items-center gap-1 text-success">
-              <CheckIcon className="size-3.5" /> Saved.
+              <CheckIcon className="size-3.5" /> Saved
             </span>
           ) : null}{" "}
-          Changes apply the next time this model loads.
+          Changes apply the next time this model loads
         </p>
         {hasSaved ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7"
-            onClick={reset}
-            disabled={saving}
-          >
+          <Button variant="ghost" size="sm" onClick={reset} disabled={saving}>
             Reset to defaults
           </Button>
         ) : null}
-        <Button
-          size="sm"
-          className="h-7"
-          onClick={save}
-          disabled={!dirty || invalid || saving}
-        >
+        <Button size="sm" onClick={save} disabled={!dirty || invalid || saving}>
           {saving ? "Saving…" : "Save"}
         </Button>
       </div>
@@ -348,7 +334,7 @@ export function ModelLaunchSettings({
     return (
       <div
         aria-busy="true"
-        className="flex flex-col gap-3 rounded-[10px] border p-4"
+        className="flex flex-col gap-3 rounded-xl border bg-card p-4"
       >
         <Skeleton className="h-4 w-32" />
         <Skeleton className="h-16 w-full" />
@@ -359,7 +345,7 @@ export function ModelLaunchSettings({
     return (
       <p
         role="alert"
-        className="rounded-[10px] border p-4 text-destructive text-sm"
+        className="rounded-xl border bg-card p-4 text-destructive text-sm"
       >
         Launch settings could not be read. {settings.error.message}
       </p>

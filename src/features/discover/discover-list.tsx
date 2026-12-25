@@ -2,25 +2,8 @@ import { type KeyboardEvent, useRef } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes } from "@/domain/bytes";
 import { type DiscoverItem, FIT_LABELS, repoAuthor } from "@/domain/discover";
-import { cn } from "@/lib/utils";
 
-export type DiscoverRowData = DiscoverItem & {
-  note: string;
-  noteTone: "muted" | "success" | "accent";
-};
-
-const DOT: Record<NonNullable<DiscoverItem["fit"]>, string> = {
-  gpu: "bg-success",
-  split: "bg-warning",
-  ram: "bg-warning",
-  none: "bg-destructive",
-};
-
-const NOTE_TONE: Record<DiscoverRowData["noteTone"], string> = {
-  muted: "text-muted-foreground",
-  success: "text-success",
-  accent: "text-accent-text",
-};
+export type DiscoverRowData = DiscoverItem & { note: string };
 
 /** Skeleton rows while a list loads. */
 export function DiscoverListSkeleton() {
@@ -28,9 +11,9 @@ export function DiscoverListSkeleton() {
     <div aria-busy="true">
       <span className="sr-only">Loading models</span>
       {["a", "b", "c", "d", "e", "f"].map((key) => (
-        <div key={key} className="flex flex-col gap-2 border-b px-4 py-3.5">
+        <div key={key} className="flex flex-col gap-2 px-2 py-3">
           <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-2.5 w-2/5" />
+          <Skeleton className="h-3 w-2/5" />
         </div>
       ))}
     </div>
@@ -86,7 +69,7 @@ export function DiscoverListbox({
       aria-label="Models"
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      className="flex flex-col"
+      className="flex flex-col gap-0.5"
     >
       {rows.map((row) => (
         <DiscoverRow
@@ -117,35 +100,21 @@ function DiscoverRow({
       tabIndex={selected ? 0 : -1}
       data-repo={row.repo}
       onClick={() => onPick(row.repo)}
-      className="flex w-full flex-col gap-1 border-b px-4 py-[11px] text-left outline-none [contain-intrinsic-size:auto_58px] [content-visibility:auto] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent-soft"
+      className="flex w-full flex-col rounded-lg px-2 py-2 text-left outline-none transition-colors [contain-intrinsic-size:auto_54px] [content-visibility:auto] hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:bg-accent"
     >
-      <span className="flex items-center gap-2">
-        <span
-          aria-hidden="true"
-          className={cn(
-            "size-[7px] shrink-0 rounded-full",
-            row.fit ? DOT[row.fit] : "border border-line-strong",
-          )}
-        />
-        <span className="min-w-0 flex-1 truncate font-semibold">
-          {row.name}
-        </span>
+      <span className="flex w-full items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate font-medium">{row.name}</span>
         {row.size !== null ? (
-          <span className="text-muted-foreground tabular-nums">
+          <span className="text-[13px] text-muted-foreground tabular-nums">
             {formatBytes(row.size)}
           </span>
         ) : null}
-        {row.fit ? (
-          <span className="sr-only">{FIT_LABELS[row.fit]}</span>
-        ) : null}
       </span>
-      <span className="flex min-w-0 gap-2 pl-[15px] text-xs">
-        <span className="max-w-[45%] shrink-0 truncate font-mono text-muted-foreground">
-          {repoAuthor(row.repo)}
+      <span className="flex w-full items-baseline gap-2 text-muted-foreground text-xs">
+        <span className="min-w-0 flex-1 truncate">
+          {[repoAuthor(row.repo), row.note].filter(Boolean).join(", ")}
         </span>
-        <span className={cn("truncate", NOTE_TONE[row.noteTone])}>
-          {row.note}
-        </span>
+        {row.fit ? <span>{FIT_LABELS[row.fit]}</span> : null}
       </span>
     </button>
   );

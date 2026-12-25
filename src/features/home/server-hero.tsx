@@ -97,7 +97,7 @@ export function ServerHeroCard({ children }: { children: ReactNode }) {
   return (
     <section
       aria-label="Server"
-      className="flex items-center gap-5 rounded-[10px] border bg-pane px-[18px] py-4"
+      className="flex shrink-0 flex-wrap items-center gap-x-8 gap-y-4 rounded-xl border bg-card p-4"
     >
       {children}
     </section>
@@ -112,24 +112,19 @@ export function ServerHeroAlert() {
   return (
     <div
       role="alert"
-      className="flex items-center gap-3 rounded-[10px] border border-destructive bg-destructive-soft px-3.5 py-3"
+      className="flex items-center gap-3 rounded-xl border bg-destructive-soft px-4 py-3"
     >
-      <TriangleAlertIcon className="size-5 shrink-0 text-destructive" />
+      <TriangleAlertIcon className="size-4 shrink-0 text-destructive" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <strong className="font-semibold">
+        <strong className="font-medium">
           llama-server stopped unexpectedly
         </strong>
         <span className="text-muted-foreground">{status.message}</span>
       </div>
-      <Button
-        variant="outline"
-        className="h-[34px] rounded-md px-3.5"
-        onClick={() => useLayout.getState().showLogs()}
-      >
+      <Button variant="outline" onClick={() => useLayout.getState().showLogs()}>
         View logs
       </Button>
       <Button
-        className="h-[34px] rounded-md px-3.5"
         onClick={control.start}
         disabled={control.pending || control.blocker !== null}
       >
@@ -141,26 +136,24 @@ export function ServerHeroAlert() {
 
 /** The left column: everything except the stats and the big button. */
 export function ServerHeroBody({ children }: { children: ReactNode }) {
-  return <div className="flex min-w-0 flex-1 flex-col gap-1.5">{children}</div>;
+  return (
+    <div className="flex min-w-0 flex-1 basis-80 flex-col">{children}</div>
+  );
 }
 
-/** Mode chip, endpoint, Copy and the One model / All models switch. */
+/** The address with Copy, and the One model / All models switch. */
 export function ServerHeroEndpoint() {
-  const { control, endpoint } = useHero();
+  const { endpoint } = useHero();
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="whitespace-nowrap rounded-md bg-accent px-2 py-[3px] font-medium text-muted-foreground text-xs">
-        {control.mode === "router" ? "All models" : "Single model"}
-      </span>
+    <div className="mt-3 flex flex-wrap items-center gap-2">
       {endpoint ? (
-        <span className="font-mono text-muted-foreground text-xs">
-          {endpoint}
-        </span>
+        <>
+          <code className="min-w-0 truncate rounded-md bg-muted px-2 py-1 font-mono text-xs leading-5">
+            {endpoint}
+          </code>
+          <CopyButton text={endpoint} label="Copy the address" />
+        </>
       ) : null}
-      {endpoint && control.status.state === "running" ? (
-        <CopyButton text={endpoint} label="Copy endpoint" />
-      ) : null}
-      <span className="flex-1" />
       <ServeModeSwitch />
     </div>
   );
@@ -171,13 +164,11 @@ export function ServerHeroTitle() {
   const { control, models, choice, setChoice } = useHero();
   const items = Object.fromEntries(models.map((m) => [m.id, modelTitle(m)]));
   if (models.length === 0) {
-    return (
-      <h2 className="font-bold font-heading text-[22px]">No models yet</h2>
-    );
+    return <h2 className="font-semibold text-base">No models yet</h2>;
   }
   if (control.mode === "router") {
     return (
-      <h2 className="font-bold font-heading text-[22px] leading-[34px]">
+      <h2 className="font-semibold text-base">
         Serving all {models.length} {models.length === 1 ? "model" : "models"}
       </h2>
     );
@@ -192,7 +183,7 @@ export function ServerHeroTitle() {
     >
       <SelectTrigger
         aria-label="Model to serve"
-        className="h-[34px] w-full max-w-md self-start border-transparent bg-transparent px-1 font-bold font-heading text-[22px] hover:bg-accent"
+        className="-mx-2 h-7 w-fit max-w-full self-start bg-transparent px-2 font-semibold text-base hover:bg-muted"
       >
         <SelectValue placeholder="Pick a model" />
       </SelectTrigger>
@@ -226,18 +217,18 @@ export function ServerHeroNote() {
     (status.state === "crashed"
       ? "The server stopped. Start it again, or check the log."
       : routerRunning
-        ? "Apps pick a model by name; it loads on the first request. The first answer from a model waits while it loads."
+        ? "Apps pick a model by name; it loads on the first request"
         : status.state === "running"
-          ? "Apps on this computer can use the endpoint now."
+          ? "Requests that name another model get a 404"
           : status.state === "starting"
             ? isRouter(status)
-              ? "Starting the server for all models."
+              ? "Starting the server for all models"
               : "Loading the model into memory. Large models take a while."
             : models.length === 0
               ? "Download a model in Discover, or copy GGUF files into your models folder."
               : mode === "router"
-                ? "Start the server, then apps can use any installed model by name. Models load when first asked for."
-                : "Memory and GPU are free while the server is stopped.");
+                ? "Start it and apps can use any installed model by name"
+                : "Start it and apps can reach this model");
   return (
     <p
       className={`text-[13px] ${failed ? "text-destructive" : "text-muted-foreground"}`}
@@ -254,42 +245,35 @@ export function ServerHeroStats() {
   const running = status.state === "running";
   const now = useNow(1000, running);
   const last = requests[0];
+  if (!running) return null;
   return (
-    <dl className="m-0 flex shrink-0 items-center gap-[26px] px-1.5">
+    <dl className="m-0 flex shrink-0 items-center gap-6">
       <Stat label="Speed">
-        {running && last ? last.tokensPerSecond.toFixed(1) : "—"}
-        <span className="font-normal font-sans text-[13px] text-muted-foreground">
+        {last ? last.tokensPerSecond.toFixed(1) : "—"}
+        <span className="font-normal text-muted-foreground text-xs">
           {" "}
           tok/s
         </span>
       </Stat>
-      <Stat label="Requests">{running ? requests.length : "—"}</Stat>
-      <Stat label="Uptime">
-        {running ? formatDuration(now - status.readyMs) : "—"}
-      </Stat>
+      <Stat label="Requests">{requests.length}</Stat>
+      <Stat label="Uptime">{formatDuration(now - status.readyMs)}</Stat>
     </dl>
   );
 }
 
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col">
       <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="m-0 whitespace-nowrap font-heading font-semibold text-2xl tabular-nums">
+      <dd className="m-0 whitespace-nowrap font-medium text-xl tabular-nums">
         {children}
       </dd>
     </div>
   );
 }
 
-/** The big Start or Stop button. */
+/** Start or Stop. */
 export function ServerHeroAction() {
   const { control } = useHero();
-  return (
-    <ServerStartStop
-      control={control}
-      size="lg"
-      className="h-[50px] shrink-0 rounded-[10px] px-[22px] text-[15px]"
-    />
-  );
+  return <ServerStartStop control={control} />;
 }

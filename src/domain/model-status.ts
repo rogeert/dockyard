@@ -1,5 +1,5 @@
 import { formatBytes } from "./bytes";
-import type { LocalModel } from "./models";
+import { formatLastUsed, type LocalModel } from "./models";
 import type { RouterModel, ServerStatus } from "./server";
 
 /** What a model is doing in the server right now, or what is wrong with it. */
@@ -56,12 +56,16 @@ export function isHeld(state: ModelStatus): boolean {
 }
 
 /** The short line under a model's name in the list. */
-export function modelNote(model: LocalModel, state: ModelStatus): string {
+export function modelNote(
+  model: LocalModel,
+  state: ModelStatus,
+  nowMs: number,
+): string {
   switch (state.kind) {
     case "loaded":
       return state.gpuMemory === null
         ? "Loaded"
-        : `Loaded · ${formatBytes(state.gpuMemory)} GPU memory`;
+        : `${formatBytes(state.gpuMemory)} on the GPU`;
     case "loading":
       return "Loading…";
     case "asleep":
@@ -73,14 +77,13 @@ export function modelNote(model: LocalModel, state: ModelStatus): string {
     case "unreadable":
       return "Unreadable header";
     case "idle":
-      return model.shardTotal ? `${model.shardTotal} parts` : model.folder;
+      return model.lastUsed === null
+        ? "Never used"
+        : `used ${formatLastUsed(model.lastUsed, nowMs).toLowerCase()}`;
   }
 }
 
-/** How the note is coloured: a problem warns, a held model is quiet success. */
-export function noteTone(state: ModelStatus): "warning" | "success" | "muted" {
-  if (state.kind === "incomplete" || state.kind === "unreadable") {
-    return "warning";
-  }
-  return isHeld(state) ? "success" : "muted";
+/** Whether the note is about a problem with the files. */
+export function isProblem(state: ModelStatus): boolean {
+  return state.kind === "incomplete" || state.kind === "unreadable";
 }

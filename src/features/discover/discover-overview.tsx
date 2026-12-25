@@ -1,21 +1,15 @@
-import { RefreshCwIcon, SearchIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { RefreshCwIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes } from "@/domain/bytes";
 import {
   buildItem,
   type DiscoverItem,
   FIT_LABELS,
-  initials,
-  KIND_LABELS,
-  MODEL_KINDS,
-  type ModelKind,
   repoAuthor,
 } from "@/domain/discover";
 import { isWithinDays, itemNote } from "@/domain/discover-notes";
-import { cn } from "@/lib/utils";
 import {
   useModelSearch,
   useRecommended,
@@ -23,143 +17,82 @@ import {
 } from "@/queries/downloads";
 import { useModelScan } from "@/queries/models";
 import { useDownloads } from "@/state/downloads";
-import type { PcSummary } from "./use-hardware";
+import type { PcSummary } from "@/state/pc";
 
 const PER_SECTION = 6;
 /** Only this many recommended repositories are looked up for fit. */
 const LOOKUP_LIMIT = 30;
 
-const FIT_DOT = {
-  gpu: "bg-success",
-  split: "bg-warning",
-  ram: "bg-warning",
-  none: "bg-destructive",
-} as const;
-
-const CATEGORY_HINT: Record<ModelKind, string> = {
-  chat: "General assistants",
-  code: "Coding models",
-  vision: "Models that read images",
-  embedding: "Search and retrieval",
-};
-
-const GRID = "grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3";
-
 function pcLine(pc: PcSummary | null): string {
-  if (!pc) return "Reading your hardware.";
+  if (!pc) return "Reading this computer's hardware";
   const ram = `${formatBytes(pc.ramTotal)} RAM`;
   return pc.gpuName && pc.gpuTotal !== null
-    ? `${pc.gpuName}, ${formatBytes(pc.gpuTotal)} GPU memory, ${ram}`
-    : `No GPU reading. Models run from RAM, ${ram}`;
+    ? `${pc.gpuName} with ${formatBytes(pc.gpuTotal)} of GPU memory, ${ram}`
+    : `No GPU reading, so models run from RAM, ${ram}`;
 }
 
-type CardData = DiscoverItem & {
-  note: string;
-  noteTone: "muted" | "success" | "accent";
-};
+type RowData = DiscoverItem & { note: string };
 
-function ModelCard({
-  card,
-  onOpen,
-}: {
-  card: CardData;
-  onOpen: (repo: string) => void;
-}) {
-  const author = repoAuthor(card.repo);
+/** A card with a title and one row per model. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(card.repo)}
-      className="flex min-w-0 items-start gap-3 rounded-[10px] border p-3 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+    <section
+      aria-label={title}
+      className="divide-y overflow-hidden rounded-xl border bg-card"
     >
-      <span
-        aria-hidden="true"
-        className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft font-extrabold text-accent-text text-xs"
-      >
-        {initials(author)}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex items-center gap-2">
-          {card.fit ? (
-            <span
-              aria-hidden="true"
-              className={cn(
-                "size-[7px] shrink-0 rounded-full",
-                FIT_DOT[card.fit],
-              )}
-            />
-          ) : null}
-          <span className="min-w-0 flex-1 truncate font-semibold">
-            {card.name}
-          </span>
-          {card.size !== null ? (
-            <span className="text-muted-foreground text-xs tabular-nums">
-              {formatBytes(card.size)}
-            </span>
-          ) : null}
-          {card.fit ? (
-            <span className="sr-only">{FIT_LABELS[card.fit]}</span>
-          ) : null}
-        </span>
-        <span className="truncate font-mono text-muted-foreground text-xs">
-          {author}
-        </span>
-        <span
-          className={cn(
-            "truncate text-xs",
-            card.noteTone === "success"
-              ? "text-success"
-              : card.noteTone === "accent"
-                ? "text-accent-text"
-                : "text-muted-foreground",
-          )}
-        >
-          {card.note}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-function Section({
-  title,
-  hint,
-  children,
-}: {
-  title: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="flex flex-col gap-2.5">
-      <div className="flex items-baseline gap-2.5">
-        <h2 className="font-bold text-base">{title}</h2>
-        {hint ? (
-          <span className="text-muted-foreground text-xs">{hint}</span>
-        ) : null}
-      </div>
+      <h3 className="px-4 py-3 font-semibold text-sm">{title}</h3>
       {children}
     </section>
   );
 }
 
-function CardSkeletons() {
+function SectionRow({
+  row,
+  onOpen,
+}: {
+  row: RowData;
+  onOpen: (repo: string) => void;
+}) {
   return (
-    <div aria-busy="true" className={GRID}>
+    <button
+      type="button"
+      onClick={() => onOpen(row.repo)}
+      className="flex w-full items-center gap-4 px-4 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium">{row.name}</span>
+        <span className="truncate text-muted-foreground text-xs">
+          {[repoAuthor(row.repo), row.note].filter(Boolean).join(", ")}
+        </span>
+      </span>
+      {row.fit ? (
+        <span className="text-muted-foreground text-xs">
+          {FIT_LABELS[row.fit]}
+        </span>
+      ) : null}
+      {row.size !== null ? (
+        <span className="w-16 text-right text-[13px] text-muted-foreground tabular-nums">
+          {formatBytes(row.size)}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+function SectionLoading() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-3 px-4 py-3">
       <span className="sr-only">Loading models</span>
-      {["a", "b", "c", "d"].map((key) => (
-        <Skeleton key={key} className="h-[68px] rounded-[10px]" />
+      {["a", "b", "c"].map((key) => (
+        <Skeleton key={key} className="h-8" />
       ))}
     </div>
   );
 }
 
-function Offline({ onRetry }: { onRetry: () => void }) {
+function SectionOffline({ onRetry }: { onRetry: () => void }) {
   return (
-    <div
-      role="alert"
-      className="flex items-center gap-3 rounded-[10px] border border-dashed px-3.5 py-3 text-sm"
-    >
+    <div role="alert" className="flex items-center gap-3 px-4 py-3">
       <span className="flex-1 text-muted-foreground">
         Can't reach Hugging Face. Check your connection, then try again.
       </span>
@@ -171,22 +104,14 @@ function Offline({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/**
- * The page Discover opens on: this PC, a search field, and cards for what is
- * likely to run well, what is popular and what is new.
- */
+/** Browse: what is likely to run well here, what is popular and what is new. */
 export function DiscoverOverview({
   pc,
-  onSearch,
-  onCategory,
   onOpen,
 }: {
   pc: PcSummary | null;
-  onSearch: (query: string) => void;
-  onCategory: (kind: ModelKind) => void;
   onOpen: (repo: string) => void;
 }) {
-  const [text, setText] = useState("");
   const recommended = useRecommended();
   const popular = useModelSearch("gguf", "downloads");
   const newest = useModelSearch("gguf", "newest");
@@ -199,7 +124,7 @@ export function DiscoverOverview({
     true,
   );
   const hits = [...(popular.data ?? []), ...(newest.data ?? [])];
-  // Hits only use details already cached, to avoid one request per card.
+  // Hits only use details already cached, to avoid one request per row.
   const hitInfos = useRepoInfos(
     [...new Set(hits.map((h) => h.repo))].slice(0, 2 * PER_SECTION),
     false,
@@ -207,14 +132,14 @@ export function DiscoverOverview({
 
   const hardware = pc?.hardware ?? null;
   const now = Date.now();
-  const toCard = (item: DiscoverItem): CardData => {
+  const toRow = (item: DiscoverItem): RowData => {
     const download = downloads.find((d) => d.repo === item.repo);
     const owned =
       scan.data?.models.some((m) =>
         m.files.some((f) => f.path.startsWith(`${item.repo}/`)),
       ) ?? false;
     const note = itemNote(item, download, owned, now, false);
-    return { ...item, note: note.text, noteTone: note.tone };
+    return { ...item, note };
   };
 
   const fits = recommendedList
@@ -228,11 +153,11 @@ export function DiscoverOverview({
     }))
     .filter((item) => item.fit === "gpu" || item.fit === "ram")
     .slice(0, PER_SECTION)
-    .map(toCard);
+    .map(toRow);
 
   const fromHits = (list: typeof hits) =>
     list.slice(0, PER_SECTION).map((hit) =>
-      toCard(
+      toRow(
         buildItem(
           {
             repo: hit.repo,
@@ -245,111 +170,58 @@ export function DiscoverOverview({
         ),
       ),
     );
-  const popularCards = fromHits(popular.data ?? []);
-  const newCards = fromHits(
+  const popularRows = fromHits(popular.data ?? []);
+  const newRows = fromHits(
     (newest.data ?? []).filter((h) => isWithinDays(h.createdAt, 31, now)),
   );
 
-  const go = () => {
-    if (text.trim()) onSearch(text);
-  };
+  const rows = (list: RowData[]) =>
+    list.map((row) => <SectionRow key={row.repo} row={row} onOpen={onOpen} />);
 
   return (
-    <div className="flex flex-col gap-6 px-6 py-5">
-      <header className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="font-extrabold text-[26px] leading-8 tracking-tight">
-            Discover
-          </h1>
-          <p className="text-muted-foreground text-sm">{pcLine(pc)}</p>
-        </div>
-        <div className="relative max-w-xl">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value);
-              onSearch(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") go();
-            }}
-            placeholder="Search Hugging Face"
-            aria-label="Search Hugging Face"
-            className="h-10 bg-background pl-9"
-          />
-        </div>
+    <div className="flex flex-col gap-4 p-6">
+      <header>
+        <h2 className="font-semibold text-2xl leading-8">Picks for this PC</h2>
+        <p className="text-[13px] text-muted-foreground">{pcLine(pc)}</p>
       </header>
 
       <Section
-        title="Fits your PC"
-        hint="Recommended models that run on your GPU"
+        title={hardware?.gpu === null ? "Fits your RAM" : "Fits your GPU"}
       >
         {recommended.isPending || !pc ? (
-          <CardSkeletons />
+          <SectionLoading />
         ) : recommended.isError ? (
-          <Offline onRetry={() => recommended.refetch()} />
+          <SectionOffline onRetry={() => recommended.refetch()} />
         ) : fits.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            No recommended model fits this PC's memory.
+          <p className="px-4 py-3 text-muted-foreground">
+            No recommended model fits this PC's memory
           </p>
         ) : (
-          <div className={GRID}>
-            {fits.map((card) => (
-              <ModelCard key={card.repo} card={card} onOpen={onOpen} />
-            ))}
-          </div>
+          rows(fits)
         )}
       </Section>
 
       <Section title="Popular on Hugging Face">
         {popular.isPending ? (
-          <CardSkeletons />
+          <SectionLoading />
         ) : popular.isError ? (
-          <Offline onRetry={() => popular.refetch()} />
+          <SectionOffline onRetry={() => popular.refetch()} />
         ) : (
-          <div className={GRID}>
-            {popularCards.map((card) => (
-              <ModelCard key={card.repo} card={card} onOpen={onOpen} />
-            ))}
-          </div>
+          rows(popularRows)
         )}
       </Section>
 
-      {newest.isError || newest.isPending || newCards.length > 0 ? (
+      {newest.isError || newest.isPending || newRows.length > 0 ? (
         <Section title="New this month">
           {newest.isPending ? (
-            <CardSkeletons />
+            <SectionLoading />
           ) : newest.isError ? (
-            <Offline onRetry={() => newest.refetch()} />
+            <SectionOffline onRetry={() => newest.refetch()} />
           ) : (
-            <div className={GRID}>
-              {newCards.map((card) => (
-                <ModelCard key={card.repo} card={card} onOpen={onOpen} />
-              ))}
-            </div>
+            rows(newRows)
           )}
         </Section>
       ) : null}
-
-      <Section title="Browse by kind">
-        <div className={GRID}>
-          {MODEL_KINDS.map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              onClick={() => onCategory(kind)}
-              className="flex flex-col gap-0.5 rounded-[10px] border bg-pane px-3.5 py-3 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span className="font-semibold">{KIND_LABELS[kind]}</span>
-              <span className="text-muted-foreground text-xs">
-                {CATEGORY_HINT[kind]}
-              </span>
-            </button>
-          ))}
-        </div>
-      </Section>
     </div>
   );
 }

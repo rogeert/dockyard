@@ -15,10 +15,8 @@ import {
   formatCount,
   formatParameters,
   formatUpdated,
-  initials,
   KIND_LABELS,
   modelKind,
-  repoAuthor,
   type SizeChoice,
   sizeChoices,
 } from "@/domain/discover";
@@ -34,7 +32,7 @@ import { useRepoFiles, useStartDownload } from "@/queries/downloads";
 import { useModelScan } from "@/queries/models";
 import { useDownloads } from "@/state/downloads";
 import { useLayout } from "@/state/layout";
-import type { PcSummary } from "./use-hardware";
+import type { PcSummary } from "@/state/pc";
 
 type DetailContext = {
   repo: string;
@@ -165,7 +163,6 @@ export function ModelDetailHeader() {
   const d = useModelDetail();
   const showSection = useLayout((s) => s.showSection);
   const showModel = useLayout((s) => s.showModel);
-  const author = repoAuthor(d.repo);
   const kind = modelKind({
     repo: d.repo,
     pipeline: d.info?.about.pipeline ?? null,
@@ -179,35 +176,18 @@ export function ModelDetailHeader() {
     d.download && d.download.state.state !== "done" ? d.download : null;
 
   return (
-    <div className="flex items-start gap-3.5">
-      <span
-        aria-hidden="true"
-        className="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft font-extrabold text-accent-text"
-      >
-        {initials(author)}
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="truncate font-mono text-muted-foreground text-xs">
-          {d.repo}
-        </span>
-        <h2 className="break-words font-extrabold text-[26px] leading-8 tracking-tight">
+    <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+      <div className="flex min-w-0 flex-1 basis-48 flex-col">
+        <h2 className="break-words font-semibold text-2xl leading-8">
           {d.title}
         </h2>
-        <ul className="mt-0.5 flex flex-wrap gap-1.5">
-          {caps.map((cap) => (
-            <li
-              key={cap}
-              className="rounded-full border bg-pane px-2 py-0.5 text-[11px]"
-            >
-              {cap}
-            </li>
-          ))}
-        </ul>
+        <span className="truncate text-[13px] text-muted-foreground">
+          {[d.repo, ...caps].join(", ")}
+        </span>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
-          className="h-[34px]"
           onClick={() => openExternal(`https://huggingface.co/${d.repo}`)}
         >
           <ExternalLinkIcon />
@@ -216,7 +196,6 @@ export function ModelDetailHeader() {
         {d.installed ? (
           <Button
             variant="outline"
-            className="h-[34px]"
             onClick={() =>
               d.installed?.modelId
                 ? showModel(d.installed.modelId)
@@ -226,16 +205,11 @@ export function ModelDetailHeader() {
             Open in Models
           </Button>
         ) : activeDownload ? (
-          <Button
-            variant="outline"
-            className="h-[34px]"
-            onClick={() => showSection("downloads")}
-          >
+          <Button variant="outline" onClick={() => showSection("downloads")}>
             {downloadLabel(activeDownload)}
           </Button>
         ) : d.choice ? (
           <Button
-            className="h-[34px]"
             disabled={d.start.isPending || d.info?.gated === true}
             onClick={() =>
               d.start.mutate({
@@ -261,7 +235,7 @@ export function ModelDetailNotices() {
       {d.info?.gated ? (
         <div
           role="note"
-          className="flex items-start gap-2.5 rounded-[10px] border bg-warning-soft px-3.5 py-2.5 text-sm"
+          className="flex items-start gap-2 rounded-xl border bg-warning-soft px-4 py-3"
         >
           <LockIcon className="mt-0.5 size-4 shrink-0 text-warning" />
           <span>
@@ -292,15 +266,12 @@ export function ModelDetailStats() {
     ["Licence", about ? (about.licence ?? "—") : null],
   ];
   return (
-    <dl className="grid shrink-0 grid-cols-3 overflow-hidden rounded-[10px] border lg:grid-cols-6">
+    <dl className="grid shrink-0 grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-4">
       {stats.map(([label, value]) => (
-        <div
-          key={label}
-          className="flex min-w-0 flex-col gap-0.5 border-r border-b px-3.5 py-2.5 [&:nth-child(3n)]:border-r-0 lg:border-b-0 lg:[&:nth-child(3n)]:border-r lg:[&:nth-child(6n)]:border-r-0"
-        >
-          <dt className="text-[11px] text-muted-foreground">{label}</dt>
+        <div key={label} className="flex min-w-0 flex-col">
+          <dt className="text-[13px] text-muted-foreground">{label}</dt>
           <dd
-            className="truncate font-bold text-[15px]"
+            className="truncate font-medium text-base tabular-nums"
             title={value ?? undefined}
           >
             {value ?? <Skeleton className="mt-1 h-4 w-12" />}
@@ -314,9 +285,5 @@ export function ModelDetailStats() {
 export function ModelDetailSummary() {
   const { summary } = useModelDetail();
   if (!summary) return null;
-  return (
-    <p className="max-w-[70ch] text-muted-foreground leading-relaxed">
-      {summary}
-    </p>
-  );
+  return <p className="max-w-[70ch]">{summary}</p>;
 }

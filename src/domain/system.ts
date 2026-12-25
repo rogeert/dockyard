@@ -165,6 +165,21 @@ export function readings(sample: SystemSample | null): Reading[] {
   ];
 }
 
+/** What the top of a reading's chart stands for, such as "32.0 GB". */
+export function readingTop(reading: Reading): string {
+  switch (reading.key) {
+    case "cpu":
+    case "gpu":
+      return "100%";
+    case "temperature":
+      return "100 °C";
+    case "memory":
+    case "gpuMemory":
+    case "disk":
+      return `${gb(reading.max)} GB`;
+  }
+}
+
 /** Keeps the latest `capacity` samples. */
 export function pushSample(
   history: readonly SystemSample[],

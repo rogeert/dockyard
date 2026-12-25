@@ -133,7 +133,7 @@ describe("formatting", () => {
         tokensPerSecond: 48.2,
         durationMs: 1300,
       }),
-    ).toBe("48 tokens/s · 64 tokens · 1.3 s");
+    ).toBe("48 tokens/s, 64 tokens, 1.3 s");
   });
 
   it("writes seconds and minutes", () => {

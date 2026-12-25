@@ -26,7 +26,7 @@ export function ModelUpdateBanner({ model }: { model: LocalModel }) {
     return (
       <div
         role="status"
-        className="flex items-center gap-3 rounded-[10px] border bg-accent-soft px-3.5 py-2.5 text-sm"
+        className="flex items-center gap-3 rounded-xl border bg-card px-4 py-2 text-sm"
       >
         <span className="min-w-0 flex-1">
           The update is downloading. It replaces your copy once it is verified.
@@ -34,7 +34,6 @@ export function ModelUpdateBanner({ model }: { model: LocalModel }) {
         <Button
           variant="outline"
           size="sm"
-          className="h-7"
           onClick={() => showSection("downloads")}
         >
           Open Downloads
@@ -50,12 +49,12 @@ export function ModelUpdateBanner({ model }: { model: LocalModel }) {
   return (
     <div
       role="status"
-      className="flex flex-col gap-2 rounded-[10px] border bg-accent-soft px-3.5 py-3"
+      className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3"
     >
       <div className="flex items-center gap-3">
-        <ArrowUpCircleIcon className="size-[18px] shrink-0 text-accent-text" />
+        <ArrowUpCircleIcon className="size-4 shrink-0 text-primary" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <strong className="font-semibold text-sm">
+          <strong className="font-medium text-sm">
             A newer version is on Hugging Face
           </strong>
           <span className="text-muted-foreground text-xs leading-snug">
@@ -69,15 +68,14 @@ export function ModelUpdateBanner({ model }: { model: LocalModel }) {
         <Button
           variant="ghost"
           size="sm"
-          className="h-7"
           disabled={busy}
           onClick={() => ignore.mutate(model.id)}
         >
           Ignore this version
         </Button>
         <Button
+          variant="outline"
           size="sm"
-          className="h-7"
           disabled={busy}
           onClick={() => download.mutate(model.id)}
         >

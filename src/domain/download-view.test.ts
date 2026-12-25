@@ -50,7 +50,7 @@ describe("summaries", () => {
     dl(3, { state: "paused", received: 1 }),
   ];
   it("counts", () => {
-    expect(downloadsSummary(list)).toBe("1 in progress · 1 finished");
+    expect(downloadsSummary(list)).toBe("1 in progress, 1 finished");
     expect(downloadsSummary([])).toBe("");
   });
   it("pauses what runs first, then resumes what is paused", () => {

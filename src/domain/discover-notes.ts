@@ -6,8 +6,6 @@ import {
 } from "./discover";
 import { type DownloadInfo, receivedBytes } from "./downloads";
 
-export type ItemNote = { text: string; tone: "muted" | "success" | "accent" };
-
 /** Download state in words, or null when the download is done. */
 function downloadText(download: DownloadInfo): string | null {
   const { state } = download;
@@ -42,18 +40,17 @@ export function itemNote(
   owned: boolean,
   nowMs: number,
   withUpdated = true,
-): ItemNote {
+): string {
   const inProgress = download ? downloadText(download) : null;
-  if (inProgress) return { text: inProgress, tone: "accent" };
-  if (owned || download) return { text: "In your library", tone: "success" };
-  const text = [
+  if (inProgress) return inProgress;
+  if (owned || download) return "In your library";
+  return [
     item.parameters ? formatParameters(item.parameters) : null,
     item.downloads !== null ? `${formatCount(item.downloads)} downloads` : null,
     withUpdated && item.updated ? formatUpdated(item.updated, nowMs) : null,
   ]
     .filter(Boolean)
-    .join(" · ");
-  return { text, tone: "muted" };
+    .join(", ");
 }
 
 /** Whether an ISO date falls within the last `days` days. */

@@ -7,9 +7,9 @@ import {
   formatContext,
   formatCount,
   formatParameters,
-  initials,
   memoryNeeded,
   modelKind,
+  qualityLabel,
   qualityPips,
   sizeChoices,
 } from "./discover";
@@ -97,19 +97,18 @@ describe("qualityPips", () => {
 });
 
 describe("formatting", () => {
-  it("writes initials", () => {
-    expect(initials("lmstudio-community")).toBe("LC");
-    expect(initials("unsloth")).toBe("UN");
-    expect(initials("")).toBe("?");
+  it("puts quality into words", () => {
+    expect(qualityLabel("Q2_K")).toBe("Lowest");
+    expect(qualityLabel("Q8_0")).toBe("Near original");
   });
   it("writes counts", () => {
     expect(formatCount(980)).toBe("980");
-    expect(formatCount(1234)).toBe("1.2k");
-    expect(formatCount(34_000)).toBe("34k");
+    expect(formatCount(1234)).toBe("1.2K");
+    expect(formatCount(34_000)).toBe("34K");
     expect(formatCount(1_250_000)).toBe("1.3M");
-    expect(formatParameters(8_030_000_000)).toBe("8.0 B");
+    expect(formatParameters(8_030_000_000)).toBe("8.0B");
     expect(formatParameters(null)).toBe("—");
-    expect(formatContext(32768)).toBe("32k");
+    expect(formatContext(32768)).toBe("32K");
   });
 });
 

@@ -1,4 +1,4 @@
-import { CheckIcon, Trash2Icon, XCircleIcon } from "lucide-react";
+import { CheckIcon, XCircleIcon } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -222,13 +222,7 @@ export function ModelCleanup({
 export function ModelCleanupTrigger() {
   const { setOpen } = useCleanup();
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="h-7 flex-1 justify-start text-xs"
-      onClick={() => setOpen(true)}
-    >
-      <Trash2Icon />
+    <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
       Free up space
     </Button>
   );
@@ -249,9 +243,7 @@ export function ModelCleanupHeader() {
   const { unused } = useCleanup();
   return (
     <DialogHeader className="px-5 pt-5 pb-3">
-      <DialogTitle className="font-extrabold text-lg tracking-tight">
-        Free up space
-      </DialogTitle>
+      <DialogTitle>Free up space</DialogTitle>
       <DialogDescription>
         {unused > 0
           ? `Models not used for ${CLEANUP_DAYS} days are ticked. Nothing is deleted until you confirm.`
@@ -284,7 +276,7 @@ export function ModelCleanupList() {
   return (
     <ul
       aria-label="Models to delete"
-      className="min-h-0 flex-1 overflow-auto border-y px-2 py-1.5"
+      className="min-h-0 flex-1 overflow-auto border-y px-2 py-2"
     >
       {rows.map((model, index) => {
         const outcome = outcomes.get(model.id);
@@ -293,7 +285,7 @@ export function ModelCleanupList() {
         return (
           <li key={model.id}>
             {index === unused && unused > 0 ? (
-              <p className="px-3 pt-3 pb-1 font-semibold text-muted-foreground text-xs">
+              <p className="px-3 pt-3 pb-1 font-medium text-muted-foreground text-xs">
                 Used recently
               </p>
             ) : null}
@@ -309,7 +301,7 @@ export function ModelCleanupList() {
                 aria-label={`Delete ${title}`}
               />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate font-semibold">{title}</span>
+                <span className="truncate font-medium">{title}</span>
                 <span className="truncate text-muted-foreground text-xs">
                   {current === model.id
                     ? "Deleting…"
@@ -335,7 +327,7 @@ export function ModelCleanupList() {
               {done ? (
                 <CheckIcon className="size-4 text-success" />
               ) : (
-                <span className="font-semibold tabular-nums">
+                <span className="text-[13px] text-muted-foreground tabular-nums">
                   {formatBytes(model.size)}
                 </span>
               )}
@@ -353,7 +345,7 @@ export function ModelCleanupFooter() {
   const count = ticked.size;
   const deleted = [...outcomes.values()].filter((o) => o.kind === "done");
   return (
-    <DialogFooter className="mx-0 mb-0 items-center gap-2.5 px-5 py-3.5 sm:justify-end">
+    <DialogFooter className="mx-0 mb-0 items-center gap-2 px-5 py-4 sm:justify-end">
       <p
         aria-live="polite"
         className="min-w-0 flex-1 text-left text-sm sm:order-first"
@@ -363,7 +355,7 @@ export function ModelCleanupFooter() {
           : deleted.length > 0 && count === 0
             ? `Deleted ${deleted.length} ${deleted.length === 1 ? "model" : "models"}.`
             : count === 0
-              ? "Nothing ticked."
+              ? "Nothing ticked"
               : `Frees ${formatBytes(freed)}. Files are deleted, not moved to the trash.`}
       </p>
       {running ? (

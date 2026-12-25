@@ -3,59 +3,26 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes } from "@/domain/bytes";
-import { FIT_LABELS, type Fit, qualityPips } from "@/domain/discover";
+import { type Fit, qualityLabel } from "@/domain/discover";
 import { cn } from "@/lib/utils";
 import { useModelDetail } from "./model-detail";
 
-const FIT_TONE: Record<Fit, string> = {
-  gpu: "text-success",
-  split: "text-warning",
-  ram: "text-warning",
-  none: "text-destructive",
+const RUNS_ON: Record<Fit, string> = {
+  gpu: "GPU",
+  split: "GPU + RAM",
+  ram: "RAM",
+  none: "Too large",
 };
 
 const COLUMNS =
-  "grid grid-cols-[16px_minmax(0,1fr)_72px_64px_88px] items-center gap-3 px-3.5";
-
-function Pips({ label }: { label: string }) {
-  const filled = qualityPips(label);
-  return (
-    <span
-      role="img"
-      aria-label={`Quality ${filled} of 5`}
-      className="flex gap-[3px]"
-    >
-      {[1, 2, 3, 4, 5].map((n) => (
-        <span
-          key={n}
-          className={cn(
-            "h-1.5 w-2 rounded-[2px]",
-            n <= filled ? "bg-primary" : "bg-border",
-          )}
-        />
-      ))}
-    </span>
-  );
-}
+  "grid grid-cols-[16px_minmax(0,1fr)_72px_104px_88px] items-center gap-2 px-4";
 
 /** The "Pick a size" table: one radio row per file or shard set. */
 export function ModelDetailSizes() {
   const d = useModelDetail();
-  const { pc } = d;
-  const where = pc
-    ? pc.gpuName && pc.gpuTotal !== null
-      ? `Estimates for your ${pc.gpuName} ${formatBytes(pc.gpuTotal)} and ${formatBytes(pc.hardware.ramFree)} free RAM`
-      : `Unknown GPU. Judged by ${formatBytes(pc.hardware.ramFree)} free RAM only`
-    : null;
 
   return (
     <section className="flex flex-col gap-2" aria-label="Pick a size">
-      <div className="flex flex-wrap items-baseline gap-x-2.5">
-        <h3 className="font-bold text-sm">Pick a size</h3>
-        {where ? (
-          <span className="text-muted-foreground text-xs">{where}</span>
-        ) : null}
-      </div>
       {d.loading && !d.error ? (
         <div aria-busy="true" className="flex flex-col gap-2">
           <Skeleton className="h-11 w-full" />
@@ -75,19 +42,18 @@ export function ModelDetailSizes() {
           This repository has no GGUF files Dockyard can verify.
         </p>
       ) : (
-        <div className="overflow-hidden rounded-[10px] border">
+        <div className="overflow-hidden rounded-xl border bg-card">
           <div
             aria-hidden="true"
             className={cn(
               COLUMNS,
-              "border-b bg-pane py-1.5 font-semibold text-[11px] text-muted-foreground",
+              "h-9 border-b text-muted-foreground text-xs",
             )}
           >
-            <span />
-            <span>File</span>
-            <span>Size</span>
-            <span>Quality</span>
-            <span className="text-right">Fit</span>
+            <span className="col-span-2">Pick a size</span>
+            <span className="text-right">File</span>
+            <span className="pl-2">Quality</span>
+            <span>Runs on</span>
           </div>
           <RadioGroup
             aria-label="Size"
@@ -103,7 +69,7 @@ export function ModelDetailSizes() {
                 key={c.option.key}
                 className={cn(
                   COLUMNS,
-                  "cursor-pointer border-b py-2.5 last:border-b-0 has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset has-data-checked:bg-accent-soft",
+                  "min-h-9 cursor-pointer border-b py-1 text-[13px] transition-colors last:border-b-0 hover:bg-accent/60 has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset has-data-checked:bg-accent",
                   !c.option.complete && "cursor-not-allowed opacity-60",
                 )}
               >
@@ -111,44 +77,41 @@ export function ModelDetailSizes() {
                   value={c.option.key}
                   disabled={!c.option.complete}
                 />
-                <span className="flex min-w-0 flex-col">
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span
-                    className="truncate font-medium font-mono text-[12.5px]"
+                    className="truncate font-mono text-xs"
                     title={c.option.label}
                   >
                     {c.option.label}
                   </span>
                   {c.option.key === d.best?.option.key ? (
-                    <span className="font-semibold text-[10.5px] text-accent-text">
-                      Best for your PC
+                    <span className="text-muted-foreground text-xs">
+                      Best for this PC
                     </span>
                   ) : null}
                   {d.isInstalled(c) ? (
-                    <span className="text-[10.5px] text-success">
+                    <span className="text-muted-foreground text-xs">
                       In your library
                     </span>
                   ) : null}
                   {!c.option.complete ? (
-                    <span className="text-[10.5px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       Parts missing on Hugging Face
                     </span>
                   ) : c.option.files.length > 1 ? (
-                    <span className="text-[10.5px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       {c.option.files.length} parts
                     </span>
                   ) : null}
                 </span>
-                <span className="tabular-nums">
+                <span className="text-right tabular-nums">
                   {formatBytes(c.option.size)}
                 </span>
-                <Pips label={c.option.label} />
+                <span className="pl-2">{qualityLabel(c.option.label)}</span>
                 <span
-                  className={cn(
-                    "text-right font-semibold text-xs",
-                    FIT_TONE[c.fit],
-                  )}
+                  className={c.fit === "none" ? "text-destructive" : undefined}
                 >
-                  {FIT_LABELS[c.fit]}
+                  {RUNS_ON[c.fit]}
                 </span>
               </label>
             ))}
@@ -164,14 +127,14 @@ export function ModelDetailFiles() {
   const d = useModelDetail();
   if (!d.choice) return null;
   return (
-    <section className="flex flex-col gap-2" aria-label="Files">
-      <h3 className="font-bold text-sm">Files</h3>
-      <ul className="flex flex-col gap-1.5">
+    <section
+      className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+      aria-label="Files"
+    >
+      <h3 className="font-semibold text-sm">Files</h3>
+      <ul className="flex flex-col gap-2">
         {d.choice.option.files.map((file) => (
-          <li
-            key={file.path}
-            className="flex items-center gap-2.5 rounded-lg border px-3 py-2 text-xs"
-          >
+          <li key={file.path} className="flex items-center gap-2 text-xs">
             <span
               className="min-w-0 flex-1 truncate font-mono"
               title={file.path}
@@ -184,11 +147,11 @@ export function ModelDetailFiles() {
           </li>
         ))}
         {d.info?.about.hasProjector ? (
-          <li className="flex items-center gap-2.5 rounded-lg border border-dashed px-3 py-2 text-muted-foreground text-xs">
+          <li className="flex items-center gap-2 text-muted-foreground text-xs">
             <span className="min-w-0 flex-1 truncate font-mono">
               Vision projector (mmproj)
             </span>
-            <span>Not downloaded: images will not work</span>
+            <span>Not downloaded, so images will not work</span>
           </li>
         ) : null}
       </ul>

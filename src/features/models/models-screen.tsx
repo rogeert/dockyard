@@ -67,7 +67,7 @@ function ModelsLoading() {
       <SplitViewList label="Models">
         <SplitViewListHeader title="Models" count="Scanning…" />
         <SplitViewListBody>
-          <div aria-busy="true" className="flex flex-col gap-3 p-4">
+          <div aria-busy="true" className="flex flex-col gap-3 p-2">
             {["a", "b", "c", "d", "e"].map((key) => (
               <div key={key} className="flex flex-col gap-2">
                 <Skeleton className="h-4 w-3/4" />
@@ -97,16 +97,11 @@ function ModelsUnavailable({ message }: { message: string }) {
       title="The models folder is not available"
       description={update.error?.message ?? message}
     >
-      <Button
-        variant="outline"
-        className="h-[34px] rounded-md px-3.5"
-        onClick={() => showSection("settings")}
-      >
+      <Button variant="outline" onClick={() => showSection("settings")}>
         Choose another folder
       </Button>
       {settings.data ? (
         <Button
-          className="h-[34px] rounded-md px-3.5"
           onClick={() => {
             if (settings.data) update.mutate(settings.data);
           }}

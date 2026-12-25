@@ -248,11 +248,11 @@ export function requestMessages(conversation: Conversation): RequestMessage[] {
   return out;
 }
 
-/** "48 tokens/s · 64 tokens · 1.3 s", without the model name. */
+/** "48 tokens/s, 64 tokens, 1.3 s", without the model name. */
 export function formatReplyStats(stats: ReplyStats): string {
   const speed = `${Math.round(stats.tokensPerSecond)} tokens/s`;
   const count = `${stats.generatedTokens} ${stats.generatedTokens === 1 ? "token" : "tokens"}`;
-  return [speed, count, formatSeconds(stats.durationMs)].join(" · ");
+  return [speed, count, formatSeconds(stats.durationMs)].join(", ");
 }
 
 /** "1.3 s" under a minute, then "2m 05s". */

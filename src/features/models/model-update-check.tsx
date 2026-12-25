@@ -21,7 +21,7 @@ export function ModelUpdateCheck({
         render={
           <Button
             variant="outline"
-            size="icon-sm"
+            size="icon"
             aria-label="Check for model updates"
             disabled={check.isPending}
             onClick={() => {

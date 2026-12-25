@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isHeld, modelNote, modelStatus, noteTone } from "./model-status";
+import { isHeld, isProblem, modelNote, modelStatus } from "./model-status";
 import type { LocalModel } from "./models";
 import type { RouterModel, ServerStatus } from "./server";
 
@@ -77,24 +77,24 @@ describe("modelStatus", () => {
 
 describe("notes", () => {
   it("says what is held and what is wrong", () => {
-    expect(modelNote(model, { kind: "loaded", gpuMemory: 2_000_000_000 })).toBe(
-      "Loaded · 2.00 GB GPU memory",
-    );
-    expect(modelNote(model, { kind: "loading" })).toBe("Loading…");
+    expect(
+      modelNote(model, { kind: "loaded", gpuMemory: 2_000_000_000 }, 0),
+    ).toBe("2.00 GB on the GPU");
+    expect(modelNote(model, { kind: "loading" }, 0)).toBe("Loading…");
     expect(
       modelNote(
         { ...model, complete: false, shardTotal: 3 },
         { kind: "incomplete" },
+        0,
       ),
     ).toBe("Missing parts, 1 of 3");
-    expect(modelNote(model, { kind: "idle" })).toBe("a");
+    expect(modelNote(model, { kind: "idle" }, 0)).toBe("Never used");
   });
 
-  it("tones and held", () => {
+  it("problems and held", () => {
     expect(isHeld({ kind: "asleep" })).toBe(true);
     expect(isHeld({ kind: "idle" })).toBe(false);
-    expect(noteTone({ kind: "incomplete" })).toBe("warning");
-    expect(noteTone({ kind: "loading" })).toBe("success");
-    expect(noteTone({ kind: "idle" })).toBe("muted");
+    expect(isProblem({ kind: "incomplete" })).toBe(true);
+    expect(isProblem({ kind: "idle" })).toBe(false);
   });
 });

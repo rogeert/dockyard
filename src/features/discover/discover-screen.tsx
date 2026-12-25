@@ -1,10 +1,11 @@
+import { CompassIcon, SearchIcon, WifiOffIcon } from "lucide-react";
 import {
-  CompassIcon,
-  LayoutGridIcon,
-  SearchIcon,
-  WifiOffIcon,
-} from "lucide-react";
-import { type ReactNode, useDeferredValue, useState } from "react";
+  type ReactNode,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   SplitView,
   SplitViewDetail,
@@ -27,18 +28,23 @@ import {
   buildItem,
   type DiscoverFilter,
   type DiscoverSort,
-  type ModelKind,
 } from "@/domain/discover";
 import { itemNote } from "@/domain/discover-notes";
+import { isMac } from "@/lib/platform";
 import {
   useModelSearch,
   useRecommended,
   useRepoInfos,
 } from "@/queries/downloads";
 import { useModelScan } from "@/queries/models";
-import { useSystemSamples } from "@/queries/system";
 import { useDownloads } from "@/state/downloads";
-import { FilterChips, SortControl } from "./discover-filters";
+import { usePc } from "@/state/pc";
+import {
+  type DiscoverView,
+  FilterTags,
+  SortMenu,
+  ViewSwitch,
+} from "./discover-filters";
 import {
   DiscoverListbox,
   DiscoverListSkeleton,
@@ -52,13 +58,8 @@ import {
   ModelDetailStats,
   ModelDetailSummary,
 } from "./model-detail";
-import {
-  ModelDetailInfo,
-  ModelDetailOnPc,
-  ModelDetailProgress,
-} from "./model-detail-aside";
+import { ModelDetailOnPc, ModelDetailProgress } from "./model-detail-aside";
 import { ModelDetailFiles, ModelDetailSizes } from "./model-detail-sizes";
-import { usePc } from "./use-hardware";
 
 /** Only this many recommended repositories are looked up for fit dots. */
 const LOOKUP_LIMIT = 30;
@@ -87,18 +88,33 @@ function CenteredState({
 }
 
 export function DiscoverScreen() {
-  useSystemSamples();
   const pc = usePc();
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const [filter, setFilter] = useState<DiscoverFilter>("all");
   const [sort, setSort] = useState<DiscoverSort>("fit");
   const [picked, setPicked] = useState<string | null>(null);
-  // Search is the start (owner, 2026-12-19); the overview is one click away.
-  const [view, setView] = useState<"overview" | "browse">("browse");
-  // Set when the person typed into the overview's field, so the list's own
-  // field takes over the cursor.
-  const [focusSearch, setFocusSearch] = useState(false);
+  // Search is the start (owner, 2026-12-19); Browse is one click away.
+  const [view, setView] = useState<DiscoverView>("search");
+  const searchField = useRef<HTMLInputElement>(null);
+
+  // Ctrl or Cmd F jumps to the search while this page is on screen.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = isMac ? event.metaKey : event.ctrlKey;
+      if (mod && !event.shiftKey && !event.altKey && event.key === "f") {
+        event.preventDefault();
+        searchField.current?.focus();
+        searchField.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+  const open = (repo: string) => {
+    setPicked(repo);
+    setView("search");
+  };
 
   const searching = deferred.trim().length >= 2;
   const recommended = useRecommended();
@@ -161,13 +177,8 @@ export function DiscoverScreen() {
     const owned = scan.data?.models.some((m) =>
       m.files.some((f) => f.path.startsWith(`${item.repo}/`)),
     );
-    const { text: note, tone: noteTone } = itemNote(
-      item,
-      download,
-      owned === true,
-      Date.now(),
-    );
-    return { ...item, note, noteTone };
+    const note = itemNote(item, download, owned === true, Date.now());
+    return { ...item, note };
   });
 
   const listError = searching ? search.error : recommended.error;
@@ -182,21 +193,12 @@ export function DiscoverScreen() {
             hardware,
           ),
           note: "",
-          noteTone: "muted",
         }
       : null;
   const selected =
     rows.find((r) => r.repo === picked) ?? opened ?? rows[0] ?? null;
   const recommendedEntry =
     recommendedList.find((r) => r.repo === selected?.repo) ?? null;
-  const showFoot = rows.length > 0;
-
-  const showOverview = () => {
-    setView("overview");
-    setQuery("");
-    setFilter("all");
-    setPicked(null);
-  };
 
   const clearSearch = () => {
     setQuery("");
@@ -221,7 +223,7 @@ export function DiscoverScreen() {
     );
   } else if (selected) {
     detail = (
-      <div className="flex flex-col gap-4 px-6 py-5">
+      <div className="flex flex-col gap-4 p-6">
         <ModelDetail
           key={selected.repo}
           repo={selected.repo}
@@ -231,19 +233,12 @@ export function DiscoverScreen() {
         >
           <ModelDetailHeader />
           <ModelDetailNotices />
+          <ModelDetailSummary />
           <ModelDetailStats />
-          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_250px]">
-            <div className="flex min-w-0 flex-col gap-3.5">
-              <ModelDetailSummary />
-              <ModelDetailSizes />
-              <ModelDetailFiles />
-            </div>
-            <div className="flex flex-col gap-3">
-              <ModelDetailOnPc />
-              <ModelDetailProgress />
-              <ModelDetailInfo />
-            </div>
-          </div>
+          <ModelDetailProgress />
+          <ModelDetailOnPc />
+          <ModelDetailSizes />
+          <ModelDetailFiles />
         </ModelDetail>
       </div>
     );
@@ -269,92 +264,74 @@ export function DiscoverScreen() {
     );
   }
 
-  if (view === "overview") {
-    return (
-      <SplitView>
-        <SplitViewDetail>
-          <DiscoverOverview
-            pc={pc}
-            onSearch={(text) => {
-              setQuery(text);
-              setFocusSearch(true);
-              setView("browse");
-            }}
-            onCategory={(kind: ModelKind) => {
-              setFilter(kind);
-              setFocusSearch(false);
-              setView("browse");
-            }}
-            onOpen={(repo) => {
-              setPicked(repo);
-              setFocusSearch(false);
-              setView("browse");
-            }}
-          />
-        </SplitViewDetail>
-      </SplitView>
-    );
-  }
-
   return (
     <SplitView>
       <SplitViewList label="Discover">
         <SplitViewListHeader
           title="Discover"
-          count={loading ? null : rows.length}
+          action={<ViewSwitch value={view} onChange={setView} />}
         >
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-mx-2 -mt-1 self-start"
-            onClick={showOverview}
-          >
-            <LayoutGridIcon />
-            Browse picks and categories
-          </Button>
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
+              ref={searchField}
               type="search"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              autoFocus={focusSearch}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setView("search");
+              }}
+              aria-keyshortcuts={isMac ? "Meta+F" : "Control+F"}
               placeholder="Search Hugging Face"
               aria-label="Search Hugging Face"
-              className="bg-background pl-8"
+              className="pr-14 pl-8"
             />
+            <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-muted-foreground text-xs">
+              {isMac ? "⌘F" : "Ctrl F"}
+            </kbd>
           </div>
-          <FilterChips value={filter} onChange={setFilter} />
-          <SortControl value={sort} onChange={setSort} />
+          <FilterTags value={filter} onChange={setFilter} />
+          <div className="flex items-center gap-2">
+            <span
+              aria-live="polite"
+              className="flex-1 text-[13px] text-muted-foreground tabular-nums"
+            >
+              {loading
+                ? "Loading…"
+                : `${rows.length} ${rows.length === 1 ? "result" : "results"}`}
+            </span>
+            <SortMenu value={sort} onChange={setSort} />
+          </div>
         </SplitViewListHeader>
         <SplitViewListBody>
           {loading && rows.length === 0 ? (
             <DiscoverListSkeleton />
           ) : listError ? (
-            <p role="alert" className="px-4 py-5 text-destructive text-sm">
-              Could not load models.
+            <p role="alert" className="px-2 py-3 text-destructive">
+              Could not load models
             </p>
           ) : rows.length === 0 ? (
-            <p className="px-4 py-5 text-muted-foreground text-sm">
+            <p className="px-2 py-3 text-muted-foreground">
               {searching
-                ? `Nothing on Hugging Face matches “${deferred.trim()}”.`
-                : "No recommended model matches."}
+                ? `Nothing on Hugging Face matches “${deferred.trim()}”`
+                : "No recommended model matches"}
             </p>
           ) : (
             <DiscoverListbox
               rows={rows}
-              selected={selected?.repo ?? null}
-              onPick={setPicked}
+              selected={view === "search" ? (selected?.repo ?? null) : null}
+              onPick={open}
             />
           )}
         </SplitViewListBody>
-        {showFoot ? (
-          <p className="border-t px-4 py-2.5 text-muted-foreground text-xs">
-            Green fits your GPU, amber spills into RAM.
-          </p>
-        ) : null}
       </SplitViewList>
-      <SplitViewDetail>{detail}</SplitViewDetail>
+      <SplitViewDetail>
+        {view === "browse" ? (
+          <DiscoverOverview pc={pc} onOpen={open} />
+        ) : (
+          detail
+        )}
+      </SplitViewDetail>
     </SplitView>
   );
 }

@@ -17,9 +17,7 @@ const now = Date.parse("2026-12-19T00:00:00Z");
 
 describe("itemNote", () => {
   it("shows facts by default", () => {
-    expect(itemNote(item, undefined, false, now).text).toBe(
-      "8.0 B · 12k downloads",
-    );
+    expect(itemNote(item, undefined, false, now)).toBe("8.0B, 12K downloads");
   });
   it("prefers the download, then the library", () => {
     const running: DownloadInfo = {
@@ -32,10 +30,10 @@ describe("itemNote", () => {
       queuePosition: null,
       state: { state: "running", received: 40, bytesPerSecond: 1 },
     };
-    expect(itemNote(item, running, true, now).text).toBe("Downloading 40%");
-    expect(itemNote(item, undefined, true, now).tone).toBe("success");
+    expect(itemNote(item, running, true, now)).toBe("Downloading 40%");
+    expect(itemNote(item, undefined, true, now)).toBe("In your library");
     expect(
-      itemNote(item, { ...running, state: { state: "done" } }, false, now).text,
+      itemNote(item, { ...running, state: { state: "done" } }, false, now),
     ).toBe("In your library");
   });
 });
